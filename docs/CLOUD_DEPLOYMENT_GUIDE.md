@@ -18,14 +18,24 @@ Running ROXY in the cloud keeps your HP OMEN 16 laptop unloaded while keeping yo
 
 Your main portfolio (`https://www.ramprakashraja.dev/`) stays completely untouched. Add **one subdomain record** in **Name.com → My Domains → `ramprakashraja.dev` → Manage DNS Records**:
 
-1. **If using Railway / Render / Fly.io:**
+1. **Direct Azure VM + Caddy Automatic HTTPS (Ports 80 & 443 open — Recommended):**
+   - In Name.com, add:
+     - **Type:** `A`
+     - **Host:** `roxy` *(so it creates `roxy.ramprakashraja.dev`)*
+     - **Answer:** `<Your Azure VM Public IP>`
+     - **TTL:** `300`
+   - On the Azure VM (`Standard_B2pts_v2` ARM64 Ubuntu 24.04), run:
+     ```bash
+     docker compose --profile caddy up -d --build
+     ```
+2. **If using Railway / Render / Fly.io:**
    - Add a custom domain `roxy.ramprakashraja.dev` inside your cloud host dashboard; it will give you a target hostname (e.g., `xxxx.up.railway.app` or `roxy-app.onrender.com`).
    - In Name.com, add:
      - **Type:** `CNAME`
-     - **Host:** `roxy` *(so it creates `roxy.ramprakashraja.dev`)*
+     - **Host:** `roxy`
      - **Answer / Target:** `<your-host-target>`
      - **TTL:** `300`
-2. **If using Cloudflare Tunnel on a VPS:**
+3. **If using Cloudflare Tunnel on a VPS:**
    - Either point a `CNAME` (`roxy` -> `<tunnel-id>.cfargotunnel.com`) or manage DNS via Cloudflare NS and route `roxy.ramprakashraja.dev -> http://roxy-gateway:8000`.
 
 ---

@@ -1,0 +1,3 @@
+{$ROXY_DOMAIN:roxy.ramprakashraja.dev} {
+	reverse_proxy roxy-gateway:8000
+}

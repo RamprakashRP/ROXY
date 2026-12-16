@@ -4,6 +4,12 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Azure Go-Live Prep — Caddy HTTPS Sidecar] — 2026-12-16
+### Added / Changed
+- Added `Caddyfile` and `caddy` reverse-proxy profile (`--profile caddy`, automatic Let's Encrypt TLS/WSS on ports `80`/`443`) to `docker-compose.yml`, bound `roxy-gateway` to `127.0.0.1:8000` for tighter host isolation, and updated `docs/CLOUD_DEPLOYMENT_GUIDE.md` with Azure `B2pts_v2` + Name.com `A` record instructions.
+
+---
+
 ## [Module 11] — 2026-12-16
 ### Added / Changed
 - Implemented **Live Cloud Go-Live, Background Scheduler & Google Calendar OAuth2 Sync**:

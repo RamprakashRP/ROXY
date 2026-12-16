@@ -13,9 +13,28 @@ services:
       ROXY_GATEWAY_HOST: 0.0.0.0
       ROXY_GATEWAY_PORT: 8000
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - roxy_data:/app/data
+
+  # Direct automatic Let's Encrypt HTTPS/WSS reverse proxy (ports 80 & 443 open on VM).
+  # Start with: docker compose --profile caddy up -d
+  caddy:
+    image: caddy:2-alpine
+    container_name: roxy-caddy
+    profiles: ["caddy"]
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      ROXY_DOMAIN: ${ROXY_DOMAIN:-roxy.ramprakashraja.dev}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - roxy-gateway
 
   # Optional Cloudflare Tunnel sidecar for HTTPS/WSS without opening router ports.
   # Start with: docker compose --profile tunnel up -d
@@ -32,3 +51,5 @@ services:
 
 volumes:
   roxy_data:
+  caddy_data:
+  caddy_config:
