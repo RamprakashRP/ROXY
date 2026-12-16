@@ -4,6 +4,13 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Roadmap Update — Post-Module 9] — 2026-12-16
+### Added / Changed
+- Reviewed `docs/MODULES_ROADMAP.md` and inserted **Module 10: Cross-Device Interactive UI & Installable PWA** (`IDEA-006`) for Phone (S26 Ultra), Tablet (Galaxy Tab Ultra), and Laptop (HP OMEN 16), shifting **Obsidian Markdown Vault Sync** (`IDEA-005`) to **Module 11**.
+- Documented placement and PWA-first cross-device UI architecture plan in `docs/ISSUES_AND_DECISIONS.md` (`DEC-021`) and `docs/IDEAS_AND_FUTURE_MODULES.md`.
+
+---
+
 ## [Module 9] — 2026-12-16
 ### Added / Changed
 - Added container & cloud deployment files: `Dockerfile` (non-root `roxy` user, `/app/data` persistence, `/health` check), `.dockerignore` (excludes `.env` & `data/`), `docker-compose.yml` (with optional `cloudflared` tunnel profile), and `docs/CLOUD_DEPLOYMENT_GUIDE.md`.

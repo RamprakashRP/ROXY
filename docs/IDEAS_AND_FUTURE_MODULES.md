@@ -48,10 +48,20 @@ Whenever a new idea, capability, or device integration comes up, we first review
 
 ### IDEA-005 — Optional Obsidian Markdown Vault Sync Bridge
 - **Logged:** 2026-12-16 (Pre-Module 3)
-- **Target Module:** **Added as Module 10** (Optional Knowledge Bridges — Obsidian Markdown Vault Sync)
+- **Target Module:** **Shifted to Module 11** (Optional Knowledge Bridges — Obsidian Markdown Vault Sync; originally Module 10, shifted +1 when `IDEA-006` was inserted as Module 10 per `DEC-021`)
 - **Description:** Provide an optional two-way Markdown Vault bridge so the user can view/edit notes and exported personal knowledge in Obsidian on Windows and Samsung S26 Ultra, while keeping Modules 3 & 4 strictly database-native for zero sync conflicts and fast cross-device access.
-- **Dependencies & Placement Rationale:** Placed after Modules 3 (Memory), 4 (Personal Customization), 7 (Notes/Daily Tasks), and 9 (Cloud Deployment) so core cross-device memory and deployment never block on local vault sync mechanics (`DEC-012`).
-- **Status:** Scheduled as Module 10.
+- **Dependencies & Placement Rationale:** Placed after Modules 3 (Memory), 4 (Personal Customization), 7 (Notes/Daily Tasks), 9 (Cloud Deployment), and 10 (Cross-Device UI) so core cross-device memory, deployment, and the primary UI never block on local vault sync mechanics (`DEC-012`, `DEC-021`).
+- **Status:** Scheduled as Module 11.
+
+### IDEA-006 — Cross-Device App / Web Interface (Replacing CLI for Phone, Tablet & Laptop)
+- **Logged:** 2026-12-16 (Post-Module 9)
+- **Target Module:** **Inserted as Module 10** (Cross-Device Interactive UI & Installable PWA, shifting Obsidian Vault Sync to Module 11)
+- **Description:** Replace the CLI (`roxy-cli`) with a responsive, installable visual interface tailored for the user's screen devices:
+  - **Samsung S26 Ultra (Phone):** Thumb-friendly portrait chat, bottom floating push-to-talk Voice Orb, clickable Tier 2 call/action confirmation cards, and live notification banners.
+  - **Samsung Galaxy Tab S11/S12 Ultra (Tablet):** 2-pane split UI + optional bedside/desk "Jarvis HUD" mode with live clock, briefing, deal tracker, and bedroom TV remote quick controls.
+  - **HP OMEN 16 (Windows Laptop):** 3-column Edge/Chrome PWA workstation with rich code/Markdown rendering, keyboard shortcuts, Memory/Profile editor, and Token Budget meter at zero heavy desktop bloat.
+- **Dependencies & Placement Rationale:** Directly consumes Modules 5 (REST + WebSocket Gateway), 6 (Voice streaming + Libby/Ava presets), 7 (Alarms/Calendar/Deals/TV controls), and 9 (Docker serving, CORS, Bearer rotation). Placing it immediately as **Module 10** ahead of optional Obsidian sync (`Module 11`) delivers immediate daily usability on all screens (`DEC-021`).
+- **Status:** Planned as Module 10 (awaiting user green light / UI preferences to begin).
 
 ---
 

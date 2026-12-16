@@ -172,6 +172,16 @@ This document records:
   2. *Non-root `Dockerfile` + `docker-compose.yml` (`cloudflared` tunnel sidecar) + `SlidingWindowRateLimiter` + `POST /v1/devices/{id}/rotate` + `OpenAICompatibleLLMClient`/`FallbackLLMClient`.*
 - **Chosen Path & Why:** **Option 2.** Keeps deployment portable across any VPS/Cloud Run/Railway host while giving instant TLS tunneling and provider resilience.
 
+### DEC-021 — Inserting Cross-Device UI / Installable PWA as Module 10 (Shifting Obsidian to Module 11)
+- **Date:** 2026-12-16 (Post-Module 9 Planning)
+- **Context:** User requested a visual app or web interface (`IDEA-006`) to replace `roxy-cli` across Samsung S26 Ultra (phone), Samsung Galaxy Tab S11/S12 Ultra (tablet), and HP OMEN 16 (Windows laptop). Reviewed `docs/MODULES_ROADMAP.md` before logging.
+- **Placement Decision:** Inserted as **Module 10** immediately after Module 9 (Gateway + Voice + Tasks + Cloud/CORS hardening are all ready) and shifted **Obsidian Markdown Vault Sync (`IDEA-005`)** from Module 10 to **Module 11** (`[ ]` optional knowledge bridge).
+- **UI Architecture Options Considered:**
+  1. *Separate native apps (Kotlin Android app + Windows Electron/WinUI app)* — Doubles/triples maintenance across OSes and adds heavy RAM/APK packaging overhead.
+  2. *Cross-platform compiled native (Flutter / React Native)* — Single codebase, strong native OS hooks, but requires separate Android APK + Windows build pipelines alongside the Gateway.
+  3. *Responsive Web App + Installable PWA served cleanly via Gateway (with existing Module 8.1 S26 Ultra bridge handling OS-level phone calls/Tasker)* — Zero laptop bloat, installs as a standalone app on Android phone/tablet and Windows Edge/Chrome from one URL, supports WebSockets + mic capture + MP3 TTS playback, and pairs immediately with Module 9's CORS and Docker deployment.
+- **Chosen Path & Why:** **Option 3 (PWA-first Web App as Module 10)**, designed with responsive Phone/Tablet/Laptop layouts so all three screen devices share one lightweight cloud-hosted interface (with room to wrap as an Android TWA later if native lock-screen widgets are wanted).
+
 ---
 
 ## Part 2: Tracked Issues (Common Anticipated Issues & Live Bugs)
