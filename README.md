@@ -46,4 +46,5 @@
    ```powershell
    .\.venv\Scripts\python.exe -m roxy.gateway.app
    ```
-   (Or `roxy-server` when the venv is activated. Endpoints: `GET /health`, `POST /v1/devices/register`, `POST /v1/chat`, `POST /v1/notifications/push`, `WS /v1/ws`.)
+   (Or `roxy-server` when the venv is activated. Endpoints: `GET /health`, `POST /v1/devices/register`, `POST /v1/chat`, `POST /v1/notifications/push`, `GET /v1/voice/presets`, `POST /v1/voice/speak`, `POST /v1/voice/transcribe`, `WS /v1/ws`.)
+6. Audition ROXY's female accents in the CLI with `/voice audition` and set your favorite with `/voice accent <preset_id>`.

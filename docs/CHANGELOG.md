@@ -4,6 +4,25 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Module 6] — 2026-12-16
+### Added / Changed
+- Added `edge-tts>=7.0.0` to `pyproject.toml` and Voice Pipeline settings to `src/roxy/config.py` and `.env.example`.
+- Built `src/roxy/voice/` package:
+  - `vad.py`: Pure-Python PCM16/WAV `VoiceActivityDetector` filtering silence/ambient noise before STT (`0` Python 3.13 `audioop` dependency).
+  - `stt.py`: `VoiceTranscriber` with VAD gating and pluggable `GeminiAudioSTT` (zero extra API keys), `GroqWhisperSTT` (optional free-tier Whisper), and `MockSTTProvider`.
+  - `tts.py`: `EdgeTTSProvider` (\$0 neural voices) with 6 auditionable female accent presets (`british_soft`, `british_playful`, `american_warm`, `american_expressive`, `australian_smooth`, `indian_warm`), format negotiation, and bounded `TTSAudioCache`.
+  - `pipeline.py`: `clean_for_speech`, `split_speakable_sentences`, `BargeInController`, and sentence-by-sentence streaming `VoicePipeline`.
+- Integrated voice endpoints into `src/roxy/gateway/app.py` (`GET /v1/voice/presets`, `POST /v1/voice/presets/select`, `POST /v1/voice/speak`, `POST /v1/voice/transcribe`, and `WS /v1/ws` `voice_turn` + `barge_in` cancellation) and `src/roxy/gateway/schemas.py`.
+- Added `/voice presets|accent|speak|audition` with native Windows MP3 playback (`winmm`) in `src/roxy/cli.py`.
+- Added 5 Module 6 & Post-Module 6 Audit tests in `tests/test_module6_voice.py` (52 total tests).
+
+### Verification
+- `.\.venv\Scripts\python.exe -m pytest -v` — 52 passed.
+- `.\.venv\Scripts\ruff.exe check src tests` — 0 errors.
+- Verified live `EdgeTTSProvider` synthesis producing valid MP3 audio for `british_soft` (24,336 bytes) and `american_warm` (21,024 bytes).
+
+---
+
 ## [Module 5] — 2026-12-16
 ### Added / Changed
 - Added `fastapi>=0.115.0`, `uvicorn[standard]>=0.30.0`, and `httpx>=0.27.0` (`dev`) to `pyproject.toml` with `roxy-server` entrypoint (`roxy.gateway.app:run_server`), plus Gateway config settings in `src/roxy/config.py` and `.env.example`.

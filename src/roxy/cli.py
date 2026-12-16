@@ -1,5 +1,8 @@
 """Interactive terminal CLI test harness for ROXY."""
 
+import asyncio
+import ctypes
+import sys
 from pathlib import Path
 
 from rich.console import Console
@@ -8,6 +11,8 @@ from rich.panel import Panel
 from roxy.brain.engine import RoxyBrain
 from roxy.brain.router import RouteTier
 from roxy.config import get_settings
+from roxy.voice.pipeline import VoicePipeline
+from roxy.voice.tts import VOICE_PRESETS, EdgeTTSProvider, MockTTSProvider
 
 _HELP_TEXT = """Commands:
   /honorific <name>               Change how ROXY addresses you (saved persistently)
@@ -15,7 +20,11 @@ _HELP_TEXT = """Commands:
   /flirt <off|subtle|playful>     Adjust ROXY's flirtation level (saved persistently)
   /tier <auto|fast|reasoning>     Pin cloud tier or return to cost-optimized auto cascade
   /device <type> [room]           Switch active device/room (e.g. /device s26-ultra bedroom)
-  /profile gemini-prompt          Print one-shot JSON export prompt for your current Gemini chat
+  /voice presets                  List all ROXY female accent presets
+  /voice accent <preset_id>       Switch & save ROXY's accent (e.g. british_soft, american_warm)
+  /voice speak <text>             Speak text aloud in ROXY's current accent
+  /voice audition [all|<preset>]  Generate & play ROXY voice samples to pick your favorite accent
+  /profile gemini-prompt          Print one-shot summary prompt for your current Gemini chat
   /profile import [file_path]     Import Gemini profile JSON (from file or interactive paste)
   /profile onboard                Interactive Q&A only for missing personal profile gaps
   /profile show                   Display your saved personal profile
@@ -140,21 +149,116 @@ def _handle_profile_command(console: Console, brain: RoxyBrain, arg: str) -> Non
     console.print("[red]Unknown /profile subcommand. Type /help.[/red]")
 
 
+def _play_mp3_file(path: Path) -> bool:
+    """Play an MP3 file natively on Windows without launching external player windows."""
+    if sys.platform != "win32":
+        return False
+    try:
+        winmm = ctypes.windll.winmm  # type: ignore[attr-defined]
+        alias = "roxy_audition"
+        winmm.mciSendStringW(f"close {alias}", None, 0, 0)
+        err = winmm.mciSendStringW(
+            f'open "{path.resolve()}" type mpegvideo alias {alias}', None, 0, 0
+        )
+        if err != 0:
+            return False
+        winmm.mciSendStringW(f"play {alias} wait", None, 0, 0)
+        winmm.mciSendStringW(f"close {alias}", None, 0, 0)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _handle_voice_command(
+    console: Console,
+    brain: RoxyBrain,
+    voice_pipeline: VoicePipeline,
+    arg: str,
+) -> None:
+    parts = arg.split(maxsplit=1)
+    sub = parts[0].lower() if parts else "presets"
+    rest = parts[1].strip() if len(parts) > 1 else ""
+
+    if sub == "presets":
+        for pid, p in VOICE_PRESETS.items():
+            marker = "[green]*[/green]" if pid == voice_pipeline.default_preset_id else " "
+            console.print(f"{marker} [cyan]{pid}[/cyan] — {p.label}: {p.description}")
+        return
+
+    if sub == "accent" and rest:
+        try:
+            preset = voice_pipeline.set_default_preset(rest)
+        except ValueError as exc:
+            console.print(f"[red]{exc}[/red]")
+            return
+        brain.memory.save_preference("voice_preset", preset.preset_id, category="voice")
+        console.print(f"[green]Active voice saved:[/green] {preset.label} ({preset.preset_id})")
+        return
+
+    if sub == "speak" and rest:
+        out_dir = Path("data/voice_audition")
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out_path = out_dir / "speak.mp3"
+        audio, cached = asyncio.run(voice_pipeline.synthesize_text(rest))
+        out_path.write_bytes(audio)
+        played = _play_mp3_file(out_path)
+        console.print(
+            f"[dim]Spoke with {voice_pipeline.default_preset_id} "
+            f"(cached={cached}, played={played}, saved={out_path})[/dim]"
+        )
+        return
+
+    if sub == "audition":
+        targets = (
+            list(VOICE_PRESETS.keys())
+            if not rest or rest.lower() == "all"
+            else [rest.lower()]
+        )
+        out_dir = Path("data/voice_audition")
+        out_dir.mkdir(parents=True, exist_ok=True)
+        sample_line = (
+            f"Hey {brain.persona.honorific}, I'm Roxy. Always yours, always ready—just say the word."
+        )
+        for pid in targets:
+            if pid not in VOICE_PRESETS:
+                console.print(f"[red]Unknown preset '{pid}'.[/red]")
+                continue
+            preset = VOICE_PRESETS[pid]
+            console.print(f"\n[magenta]Auditioning {pid}[/magenta] ({preset.label})...")
+            audio, _ = asyncio.run(voice_pipeline.synthesize_text(sample_line, preset_id=pid))
+            clip_path = out_dir / f"{pid}.mp3"
+            clip_path.write_bytes(audio)
+            played = _play_mp3_file(clip_path)
+            console.print(f"[dim]Saved {clip_path} ({len(audio)} bytes, played={played})[/dim]")
+        return
+
+    console.print("[red]Usage: /voice <presets|accent <id>|speak <text>|audition [all|<id>]>[/red]")
+
+
 def main() -> None:
     console = Console()
     settings = get_settings()
     brain = RoxyBrain(settings=settings, device_type="windows-laptop")
+    saved_voice = brain.memory.load_preference("voice_preset")
+    initial_preset = (
+        str(saved_voice)
+        if isinstance(saved_voice, str) and saved_voice in VOICE_PRESETS
+        else settings.roxy_voice_preset
+    )
+    tts_provider = MockTTSProvider() if settings.roxy_tts_provider == "mock" else EdgeTTSProvider()
+    voice_pipeline = VoicePipeline(tts_provider, default_preset_id=initial_preset)
     forced_tier: RouteTier | None = None
     gaps_count = len(brain.personal.get_missing_gaps())
 
     console.print(
         Panel.fit(
-            f"[bold magenta]ROXY Core Brain (Module 4 — Personal Customization & Memory)[/bold magenta]\n"
+            f"[bold magenta]ROXY Core Brain (Module 6 — Voice, Personalization & Memory)[/bold magenta]\n"
             f"DB: [green]{settings.roxy_memory_db_path}[/green] | "
             f"Honorific: [green]{brain.persona.honorific}[/green] | "
+            f"Voice: [cyan]{voice_pipeline.default_preset_id}[/cyan] | "
             f"Device: [cyan]{brain.context.device_type}[/cyan] | "
             f"Profile Gaps: [yellow]{gaps_count}[/yellow]\n"
-            f"Tip: Run [yellow]/profile gemini-prompt[/yellow] to import what Gemini knows, or [yellow]/help[/yellow].",
+            f"Tip: Run [yellow]/voice audition[/yellow] to compare accents, or [yellow]/help[/yellow].",
             border_style="magenta",
         )
     )
@@ -184,6 +288,9 @@ def main() -> None:
                 continue
             if cmd == "/profile":
                 _handle_profile_command(console, brain, arg)
+                continue
+            if cmd == "/voice":
+                _handle_voice_command(console, brain, voice_pipeline, arg)
                 continue
             if cmd == "/clear":
                 brain.clear_history()

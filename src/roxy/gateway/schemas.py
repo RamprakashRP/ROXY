@@ -106,3 +106,35 @@ class ProactivePushResult(BaseModel):
     delivered_live: list[str] = Field(default_factory=list)
     queued_offline: list[str] = Field(default_factory=list)
     notification_ids: list[str] = Field(default_factory=list)
+
+
+class VoiceSpeakRequest(BaseModel):
+    """Request payload for TTS audio synthesis."""
+
+    text: str = Field(..., min_length=1, max_length=4000)
+    preset_id: str | None = None
+    audio_format: str = "mp3"
+
+
+class VoicePresetSelectRequest(BaseModel):
+    """Select and persist ROXY's default accent preset."""
+
+    preset_id: str = Field(..., min_length=1, max_length=64)
+
+
+class VoiceTranscribeRequest(BaseModel):
+    """Base64 audio payload for VAD-gated Speech-to-Text."""
+
+    audio_base64: str = Field(..., min_length=1)
+    mime_type: str = "audio/wav"
+    sample_rate: int = Field(default=16_000, ge=8_000, le=48_000)
+
+
+class VoiceTranscribeResponse(BaseModel):
+    """Result from VAD + STT transcription."""
+
+    text: str
+    provider: str
+    latency_ms: float
+    filtered_as_silence: bool
+

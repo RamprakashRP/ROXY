@@ -64,12 +64,12 @@ ROXY is built **one cohesive module at a time**. Each module groups related subp
 
 ---
 
-## Module 6: Voice Pipeline (STT, Custom ROXY TTS & Streaming) `[ ]`
+## Module 6: Voice Pipeline (STT, Custom ROXY TTS & Streaming) `[x]`
 > Give ROXY her signature voice, low-latency streaming audio, and smooth conversation flow (`IDEA-002`).
-- [ ] **6.1** Voice Activity Detection (VAD) & low-latency Speech-to-Text (STT) integration
-- [ ] **6.2** Custom ROXY female TTS integration (warm, admiring, subtle flirty accent/cadence, tunable speed/emotion)
-- [ ] **6.3** Sentence-by-sentence LLM → TTS streaming pipeline to minimize response latency (<1.5s target)
-- [ ] **6.4** Barge-in / interruption handling, audio format negotiation, and post-module audit tests
+- [x] **6.1** Voice Activity Detection (VAD) & low-latency Speech-to-Text (STT) integration
+- [x] **6.2** Custom ROXY female TTS integration (warm, admiring, subtle flirty accent/cadence, tunable speed/emotion, 6 auditionable presets)
+- [x] **6.3** Sentence-by-sentence LLM → TTS streaming pipeline to minimize response latency
+- [x] **6.4** Barge-in / interruption handling, audio format negotiation, and post-module audit tests
 
 ---
 

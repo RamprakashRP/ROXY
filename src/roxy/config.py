@@ -88,6 +88,19 @@ class RoxySettings(BaseSettings):
         description="Suppresses duplicate same-room utterances across nearby mics.",
     )
 
+    # Voice Pipeline (Module 6)
+    roxy_voice_preset: str = Field(
+        default="british_soft",
+        description="Default ROXY TTS accent/voice preset (auditionable & changeable anytime).",
+    )
+    roxy_tts_provider: Literal["edge_tts", "mock"] = "edge_tts"
+    roxy_stt_provider: Literal["gemini", "groq_whisper", "mock"] = "gemini"
+    roxy_stt_api_key: SecretStr | None = None
+    roxy_stt_base_url: str = "https://api.groq.com/openai/v1"
+    roxy_stt_model: str = "whisper-large-v3-turbo"
+    roxy_vad_rms_threshold: float = Field(default=300.0, ge=0.0, le=32768.0)
+    roxy_vad_min_speech_ms: int = Field(default=150, ge=20, le=5000)
+
     @field_validator("roxy_user_honorific")
     @classmethod
     def _validate_honorific(cls, value: str) -> str:

@@ -1,9 +1,12 @@
 """FastAPI REST + WebSocket Gateway for ROXY."""
 
 import asyncio
+import base64
+import binascii
 import hmac
 import logging
 import secrets
+from contextlib import suppress
 from typing import Annotated, Any
 from uuid import uuid4
 
@@ -15,6 +18,7 @@ from fastapi import (
     Header,
     HTTPException,
     Query,
+    Response,
     WebSocket,
     WebSocketDisconnect,
     status,
@@ -36,7 +40,27 @@ from roxy.gateway.schemas import (
     ProactiveNotificationRecord,
     ProactiveNotificationRequest,
     ProactivePushResult,
+    VoicePresetSelectRequest,
+    VoiceSpeakRequest,
+    VoiceTranscribeRequest,
+    VoiceTranscribeResponse,
 )
+from roxy.voice.pipeline import VoicePipeline
+from roxy.voice.stt import (
+    GeminiAudioSTT,
+    GroqWhisperSTT,
+    MockSTTProvider,
+    STTProvider,
+    VoiceTranscriber,
+)
+from roxy.voice.tts import (
+    VOICE_PRESETS,
+    EdgeTTSProvider,
+    MockTTSProvider,
+    TTSProvider,
+    negotiate_audio_format,
+)
+from roxy.voice.vad import VoiceActivityDetector
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +70,8 @@ def create_app(
     settings: RoxySettings | None = None,
     brain: RoxyBrain | None = None,
     arbitrator: DeviceContextArbitrator | None = None,
+    voice_pipeline: VoicePipeline | None = None,
+    transcriber: VoiceTranscriber | None = None,
 ) -> FastAPI:
     """Create the FastAPI Gateway application wrapping RoxyBrain."""
     cfg = settings or get_settings()
@@ -59,6 +85,43 @@ def create_app(
     )
     connections = ConnectionManager()
     brain_lock = asyncio.Lock()
+
+    if voice_pipeline is not None:
+        v_pipeline = voice_pipeline
+    else:
+        tts_provider: TTSProvider = (
+            MockTTSProvider() if cfg.roxy_tts_provider == "mock" else EdgeTTSProvider()
+        )
+        saved_preset = roxy_brain.memory.load_preference("voice_preset")
+        preset_id = (
+            str(saved_preset)
+            if isinstance(saved_preset, str) and saved_preset in VOICE_PRESETS
+            else cfg.roxy_voice_preset
+        )
+        v_pipeline = VoicePipeline(tts_provider, default_preset_id=preset_id)
+
+    if transcriber is not None:
+        v_transcriber = transcriber
+    else:
+        stt_provider: STTProvider
+        if cfg.roxy_stt_provider == "mock":
+            stt_provider = MockSTTProvider()
+        elif cfg.roxy_stt_provider == "groq_whisper" and cfg.roxy_stt_api_key is not None:
+            stt_provider = GroqWhisperSTT(
+                api_key=cfg.roxy_stt_api_key.get_secret_value(),
+                base_url=cfg.roxy_stt_base_url,
+                model_name=cfg.roxy_stt_model,
+            )
+        else:
+            stt_provider = GeminiAudioSTT(
+                api_key=cfg.google_ai_studio_api_key.get_secret_value(),
+                model_name=cfg.roxy_fast_model,
+            )
+        vad = VoiceActivityDetector(
+            rms_threshold=cfg.roxy_vad_rms_threshold,
+            min_speech_ms=cfg.roxy_vad_min_speech_ms,
+        )
+        v_transcriber = VoiceTranscriber(stt_provider, vad=vad)
 
     if cfg.roxy_gateway_admin_key is not None:
         admin_key = cfg.roxy_gateway_admin_key.get_secret_value().strip()
@@ -79,6 +142,8 @@ def create_app(
     app.state.registry_store = registry_store
     app.state.arbitrator = ctx_arbitrator
     app.state.connections = connections
+    app.state.voice_pipeline = v_pipeline
+    app.state.transcriber = v_transcriber
     app.state.admin_key = admin_key
 
     def require_admin(
@@ -320,6 +385,75 @@ def create_app(
     ) -> list[ProactiveNotificationRecord]:
         return registry_store.pop_pending_notifications(device.device_id)
 
+    @app.get("/v1/voice/presets", dependencies=[Depends(require_admin_or_device)])
+    async def list_voice_presets() -> dict[str, Any]:
+        return {
+            "active_preset": v_pipeline.default_preset_id,
+            "presets": [
+                {
+                    "preset_id": p.preset_id,
+                    "label": p.label,
+                    "accent": p.accent,
+                    "voice_name": p.voice_name,
+                    "description": p.description,
+                }
+                for p in VOICE_PRESETS.values()
+            ],
+        }
+
+    @app.post("/v1/voice/presets/select", dependencies=[Depends(require_admin_or_device)])
+    async def select_voice_preset(req: VoicePresetSelectRequest) -> dict[str, Any]:
+        try:
+            preset = v_pipeline.set_default_preset(req.preset_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        roxy_brain.memory.save_preference("voice_preset", preset.preset_id, category="voice")
+        return {"active_preset": preset.preset_id, "label": preset.label}
+
+    @app.post("/v1/voice/speak")
+    async def speak_text(
+        req: VoiceSpeakRequest,
+        device: Annotated[AuthenticatedDevice, Depends(require_device)],
+    ) -> Response:
+        try:
+            _, mime_type = negotiate_audio_format(req.audio_format)
+            audio_bytes, cached = await v_pipeline.synthesize_text(
+                req.text,
+                preset_id=req.preset_id,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return Response(
+            content=audio_bytes,
+            media_type=mime_type,
+            headers={
+                "X-Roxy-Voice-Preset": req.preset_id or v_pipeline.default_preset_id,
+                "X-Roxy-Audio-Cached": str(cached).lower(),
+            },
+        )
+
+    @app.post("/v1/voice/transcribe", response_model=VoiceTranscribeResponse)
+    async def transcribe_audio(
+        req: VoiceTranscribeRequest,
+        device: Annotated[AuthenticatedDevice, Depends(require_device)],
+    ) -> VoiceTranscribeResponse:
+        try:
+            raw_audio = base64.b64decode(req.audio_base64, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise HTTPException(status_code=400, detail="Invalid base64 audio payload") from exc
+
+        res = await v_transcriber.transcribe_audio(
+            raw_audio,
+            mime_type=req.mime_type,
+            sample_rate=req.sample_rate,
+        )
+        return VoiceTranscribeResponse(
+            text=res.text,
+            provider=res.provider,
+            latency_ms=res.latency_ms,
+            filtered_as_silence=res.filtered_as_silence,
+        )
+
     @app.websocket("/v1/ws")
     async def device_websocket(
         websocket: WebSocket,
@@ -337,6 +471,43 @@ def create_app(
             return
 
         await connections.connect(device.device_id, websocket)
+        active_audio_task: asyncio.Task[None] | None = None
+
+        async def _stream_audio_for_reply(
+            reply_text: str,
+            turn_id: str,
+            preset_id: str | None,
+        ) -> None:
+            interrupted = False
+            try:
+                async for event in v_pipeline.stream_sentences(
+                    reply_text,
+                    device_id=device.device_id,
+                    turn_id=turn_id,
+                    preset_id=preset_id,
+                ):
+                    await websocket.send_json(
+                        {
+                            "type": "audio_chunk",
+                            "turn_id": turn_id,
+                            "sentence_index": event.sentence_index,
+                            "sentence_text": event.sentence_text,
+                            "audio_base64": base64.b64encode(event.audio_bytes).decode("ascii"),
+                            "mime_type": event.mime_type,
+                            "preset_id": event.preset_id,
+                            "cached": event.cached,
+                        }
+                    )
+            except asyncio.CancelledError:
+                interrupted = True
+                raise
+            finally:
+                interrupted = interrupted or v_pipeline.barge_in.is_cancelled(turn_id)
+                with suppress(Exception):
+                    await websocket.send_json(
+                        {"type": "audio_end", "turn_id": turn_id, "interrupted": interrupted}
+                    )
+
         try:
             # Flush any queued offline proactive notifications immediately on connect
             for pending in registry_store.pop_pending_notifications(device.device_id):
@@ -350,6 +521,17 @@ def create_app(
 
                 if event_type == "ping":
                     await websocket.send_json({"type": "pong"})
+                    continue
+
+                if event_type in {"barge_in", "interrupt"}:
+                    cancelled_id = v_pipeline.barge_in.interrupt(device.device_id)
+                    if active_audio_task and not active_audio_task.done():
+                        active_audio_task.cancel()
+                        with suppress(asyncio.CancelledError):
+                            await active_audio_task
+                    await websocket.send_json(
+                        {"type": "barge_in_ack", "cancelled_turn_id": cancelled_id}
+                    )
                     continue
 
                 if event_type == "turn_request":
@@ -369,12 +551,82 @@ def create_app(
                         )
                     continue
 
+                if event_type == "voice_turn":
+                    # Interrupt any prior speaking turn before starting a new voice turn
+                    v_pipeline.barge_in.interrupt(device.device_id)
+                    if active_audio_task and not active_audio_task.done():
+                        active_audio_task.cancel()
+                        with suppress(asyncio.CancelledError):
+                            await active_audio_task
+
+                    utterance = str(data.get("text") or "").strip()
+                    if not utterance and data.get("audio_base64"):
+                        try:
+                            raw_audio = base64.b64decode(
+                                str(data["audio_base64"]), validate=True
+                            )
+                            trans = await v_transcriber.transcribe_audio(
+                                raw_audio,
+                                mime_type=str(data.get("mime_type", "audio/wav")),
+                                sample_rate=int(data.get("sample_rate", 16_000)),
+                            )
+                        except (binascii.Error, ValueError) as exc:
+                            await websocket.send_json(
+                                {"type": "error", "status_code": 400, "detail": str(exc)}
+                            )
+                            continue
+                        if trans.filtered_as_silence or not trans.text:
+                            await websocket.send_json(
+                                {"type": "silence_filtered", "provider": trans.provider}
+                            )
+                            continue
+                        utterance = trans.text
+
+                    if not utterance:
+                        await websocket.send_json(
+                            {
+                                "type": "error",
+                                "status_code": 400,
+                                "detail": "voice_turn requires text or non-silent audio_base64",
+                            }
+                        )
+                        continue
+
+                    try:
+                        req_data = dict(data)
+                        req_data["text"] = utterance
+                        req_data.setdefault("modality", "voice_transcript")
+                        req = GatewayMessageRequest.model_validate(req_data)
+                        resp = await _execute_turn(device, req)
+                        await websocket.send_json(
+                            {"type": "turn_response", "payload": resp.model_dump(mode="json")}
+                        )
+                        if not resp.deduplicated:
+                            turn_id = f"vturn-{uuid4().hex[:8]}"
+                            preset_id = data.get("preset_id")
+                            active_audio_task = asyncio.create_task(
+                                _stream_audio_for_reply(resp.reply_text, turn_id, preset_id)
+                            )
+                    except HTTPException as exc:
+                        await websocket.send_json(
+                            {"type": "error", "status_code": exc.status_code, "detail": exc.detail}
+                        )
+                    except Exception as exc:  # noqa: BLE001
+                        await websocket.send_json(
+                            {"type": "error", "status_code": 400, "detail": str(exc)}
+                        )
+                    continue
+
                 await websocket.send_json(
                     {"type": "error", "status_code": 400, "detail": f"Unknown event '{event_type}'"}
                 )
         except WebSocketDisconnect:
+            if active_audio_task and not active_audio_task.done():
+                active_audio_task.cancel()
             connections.disconnect(device.device_id, websocket)
         except Exception:  # noqa: BLE001
+            if active_audio_task and not active_audio_task.done():
+                active_audio_task.cancel()
             connections.disconnect(device.device_id, websocket)
 
     return app

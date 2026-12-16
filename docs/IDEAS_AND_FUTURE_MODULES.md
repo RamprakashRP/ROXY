@@ -14,9 +14,9 @@ Whenever a new idea, capability, or device integration comes up, we first review
 
 ### IDEA-002 — ROXY Voice Options Menu for Module 6 Selection
 - **Logged:** 2026-12-16 (Module 1)
-- **Target Module:** Module 6 (Voice Pipeline — STT, Custom ROXY TTS & Streaming)
+- **Target Module:** **Implemented in Module 6** (Voice Pipeline — STT, Custom ROXY TTS & Streaming)
 - **Description:** User wants a soft, devoted, slightly submissive, subtly flirty English-speaking female voice for ROXY and requested clear options to choose from when we reach Module 6 (voice timbre, accent—e.g. soft British/Neutral/warm American, speaking pace, TTS provider tradeoffs like ElevenLabs vs Cartesia vs Gemini Live/local options, and wake-word/barge-in behavior).
-- **Status:** Scheduled for Module 6 decision gate.
+- **Status:** Implemented in Module 6 (`british_soft`, `british_playful`, `american_warm`, `american_expressive`, `australian_smooth`, `indian_warm` presets + `/voice audition`).
 
 ### IDEA-003 — Cost-Optimized Inference Cascade (Minimize Gemini API Credit Usage)
 - **Logged:** 2026-12-16 (Post-Module 1 Audit)

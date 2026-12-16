@@ -134,6 +134,15 @@ This document records:
   2. *FastAPI REST + WebSocket Hub sharing SQLite connection, SHA-256 hashed Bearer tokens, `X-Admin-Key` registration, and `DeviceContextArbitrator`.*
 - **Chosen Path & Why:** **Option 2.** Gives real-time bidirectional events plus REST fallback for simple webhook bridges (Echo Dot), prevents bedroom mic collisions via short-window deduplication, and queues offline notifications reliably.
 
+### DEC-016 — Free Expressive Voice Stack (`edge-tts` + Pure-Python VAD + Pluggable STT) for Module 6
+- **Date:** 2026-12-16 (Module 6)
+- **Context:** User wanted an expressive, accent-rich female voice for ROXY at \$0 API cost without loading the HP OMEN 16 laptop with multi-GB PyTorch weights, and wanted to audition multiple accents before locking one.
+- **Options Considered:**
+  1. *Paid ElevenLabs/Cartesia* — High quality, but charges per character.
+  2. *GPU-heavy Chatterbox/Fish Speech* — Great cloning, but requires 6–8GB+ VRAM and isn't cloud-CPU-friendly.
+  3. *`edge-tts` neural voices (6 presets across British, American, Australian, Indian-English) + bounded `TTSAudioCache` + pure-Python `VoiceActivityDetector` + pluggable `GeminiAudioSTT`/`GroqWhisperSTT`.*
+- **Chosen Path & Why:** **Option 3.** Zero GPU/VRAM load, \$0 TTS cost, rich tunable accents ready for live auditioning, and clean protocol interfaces to drop in `Kokoro-82M` or `ElevenLabs` later.
+
 ---
 
 ## Part 2: Tracked Issues (Common Anticipated Issues & Live Bugs)
@@ -141,13 +150,11 @@ This document records:
 > All common architectural risks identified during Module 0 planning are logged below as `OPEN` so we systematically verify and resolve every one of them as modules are completed.
 
 ### ISSUE-001 — End-to-End Voice Latency ("Jarvis Lag")
-- **Status:** `OPEN` (Logged in Module 0; target resolution in Module 6 & Module 9)
+- **Status:** `OPEN (Sentence-chunk streaming & TTS cache implemented in Module 6; full live latency check in Module 9)`
 - **Description:** Sequential STT → LLM → TTS without streaming can easily take 3–6 seconds, breaking natural conversation.
-- **Planned Mitigation / Options to Evaluate:**
-  - Sentence-level streaming from LLM into TTS.
-  - Fast VAD endpointing (detecting end-of-speech quickly).
-  - Pre-warmed WebSocket connections and fast Gemini Flash routing for simple queries.
-- **Resolution:** *Pending.*
+- **Mitigation Implemented (Module 6):**
+  - Added `split_speakable_sentences` + `VoicePipeline.stream_sentences` for sentence-level TTS streaming and `TTSAudioCache` for instant Tier 0 audio playback.
+- **Remaining Check:** End-to-end streaming benchmark on cloud deployment in Module 9.
 
 ### ISSUE-002 — Audio Collisions, Echo Cancellation & Barge-In
 - **Status:** `OPEN (Gateway deduplication implemented in Module 5; AEC/barge-in in Modules 6 & 8)`
@@ -171,14 +178,12 @@ This document records:
 - **Remaining Check:** Validate spoken cadence/brevity with real voice output in Module 6.
 
 ### ISSUE-005 — Cloud API Cost Creep & Inference Credit Conservation
-- **Status:** `OPEN (Substantially mitigated in Module 2; final voice VAD & cloud rate limits in Modules 6 & 9)`
+- **Status:** `OPEN (Mitigated in Modules 2 & 6; cloud rate limits & optional open-weight provider in Module 9)`
 - **Description:** Using frontier Gemini API credits on every trivial turn or continuous background audio can drain credits quickly; Gemini should only be called when normal/free/deterministic resources are not enough.
-- **Mitigation Implemented (Module 2):**
-  - Tier 0 deterministic handlers (`local_tier0.py`) eliminate Gemini calls for greetings, pleasantries, time/date, status, honorific switches, and safe math (0 tokens).
-  - Normalized TTL+LRU cache (`cache.py`) eliminates repeat pure-Q&A calls.
-  - Compact fast prompt + conditional tool-schema pruning (`HybridRouter.needs_tools`) + `max_output_tokens` cut pure Q&A cloud spend from ~652 tokens to ~211 tokens.
-  - Daily token budget cap + `/usage` telemetry (`usage.py`).
-- **Remaining Check:** Client-side VAD silence filtering in Module 6 and optional free/open-weight cloud fallback in Module 9.3.
+- **Mitigation Implemented (Modules 2 & 6):**
+  - Tier 0 deterministic handlers (`local_tier0.py`), normalized TTL+LRU cache (`cache.py`), compact prompt + tool pruning, and daily token budget cap (`usage.py`).
+  - Pure-Python `VoiceActivityDetector` (`vad.py`) drops silent/ambient audio buffers before STT runs, and `edge-tts` + `TTSAudioCache` keep TTS at \$0.
+- **Remaining Check:** Optional free/open-weight cloud fallback & rate limiting in Module 9.3.
 
 ### ISSUE-006 — Cross-Device Auth & Secure Remote Access
 - **Status:** `OPEN (Per-device Bearer auth implemented in Module 5; HTTPS/Tailscale/Tunnel in Module 9)`
@@ -319,3 +324,11 @@ This document records:
   2. Stale WebSocket `finally` cleanup could remove a newly reconnected socket for the same `device_id`.
   3. Concurrent device requests calling synchronous `RoxyBrain.process_turn` could block the FastAPI event loop or race on `pending_confirmation` / `history`.
 - **Resolution:** Shared `SQLiteMemoryStore`'s connection + `RLock` with `DeviceRegistryStore`, verified exact socket identity on `ConnectionManager.disconnect(...)`, serialized turns via `asyncio.Lock` + `anyio.to_thread.run_sync(...)`, and verified REST/WS auth, revocation, dedup, offline flush, and error isolation in `tests/test_module5_gateway.py`.
+
+### ISSUE-026 — Post-Module 6 Audit: Silence Filtering, Markdown Speech Clutter, Bounded Cache & Barge-In Races
+- **Status:** `RESOLVED` (Post-Module 6 Audit — 2026-12-16)
+- **Context / Risks:**
+  1. Sending silent/ambient or malformed WAV buffers to STT wastes API credits or crashes `wave.open`.
+  2. Speaking raw markdown (`**Sir**`, code blocks, URLs) aloud sounds robotic.
+  3. Unbounded TTS audio caching could grow RAM indefinitely; overlapping `voice_turn` or `barge_in` events over WebSocket must abort in-flight sentence streaming cleanly.
+- **Resolution:** Added RMS `VoiceActivityDetector` gating (`has_speech=False` skips STT), `clean_for_speech` markdown stripping, byte/entry-bounded LRU `TTSAudioCache`, and `BargeInController` + `asyncio.Task` cancellation on `WS /v1/ws` — all verified in `tests/test_module6_voice.py`.
