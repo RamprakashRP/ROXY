@@ -48,9 +48,9 @@ Whenever a new idea, capability, or device integration comes up, we first review
 
 ### IDEA-005 — Optional Obsidian Markdown Vault Sync Bridge
 - **Logged:** 2026-12-16 (Pre-Module 3)
-- **Target Module:** **Shifted to Module 14 (Last)** (Optional Knowledge Bridges — Obsidian Markdown Vault Sync; shifted per `DEC-022` and `DEC-023`)
+- **Target Module:** **Shifted to Module 14 (Last)** (Optional Knowledge Bridges — Obsidian Markdown Vault Sync; shifted when `IDEA-009` was inserted as Module 12 per `DEC-023`)
 - **Description:** Provide an optional two-way Markdown Vault bridge so the user can view/edit notes and exported personal knowledge in Obsidian on Windows and Samsung S26 Ultra, while keeping Modules 3 & 4 strictly database-native for zero sync conflicts and fast cross-device access.
-- **Dependencies & Placement Rationale:** Placed last (Module 14) after live deployment, Idle Watchdog (Module 12), and Android native companion triggers (Module 13) so core cross-device workflows are completely live first (`DEC-012`, `DEC-022`, `DEC-023`).
+- **Dependencies & Placement Rationale:** Placed last (Module 14) after live deployment, cost watchdog (Module 12), and Android native companion triggers (Module 13) so core cross-device workflows are completely live first (`DEC-012`, `DEC-023`).
 - **Status:** Scheduled as Module 14.
 
 ### IDEA-006 — Cross-Device App / Web Interface (Replacing CLI for Phone, Tablet & Laptop)
@@ -72,16 +72,16 @@ Whenever a new idea, capability, or device integration comes up, we first review
 
 ### IDEA-008 — Dedicated Native Android Wrapper (TWA), Quick Tiles & OS Macro Triggers
 - **Logged:** 2026-12-16 (Post-Module 10)
-- **Target Module:** **Shifted to Module 13** (ahead of Obsidian Module 14)
+- **Target Module:** **Shifted to Module 13** (ahead of Obsidian Module 14; shifted +1 when `IDEA-009` was inserted as Module 12 per `DEC-023`)
 - **Description:** Wrap Module 10's `/ui/` PWA inside a clean Android Trusted Web Activity (TWA) / companion wrapper for Samsung S26 Ultra and Galaxy Tab Ultra, adding Android Quick Settings tiles, lock-screen voice shortcuts, and Tasker/MacroDroid intent receivers for confirmed phone calls and proactive alarms.
 - **Dependencies & Placement Rationale:** Depends on Module 10 (`/ui/` PWA) and Module 11 (live HTTPS domain for Digital Asset Links `assetlinks.json`), while remaining independent of optional Obsidian sync (`DEC-022`, `DEC-023`).
 - **Status:** Planned as Module 13.
 
-### IDEA-009 — Idle Cost Watchdog & 7-Day Inactivity Shutdown Alert Email
-- **Logged:** 2026-12-16 (Post-Module 11 Azure Container Apps Selection)
-- **Target Module:** **Inserted as Module 12** (immediately after Module 11 Cloud Go-Live, shifting TWA to Module 13 and Obsidian to Module 14)
-- **Description:** Track `last_user_activity_at` (ignoring `/health` checks) and automatically send an email alert after ~7 days of inactivity reminding the user to disable or delete cloud resources so credits are never wasted on an unused project. Designed to work even on scale-to-zero platforms like Azure Container Apps (`minReplicas: 0`).
-- **Dependencies & Placement Rationale:** Directly protects live cloud deployments configured in Module 11 and is immediately useful before Android TWA or Obsidian work (`DEC-023`).
+### IDEA-009 — Cloud Cost Guard & Inactivity Email Watchdog (~7 Days Idle Alert)
+- **Logged:** 2026-12-16 (Post-Module 11 Azure Go-Live)
+- **Target Module:** **Inserted as Module 12** (immediately after Module 11 Live Cloud Go-Live, shifting Android TWA to Module 13 and Obsidian to Module 14)
+- **Description:** Persist `last_user_activity_at` across real user interactions (`/v1/chat`, `/v1/ws`, UI, device bridges) and run a scheduled check inside ROXY's background worker that emails the user (e.g., via Gmail SMTP App Password or Resend) if no requests occur for ~6–7 days, reminding them to pause/delete unused Azure VM & Public IP resources before burning student credits.
+- **Dependencies & Placement Rationale:** Directly depends on Module 11's live Azure deployment + background `ProactiveTaskScheduler` lifespan loop and protects live cloud credits immediately before building Android native polish (`DEC-023`).
 - **Status:** Planned as Module 12.
 
 ---

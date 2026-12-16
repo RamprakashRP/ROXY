@@ -125,11 +125,11 @@ ROXY is built **one cohesive module at a time**. Each module groups related subp
 
 ---
 
-## Module 12: Idle Cost Watchdog & Inactivity Email Alerts `[ ]`
-> Prevent unused cloud charges automatically by tracking real user activity and sending an email reminder to shut down/clean up resources if ROXY goes unused for ~7 days (`IDEA-009`).
-- [ ] **12.1** **Activity Tracking (`last_user_activity_at`):** Persist last real chat/voice/UI/bridge turn timestamp in SQLite without letting `/health` or watchdog checks reset the idle clock
-- [ ] **12.2** **Inactivity Email Notifier:** Configurable threshold (`ROXY_INACTIVITY_ALERT_DAYS=7`) + lightweight SMTP/API email alert with direct shutdown steps and anti-spam cooldown deduplication
-- [ ] **12.3** **Zero-Cost External Trigger (`GET /v1/watchdog/check`):** Works even when Azure Container Apps is scaled to `0` replicas via an optional weekly/daily GitHub Actions check, plus post-module audit tests
+## Module 12: Cloud Cost Guard & Inactivity Email Watchdog `[ ]`
+> Automatically monitor ROXY usage and email the user if no commands/requests arrive for nearly a week (~6–7 days) so cloud VMs/Public IPs aren't left burning credits unused (`IDEA-009`).
+- [ ] **12.1** **Persistent Activity Tracker:** Persist `last_user_activity_at` across `/v1/chat`, `/v1/ws`, UI, and device bridges in SQLite (ignoring `/health` & background ticks)
+- [ ] **12.2** **Email Alert Notifier (SMTP / Gmail App Password / Resend):** Lightweight email client sending a clear shutdown/cost reminder with Azure Portal link (`Delete/Deallocate VM & IP`) plus de-duplication so it doesn't spam daily
+- [ ] **12.3** **Background Watchdog Hook & Audit Tests:** Hook into Gateway `ProactiveTaskScheduler` lifespan loop + configurable `ROXY_INACTIVITY_ALERT_DAYS` + automated tests
 
 ---
 

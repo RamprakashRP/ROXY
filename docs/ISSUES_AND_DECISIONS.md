@@ -192,13 +192,11 @@ This document records:
   3. *Free subdomain on existing domain (`roxy.<portfolio-domain>`) OR free cloud subdomain (`*.trycloudflare.com` / `*.up.railway.app`)* — Zero extra domain cost, isolates Service Worker/PWA scope cleanly, leaves the portfolio untouched, and supports full HTTPS + WSS WebSockets natively.
 - **Chosen Path & Why:** **Option 3 (`roxy.<existing-domain>` CNAME or free cloud subdomain)** with optional subpath support documented if ever needed.
 
-### DEC-023 — Azure Container Apps (Scale-to-Zero) + SQLite `DELETE` Journal Mode & Inserting Module 12 Idle Watchdog
-- **Date:** 2026-12-16 (Post-Module 11 Cloud Cost Review)
-- **Context:** Standard Azure VMs require a `Standard` Static Public IP (`~$3.65/mo` even when deallocated) because Azure retired Default Outbound Access in March 2026. The user wants ROXY to turn off automatically at ~`\$0` when unused for weeks, and requested an inactivity alert email after ~7 days of no use (`IDEA-009`).
-- **Options Considered:**
-  1. *Keep Azure VM + Public IP* — Bills IP hourly even when VM is stopped.
-  2. *Azure Container Apps (Consumption plan, `minReplicas: 0`) + free GHCR (`ghcr.io`) image + Azure Files SMB mount (`~$0.05/mo`) with `ROXY_SQLITE_JOURNAL_MODE=DELETE` + Name.com `CNAME` (`$0` managed TLS) + Module 12 Idle Cost Watchdog (`IDEA-009`).*
-- **Chosen Path & Why:** **Option 2.** Auto-scales to `0` replicas after idle (saving compute + IP costs completely), avoids Azure Container Registry (`~$5/mo`) by pulling from free GHCR, disables SQLite WAL over SMB shares safely via `ROXY_SQLITE_JOURNAL_MODE=DELETE`, and places **Module 12 (Idle Cost Watchdog & Inactivity Email Alerts)** right after Module 11 (`shifting TWA -> Module 13, Obsidian -> Module 14`).
+### DEC-023 — Inserting Cloud Cost Guard & Inactivity Email Watchdog as Module 12
+- **Date:** 2026-12-16 (Post-Module 11 Azure Go-Live)
+- **Context:** User chose Always-On Azure `B2pts_v2` VM + Standard Public IP (`roxy-ip`) and requested an automatic email alert whenever ROXY receives no real user requests for ~1 week so unused Azure credits aren't silently drained (`IDEA-009`).
+- **Placement Decision:** Checked `docs/MODULES_ROADMAP.md` and inserted **Module 12: Cloud Cost Guard & Inactivity Email Watchdog** right after **Module 11 (Live Cloud Go-Live)**, shifting Android TWA (`IDEA-008`) to **Module 13** and Obsidian (`IDEA-005`) to **Module 14**.
+- **Chosen Path & Why:** Protects live Azure billing immediately using Module 11's background `ProactiveTaskScheduler` lifespan loop rather than waiting until after mobile TWA polish.
 
 ---
 

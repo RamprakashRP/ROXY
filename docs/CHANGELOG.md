@@ -4,11 +4,9 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
-## [Pre-Module 12 — Azure Container Apps Prep & Idle Watchdog Roadmap] — 2026-12-16
+## [Roadmap Update — Post-Module 11] — 2026-12-16
 ### Added / Changed
-- Added configurable `roxy_sqlite_journal_mode` (`WAL` default / `DELETE` for SMB network shares like Azure Files) across `src/roxy/config.py`, `src/roxy/memory/store.py`, `src/roxy/brain/engine.py`, and `.env.example`, plus test verification in `tests/test_module11_golive.py` (75 total tests).
-- Inserted **Module 12: Idle Cost Watchdog & Inactivity Email Alerts** (`IDEA-009`), shifting **Native Android Companion Wrapper (TWA)** to **Module 13** and **Obsidian Markdown Vault Sync** to **Module 14** in `docs/MODULES_ROADMAP.md` and `docs/IDEAS_AND_FUTURE_MODULES.md` (`DEC-023`).
-- Updated `docs/CLOUD_DEPLOYMENT_GUIDE.md` with Azure Container Apps (`minReplicas: 0`, free GHCR `ghcr.io` registry, Azure Files `DELETE` mode, and Name.com `CNAME`/`TXT`).
+- Inserted **Module 12: Cloud Cost Guard & Inactivity Email Watchdog** (`IDEA-009`) right after Module 11 to alert the user by email after ~6–7 days of inactivity, shifting Android TWA (`IDEA-008`) to **Module 13** and Obsidian (`IDEA-005`) to **Module 14** (`DEC-023`).
 
 ---
 
