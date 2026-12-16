@@ -12,7 +12,7 @@ from roxy.brain.engine import RoxyBrain
 from roxy.brain.router import RouteTier
 from roxy.config import get_settings
 from roxy.voice.pipeline import VoicePipeline
-from roxy.voice.tts import VOICE_PRESETS, EdgeTTSProvider, MockTTSProvider
+from roxy.voice.tts import FAVORITE_VOICE_PRESETS, VOICE_PRESETS, EdgeTTSProvider, MockTTSProvider
 
 _HELP_TEXT = """Commands:
   /honorific <name>               Change how ROXY addresses you (saved persistently)
@@ -20,8 +20,9 @@ _HELP_TEXT = """Commands:
   /flirt <off|subtle|playful>     Adjust ROXY's flirtation level (saved persistently)
   /tier <auto|fast|reasoning>     Pin cloud tier or return to cost-optimized auto cascade
   /device <type> [room]           Switch active device/room (e.g. /device s26-ultra bedroom)
-  /voice presets                  List all ROXY female accent presets
-  /voice accent <preset_id>       Switch & save ROXY's accent (e.g. british_soft, american_warm)
+  /voice presets                  List ROXY accents (Libby & Ava marked as favorites)
+  /voice swap                     Toggle instantly between favorite voices (Libby <-> Ava)
+  /voice accent <preset_id>       Switch & save ROXY's accent (e.g. british_playful, american_warm)
   /voice speak <text>             Speak text aloud in ROXY's current accent
   /voice audition [all|<preset>]  Generate & play ROXY voice samples to pick your favorite accent
   /profile gemini-prompt          Print one-shot summary prompt for your current Gemini chat
@@ -182,7 +183,19 @@ def _handle_voice_command(
     if sub == "presets":
         for pid, p in VOICE_PRESETS.items():
             marker = "[green]*[/green]" if pid == voice_pipeline.default_preset_id else " "
-            console.print(f"{marker} [cyan]{pid}[/cyan] — {p.label}: {p.description}")
+            fav = " [yellow](favorite)[/yellow]" if pid in FAVORITE_VOICE_PRESETS else ""
+            console.print(f"{marker} [cyan]{pid}[/cyan]{fav} — {p.label}: {p.description}")
+        return
+
+    if sub == "swap":
+        next_id = (
+            FAVORITE_VOICE_PRESETS[1]
+            if voice_pipeline.default_preset_id == FAVORITE_VOICE_PRESETS[0]
+            else FAVORITE_VOICE_PRESETS[0]
+        )
+        preset = voice_pipeline.set_default_preset(next_id)
+        brain.memory.save_preference("voice_preset", preset.preset_id, category="voice")
+        console.print(f"[green]Swapped voice to:[/green] {preset.label} ({preset.preset_id})")
         return
 
     if sub == "accent" and rest:

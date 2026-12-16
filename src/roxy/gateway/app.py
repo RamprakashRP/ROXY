@@ -54,6 +54,7 @@ from roxy.voice.stt import (
     VoiceTranscriber,
 )
 from roxy.voice.tts import (
+    FAVORITE_VOICE_PRESETS,
     VOICE_PRESETS,
     EdgeTTSProvider,
     MockTTSProvider,
@@ -389,6 +390,7 @@ def create_app(
     async def list_voice_presets() -> dict[str, Any]:
         return {
             "active_preset": v_pipeline.default_preset_id,
+            "favorites": list(FAVORITE_VOICE_PRESETS),
             "presets": [
                 {
                     "preset_id": p.preset_id,
@@ -396,10 +398,23 @@ def create_app(
                     "accent": p.accent,
                     "voice_name": p.voice_name,
                     "description": p.description,
+                    "is_favorite": p.preset_id in FAVORITE_VOICE_PRESETS,
                 }
                 for p in VOICE_PRESETS.values()
             ],
         }
+
+    @app.post("/v1/voice/presets/toggle", dependencies=[Depends(require_admin_or_device)])
+    async def toggle_favorite_voice() -> dict[str, Any]:
+        """Toggle directly between favorite voices (Libby <-> Ava)."""
+        next_id = (
+            FAVORITE_VOICE_PRESETS[1]
+            if v_pipeline.default_preset_id == FAVORITE_VOICE_PRESETS[0]
+            else FAVORITE_VOICE_PRESETS[0]
+        )
+        preset = v_pipeline.set_default_preset(next_id)
+        roxy_brain.memory.save_preference("voice_preset", preset.preset_id, category="voice")
+        return {"active_preset": preset.preset_id, "label": preset.label}
 
     @app.post("/v1/voice/presets/select", dependencies=[Depends(require_admin_or_device)])
     async def select_voice_preset(req: VoicePresetSelectRequest) -> dict[str, Any]:

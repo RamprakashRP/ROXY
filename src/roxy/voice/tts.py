@@ -10,6 +10,7 @@ import edge_tts
 
 AudioFormat = Literal["mp3"]
 SUPPORTED_AUDIO_FORMATS = frozenset({"mp3"})
+FAVORITE_VOICE_PRESETS: tuple[str, str] = ("british_playful", "american_warm")
 
 
 @dataclass(frozen=True)

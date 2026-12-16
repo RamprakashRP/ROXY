@@ -4,6 +4,12 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Module 6 — Favorite Voice Toggle Update] — 2026-12-16
+### Added / Changed
+- Pinned user's auditioned favorites (`british_playful` Libby and `american_warm` Ava) in `FAVORITE_VOICE_PRESETS` (`src/roxy/voice/tts.py`), updated default preset to `british_playful`, and added `/voice swap` (CLI) + `POST /v1/voice/presets/toggle` (Gateway) for instant switching between Libby and Ava.
+
+---
+
 ## [Module 6] — 2026-12-16
 ### Added / Changed
 - Added `edge-tts>=7.0.0` to `pyproject.toml` and Voice Pipeline settings to `src/roxy/config.py` and `.env.example`.

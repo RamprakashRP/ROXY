@@ -191,10 +191,19 @@ def test_gateway_voice_rest_and_websocket_flow(tmp_path: Path) -> None:
     )
     token = reg.json()["bearer_token"]
 
-    # List presets & select american_warm (persisted!)
+    # List presets & toggle/select favorites (Libby <-> Ava)
     presets_res = client.get("/v1/voice/presets", headers={"Authorization": f"Bearer {token}"})
     assert presets_res.status_code == 200
     assert len(presets_res.json()["presets"]) == len(VOICE_PRESETS)
+    assert presets_res.json()["favorites"] == ["british_playful", "american_warm"]
+
+    tog1 = client.post("/v1/voice/presets/toggle", headers={"Authorization": f"Bearer {token}"})
+    assert tog1.status_code == 200
+    assert tog1.json()["active_preset"] == "british_playful"
+
+    tog2 = client.post("/v1/voice/presets/toggle", headers={"Authorization": f"Bearer {token}"})
+    assert tog2.status_code == 200
+    assert tog2.json()["active_preset"] == "american_warm"
 
     sel = client.post(
         "/v1/voice/presets/select",

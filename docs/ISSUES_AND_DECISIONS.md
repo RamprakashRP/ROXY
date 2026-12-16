@@ -143,6 +143,11 @@ This document records:
   3. *`edge-tts` neural voices (6 presets across British, American, Australian, Indian-English) + bounded `TTSAudioCache` + pure-Python `VoiceActivityDetector` + pluggable `GeminiAudioSTT`/`GroqWhisperSTT`.*
 - **Chosen Path & Why:** **Option 3.** Zero GPU/VRAM load, \$0 TTS cost, rich tunable accents ready for live auditioning, and clean protocol interfaces to drop in `Kokoro-82M` or `ElevenLabs` later.
 
+### DEC-017 — Dual Favorite Voice Support (`british_playful` Libby & `american_warm` Ava)
+- **Date:** 2026-12-16 (Module 6 Follow-up)
+- **Context:** After auditioning all 6 presets, the user liked both `british_playful` (Libby) and `american_warm` (Ava) and wants to keep both accessible and switch effortlessly while deciding long-term.
+- **Chosen Path & Why:** Added `FAVORITE_VOICE_PRESETS = ("british_playful", "american_warm")`, `/voice swap` in CLI, and `POST /v1/voice/presets/toggle` on the Gateway with SQLite persistence.
+
 ---
 
 ## Part 2: Tracked Issues (Common Anticipated Issues & Live Bugs)

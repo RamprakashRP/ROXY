@@ -90,8 +90,8 @@ class RoxySettings(BaseSettings):
 
     # Voice Pipeline (Module 6)
     roxy_voice_preset: str = Field(
-        default="british_soft",
-        description="Default ROXY TTS accent/voice preset (auditionable & changeable anytime).",
+        default="british_playful",
+        description="Default ROXY TTS accent/voice preset (favorites: british_playful / american_warm).",
     )
     roxy_tts_provider: Literal["edge_tts", "mock"] = "edge_tts"
     roxy_stt_provider: Literal["gemini", "groq_whisper", "mock"] = "gemini"
