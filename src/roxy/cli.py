@@ -1,5 +1,7 @@
 """Interactive terminal CLI test harness for ROXY."""
 
+from pathlib import Path
+
 from rich.console import Console
 from rich.panel import Panel
 
@@ -13,6 +15,13 @@ _HELP_TEXT = """Commands:
   /flirt <off|subtle|playful>     Adjust ROXY's flirtation level (saved persistently)
   /tier <auto|fast|reasoning>     Pin cloud tier or return to cost-optimized auto cascade
   /device <type> [room]           Switch active device/room (e.g. /device s26-ultra bedroom)
+  /profile gemini-prompt          Print one-shot JSON export prompt for your current Gemini chat
+  /profile import [file_path]     Import Gemini profile JSON (from file or interactive paste)
+  /profile onboard                Interactive Q&A only for missing personal profile gaps
+  /profile show                   Display your saved personal profile
+  /profile set <sec> <key> <val>  Set a profile field (identity|schedule|preferences|extra_notes|private_local_notes)
+  /profile export <file_path>     Save profile backup JSON locally
+  /profile wipe                   Clear saved personal profile
   /memory list                    List stored long-term memories
   /memory recall <query>          Search long-term memories by semantic + keyword score
   /memory forget <id>             Delete a stored long-term memory by ID
@@ -23,22 +32,129 @@ _HELP_TEXT = """Commands:
   /exit                           Quit CLI"""
 
 
+def _handle_profile_command(console: Console, brain: RoxyBrain, arg: str) -> None:
+    parts = arg.split(maxsplit=1)
+    sub = parts[0].lower() if parts else "show"
+    rest = parts[1].strip() if len(parts) > 1 else ""
+
+    if sub == "gemini-prompt":
+        console.print(
+            Panel(
+                brain.personal.get_gemini_export_prompt(),
+                title="Copy-Paste Prompt for Current Gemini",
+                border_style="cyan",
+            )
+        )
+        return
+
+    if sub == "import":
+        raw_text = ""
+        if rest:
+            p = Path(rest)
+            if p.exists() and p.is_file():
+                raw_text = p.read_text(encoding="utf-8")
+            else:
+                raw_text = rest
+        else:
+            console.print(
+                "[cyan]Paste Gemini's JSON response below, then type [bold]END[/bold] on a new line:[/cyan]"
+            )
+            lines: list[str] = []
+            while True:
+                line = console.input()
+                if line.strip() == "END":
+                    break
+                lines.append(line)
+            raw_text = "\n".join(lines)
+
+        try:
+            summary = brain.personal.import_from_text(raw_text)
+        except (ValueError, TypeError) as exc:
+            console.print(f"[red]Import failed:[/red] {exc}")
+            return
+
+        console.print(
+            f"[green]Imported successfully![/green] Sections: {', '.join(summary.populated_sections) or 'none'} | "
+            f"People={summary.people_count}, Goals={summary.goals_count}, Devices={summary.devices_count}"
+        )
+        if summary.remaining_gaps:
+            console.print(
+                f"[yellow]{len(summary.remaining_gaps)} remaining gaps.[/yellow] "
+                "Run `/profile onboard` to fill only what Gemini didn't know."
+            )
+        return
+
+    if sub == "onboard":
+        gaps = brain.personal.get_missing_gaps()
+        if not gaps:
+            console.print(f"[green]Your personal profile is already well populated, {brain.persona.honorific}![/green]")
+            return
+        console.print(
+            f"[magenta]ROXY:[/magenta] I only have {len(gaps)} quick questions Gemini didn't cover "
+            "(press Enter to skip any):"
+        )
+        for gap in gaps:
+            ans = console.input(f"[cyan]{gap['question']}[/cyan]\n> ").strip()
+            if not ans:
+                continue
+            sec, field = gap["section"], gap["field"]
+            if sec in {"identity", "schedule", "preferences"}:
+                brain.personal.update_field(sec, field, ans)
+            elif sec == "goals":
+                for item in [x.strip() for x in ans.split(",") if x.strip()]:
+                    brain.personal.add_goal(item)
+            elif sec == "devices":
+                brain.personal.update_field("extra_notes", "device_rooms", ans)
+        console.print(f"[green]Updated! Thank you, {brain.persona.honorific}.[/green]")
+        return
+
+    if sub == "show":
+        console.print(brain.personal.export_json())
+        return
+
+    if sub == "set":
+        set_parts = rest.split(maxsplit=2)
+        if len(set_parts) < 3:
+            console.print("[red]Usage: /profile set <section> <key> <value>[/red]")
+            return
+        sec, key, val = set_parts
+        try:
+            brain.personal.update_field(sec, key, val)
+            console.print(f"[green]Updated {sec}.{key}.[/green]")
+        except ValueError as exc:
+            console.print(f"[red]{exc}[/red]")
+        return
+
+    if sub == "export" and rest:
+        out_path = Path(rest)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(brain.personal.export_json(), encoding="utf-8")
+        console.print(f"[green]Exported personal profile to {out_path}.[/green]")
+        return
+
+    if sub == "wipe":
+        brain.personal.wipe_profile()
+        console.print("[yellow]Personal profile cleared.[/yellow]")
+        return
+
+    console.print("[red]Unknown /profile subcommand. Type /help.[/red]")
+
+
 def main() -> None:
     console = Console()
     settings = get_settings()
     brain = RoxyBrain(settings=settings, device_type="windows-laptop")
     forced_tier: RouteTier | None = None
+    gaps_count = len(brain.personal.get_missing_gaps())
 
     console.print(
         Panel.fit(
-            f"[bold magenta]ROXY Core Brain (Module 3 — Unified Memory & Cost Cascade)[/bold magenta]\n"
+            f"[bold magenta]ROXY Core Brain (Module 4 — Personal Customization & Memory)[/bold magenta]\n"
             f"DB: [green]{settings.roxy_memory_db_path}[/green] | "
-            f"Session: [cyan]{brain.session_id}[/cyan] | "
-            f"Loaded Turns: [cyan]{len(brain.history)}[/cyan] | "
-            f"Memories: [cyan]{len(brain.memory.list_memories())}[/cyan]\n"
             f"Honorific: [green]{brain.persona.honorific}[/green] | "
             f"Device: [cyan]{brain.context.device_type}[/cyan] | "
-            f"Type [yellow]/help[/yellow] or [yellow]/exit[/yellow].",
+            f"Profile Gaps: [yellow]{gaps_count}[/yellow]\n"
+            f"Tip: Run [yellow]/profile gemini-prompt[/yellow] to import what Gemini knows, or [yellow]/help[/yellow].",
             border_style="magenta",
         )
     )
@@ -65,6 +181,9 @@ def main() -> None:
                 break
             if cmd == "/help":
                 console.print(_HELP_TEXT)
+                continue
+            if cmd == "/profile":
+                _handle_profile_command(console, brain, arg)
                 continue
             if cmd == "/clear":
                 brain.clear_history()
@@ -131,6 +250,7 @@ def main() -> None:
                     f"Honorific={brain.persona.honorific}, Mode={brain.persona.response_mode}, "
                     f"Flirt={brain.persona.flirt_level}, Device={brain.context.device_type}, "
                     f"Room={brain.context.room}, Memories={len(brain.memory.list_memories())}, "
+                    f"ProfileGaps={len(brain.personal.get_missing_gaps())}, "
                     f"ForcedTier={forced_tier or 'auto'}, CacheEntries={len(brain.cache)}"
                 )
                 continue

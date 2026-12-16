@@ -118,6 +118,14 @@ This document records:
   3. *SQLite (WAL mode, thread-safe) + BLAKE2b `LocalHashedEmbedder` + lexical overlap hybrid scoring (with optional `GeminiEmbedder` toggle).*
 - **Chosen Path & Why:** **Option 3.** Zero laptop bloat, 0 API tokens for memory saves/recalls, deterministic vectors across restarts, and a clean `EmbeddingProvider` interface to swap to `GeminiEmbedder` or Postgres in Module 9 cloud deployment.
 
+### DEC-014 — One-Shot Gemini Profile Export + Gap-Only Onboarding for Module 4
+- **Date:** 2026-12-16 (Module 4)
+- **Context:** User's existing Gemini chat already holds extensive personal knowledge, and Google does not expose a consumer API for ROXY to pull private Gemini app memories remotely.
+- **Options Considered:**
+  1. *Manual full interview* — Forces user to re-type dozens of facts Gemini already knows.
+  2. *One-shot structured Gemini export prompt + resilient JSON/markdown importer + gap-only follow-up Q&A (`onboarding.py`).*
+- **Chosen Path & Why:** **Option 2.** Lets the user copy-paste one prompt into Gemini, import all known facts in 0 API tokens, and only answer remaining missing gaps, while persisting everything DB-natively in SQLite (`data/` gitignored).
+
 ---
 
 ## Part 2: Tracked Issues (Common Anticipated Issues & Live Bugs)
@@ -272,3 +280,15 @@ This document records:
   3. Natural-language memory deletion could wipe important facts without confirmation.
   4. Concurrent device requests could raise SQLite thread/locking errors.
 - **Resolution:** Used deterministic BLAKE2b hashing (`LocalHashedEmbedder`), bypassed cache whenever `recalled_memories` is non-empty, gated `forget_memory` behind `TIER_2_CONFIRM`, enabled WAL mode + `RLock` in `SQLiteMemoryStore`, and verified all scenarios in `tests/test_module3_memory.py`.
+
+### ISSUE-021 — Plural Keyword Misses in Selective Personal Context Injection
+- **Status:** `RESOLVED` (Post-Module 4 Audit — 2026-12-16)
+- **Context / Error:** Queries like `"Tell me about all my contacts"` missed `_PEOPLE_SIGNAL` because the regex matched singular `"contact"` instead of `"contacts"`/`"people"`.
+- **Resolution:** Added plural forms across `_SCHEDULE_SIGNAL`, `_PEOPLE_SIGNAL`, `_PREF_SIGNAL`, `_GOALS_SIGNAL`, and `_DEVICE_SIGNAL` in `src/roxy/personal/context.py` and verified in `test_local_only_and_private_notes_never_leak_to_cloud_prompts`.
+
+### ISSUE-022 — Post-Module 4 Audit: Messy Gemini Imports & `local_only` Privacy Isolation
+- **Status:** `RESOLVED` (Post-Module 4 Audit — 2026-12-16)
+- **Context / Risks:**
+  1. Gemini outputs frequently include markdown ```json fences, prose wrappers, `null` lists, comma-separated scalar strings, or template placeholder items (`"Example Name"`, `"Example Goal"`).
+  2. Sensitive fields (`sensitivity == "local_only"` or `private_local_notes`) must never leak into cloud Gemini prompts or global `ResponseCache`.
+- **Resolution:** Hardened `extract_json_payload` + `_sanitize_profile_dict` + `merge_personal_profiles`, enforced strict cloud filtering in `PersonalContextSelector`, bypassed `ResponseCache` whenever `personal_ctx` is active, and verified all cases in `tests/test_module4_personal.py`.

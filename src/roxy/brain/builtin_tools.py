@@ -127,6 +127,47 @@ def _forget_memory(args: dict[str, Any], context: ToolContext) -> dict[str, Any]
     raise ValueError("Provide either memory_id or query to forget a memory")
 
 
+def _update_personal_profile(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
+    if context.personal is None:
+        raise RuntimeError("PersonalProfileService is not attached")
+    action = str(args.get("action", "set_field")).strip().lower()
+    if action == "set_field":
+        section = str(args.get("section", "")).strip()
+        key = str(args.get("key", "")).strip()
+        value = str(args.get("value", "")).strip()
+        if not section or not key:
+            raise ValueError("section and key are required for set_field")
+        context.personal.update_field(section, key, value)
+        return {"updated": True, "section": section, "key": key, "value": value}
+    if action == "add_person":
+        name = str(args.get("name", "")).strip()
+        rel = str(args.get("relationship", "contact")).strip()
+        notes = args.get("notes")
+        context.personal.add_person(name, relationship=rel, notes=str(notes) if notes else None)
+        return {"updated": True, "added_person": name, "relationship": rel}
+    if action == "add_goal":
+        title = str(args.get("title", "")).strip()
+        cat = str(args.get("category", "personal")).strip()
+        details = args.get("details")
+        context.personal.add_goal(title, category=cat, details=str(details) if details else None)
+        return {"updated": True, "added_goal": title, "category": cat}
+    raise ValueError(f"Unsupported profile action '{action}'")
+
+
+def _get_personal_profile(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
+    if context.personal is None:
+        raise RuntimeError("PersonalProfileService is not attached")
+    p = context.personal.get_profile()
+    return {
+        "identity": p.identity.model_dump(),
+        "schedule": p.schedule.model_dump(),
+        "people": [person.model_dump() for person in p.people],
+        "preferences": p.preferences.model_dump(),
+        "goals": [g.model_dump() for g in p.goals],
+        "devices": [d.model_dump() for d in p.devices],
+    }
+
+
 def create_default_tool_registry() -> ToolRegistry:
     """Create the Module 1 tool registry with Tier 1 and Tier 2 starter tools."""
     registry = ToolRegistry()
@@ -283,6 +324,44 @@ def create_default_tool_registry() -> ToolRegistry:
             tier=ActionTier.TIER_2_CONFIRM,
             handler=_forget_memory,
             confirmation_template="Delete stored memory matching id='{memory_id}' query='{query}'",
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="update_personal_profile",
+            description="Update the user's structured personal profile (identity, schedule, preferences, people, or goals).",
+            parameters_schema={
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "description": "One of: set_field, add_person, add_goal.",
+                    },
+                    "section": {"type": "string", "description": "identity, schedule, or preferences"},
+                    "key": {"type": "string", "description": "Field name inside the section"},
+                    "value": {"type": "string", "description": "Field value (comma-separated for lists)"},
+                    "name": {"type": "string", "description": "Person name (for add_person)"},
+                    "relationship": {"type": "string", "description": "Person relationship"},
+                    "title": {"type": "string", "description": "Goal title (for add_goal)"},
+                    "category": {"type": "string", "description": "Goal category"},
+                    "details": {"type": "string", "description": "Optional notes/details"},
+                    "notes": {"type": "string", "description": "Optional notes"},
+                },
+                "required": ["action"],
+            },
+            tier=ActionTier.TIER_1_AUTO,
+            handler=_update_personal_profile,
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="get_personal_profile",
+            description="Read the user's stored personal profile (identity, schedule, people, preferences, goals, devices).",
+            parameters_schema={"type": "object", "properties": {}},
+            tier=ActionTier.TIER_1_AUTO,
+            handler=_get_personal_profile,
         )
     )
 

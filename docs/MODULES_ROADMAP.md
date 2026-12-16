@@ -45,12 +45,12 @@ ROXY is built **one cohesive module at a time**. Each module groups related subp
 
 ---
 
-## Module 4: Personal Customization & User Identity Onboarding `[ ]`
+## Module 4: Personal Customization & User Identity Onboarding `[x]`
 > Make ROXY truly know *everything* about the user—their life, people, routines, tastes, goals, and boundaries—using Module 3's memory layer before devices and daily automations go live (`IDEA-004`).
-- [ ] **4.1** **Personal Knowledge Schema:** Structured domains for identity/bio, daily schedule & routines, key people/relationships, preferences/likes/dislikes, health/goals, home rooms & devices, and personal boundaries
-- [ ] **4.2** **Interactive Onboarding Interview & Profile Import:** Conversational Q&A / YAML-JSON import so the user can teach ROXY about themselves once (and update any detail anytime via chat)
-- [ ] **4.3** **Token-Efficient Personal Context Injection:** Retrieve only relevant personal facts per turn (respecting Module 2's token diet) + Tier 0 local answers for simple personal profile lookups (*"what's my favorite..."*)
-- [ ] **4.4** **Privacy Controls & Post-Module 4 Audit:** Sensitivity flags (what stays local/never sent to cloud unless needed), edit/export/delete personal data, and audit tests
+- [x] **4.1** **Personal Knowledge Schema:** Structured domains for identity/bio, daily schedule & routines, key people/relationships, preferences/likes/dislikes, health/goals, home rooms & devices, and personal boundaries
+- [x] **4.2** **Interactive Onboarding Interview & Profile Import:** Conversational Q&A / YAML-JSON import so the user can teach ROXY about themselves once (and update any detail anytime via chat)
+- [x] **4.3** **Token-Efficient Personal Context Injection:** Retrieve only relevant personal facts per turn (respecting Module 2's token diet) + Tier 0 local answers for simple personal profile lookups (*"what's my favorite..."*)
+- [x] **4.4** **Privacy Controls & Post-Module 4 Audit:** Sensitivity flags (what stays local/never sent to cloud unless needed), edit/export/delete personal data, and audit tests
 
 ---
 

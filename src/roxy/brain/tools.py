@@ -26,6 +26,7 @@ class ToolContext:
     flirt_level: str = "playful"
     response_mode: str = "conversational"
     memory: Any = None
+    personal: Any = None
     sent_messages: list[dict[str, str]] = field(default_factory=list)
 
 

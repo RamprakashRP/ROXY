@@ -35,6 +35,7 @@ from roxy.config import RoxySettings
 from roxy.memory.embeddings import EmbeddingProvider, GeminiEmbedder, LocalHashedEmbedder
 from roxy.memory.manager import MemoryManager, MemoryMatch
 from roxy.memory.store import SQLiteMemoryStore
+from roxy.personal.service import PersonalProfileService
 
 _APPROVE_RE = re.compile(
     r"^\s*(yes|y|yeah|yep|yup|confirm|confirmed|go ahead|proceed|do it|ok|okay|sure)"
@@ -75,6 +76,7 @@ class RoxyBrain:
         cache: ResponseCache | None = None,
         usage_tracker: UsageTracker | None = None,
         memory_manager: MemoryManager | None = None,
+        personal_service: PersonalProfileService | None = None,
         session_id: str | None = None,
         device_type: str = "laptop",
         device_id: str | None = None,
@@ -123,6 +125,12 @@ class RoxyBrain:
                 default_session_id=self.session_id,
             )
 
+        self.personal = (
+            personal_service
+            if personal_service is not None
+            else PersonalProfileService(self.memory)
+        )
+
         # Load persisted persona preferences if previously customized
         persisted_honorific = self.memory.load_preference("honorific")
         persisted_flirt = self.memory.load_preference("flirt_level")
@@ -159,6 +167,7 @@ class RoxyBrain:
             flirt_level=flirt_level,
             response_mode=response_mode,
             memory=self.memory,
+            personal=self.personal,
         )
 
         # Hydrate short-term cross-device conversation buffer
@@ -497,6 +506,9 @@ class RoxyBrain:
         prefix_notes: list[str] = []
         if discarded_note:
             prefix_notes.append(discarded_note)
+        personal_ctx = self.personal.select_cloud_context(user_text)
+        if personal_ctx:
+            prefix_notes.append(personal_ctx)
         if recalled:
             bullets = "; ".join(f"[{m.record.kind}] {m.record.content}" for m in recalled)
             prefix_notes.append(f"[Relevant Persistent Memory: {bullets}]")
@@ -648,6 +660,7 @@ class RoxyBrain:
             self.settings.roxy_enable_response_cache
             and not all_tool_results
             and not recalled
+            and not personal_ctx
             and pending_out is None
             and discarded_note is None
         ):

@@ -298,6 +298,15 @@ class LocalTier0Handler:
                     tool_results=[res],
                 )
 
+        if context.personal is not None:
+            personal_reply = context.personal.answer_local_lookup(cleaned, persona.honorific)
+            if personal_reply is not None:
+                return LocalTier0Match(
+                    reply_text=personal_reply,
+                    handler_name="local_personal_profile",
+                    tool_results=[],
+                )
+
         return None
 
     def _pick(self, options: list[str]) -> str:

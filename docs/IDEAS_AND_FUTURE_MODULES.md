@@ -37,7 +37,7 @@ Whenever a new idea, capability, or device integration comes up, we first review
   - Token-efficient selective context injection (paired with Module 2's token diet) + zero-cost Tier 0 local lookups for personal facts.
   - Privacy sensitivity flags so private details stay protected.
 - **Dependencies & Placement Rationale:** Requires Module 3's persistent profile & semantic memory storage first, and should be ready *before* Module 5–8 connect devices and run personalized daily automations (see `DEC-011`).
-- **Status:** Scheduled as Module 4.
+- **Status:** Implemented in Module 4.
 
 ### IDEA-005 — Optional Obsidian Markdown Vault Sync Bridge
 - **Logged:** 2026-12-16 (Pre-Module 3)

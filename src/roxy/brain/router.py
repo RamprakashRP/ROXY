@@ -50,7 +50,8 @@ _TOOL_INTENT_SIGNAL = re.compile(
     r"\b("
     r"time|clock|date|today|status|online|model|honorific|"
     r"call me|address me|text|message|sms|whatsapp|email|send|tell|notify|"
-    r"remember|recall|memory|memories|forget|note"
+    r"remember|recall|memory|memories|forget|note|"
+    r"profile|about me|my name|my goal|my schedule|my device"
     r")\b",
     re.IGNORECASE,
 )

@@ -4,6 +4,22 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Module 4] — 2026-12-16
+### Added / Changed
+- Built `src/roxy/personal/` package (`schema.py`, `onboarding.py`, `context.py`, `service.py`):
+  - Structured `PersonalProfile` across `identity`, `schedule`, `people`, `preferences`, `goals`, `devices`, `boundaries`, `extra_notes`, and `private_local_notes`.
+  - One-shot Gemini export prompt generator (`build_gemini_export_prompt`), resilient markdown/JSON importer (`extract_json_payload`), non-destructive merger (`merge_personal_profiles`), and gap finder (`find_missing_profile_fields`) so ROXY only asks what Gemini didn't know.
+  - Token-efficient `PersonalContextSelector` injecting only tiny core anchor + turn-relevant slices while strictly blocking `local_only` and `private_local_notes` from cloud prompts.
+  - Zero-cost Tier 0 personal lookups (`"who am i?"`, `"what is my name?"`, `"where do I live?"`, `"what's my schedule?"`, `"what are my goals?"`, `"what are my devices?"`, `"who is <person>?"`).
+- Integrated `PersonalProfileService` into `RoxyBrain`, `ToolContext`, `builtin_tools.py` (`update_personal_profile`, `get_personal_profile`), `local_tier0.py`, `router.py`, and `cli.py` (`/profile gemini-prompt|import|onboard|show|set|export|wipe`).
+- Added 5 Module 4 & Post-Module 4 Audit tests in `tests/test_module4_personal.py` (42 total tests).
+
+### Verification
+- `.\.venv\Scripts\python.exe -m pytest -v` — 42 passed.
+- `.\.venv\Scripts\ruff.exe check src tests` — 0 errors.
+
+---
+
 ## [Module 3] — 2026-12-16
 ### Added / Changed
 - Added **Module 10 (Optional Knowledge Bridges — Obsidian Markdown Vault Sync)** to `docs/MODULES_ROADMAP.md` (`IDEA-005`, `DEC-012`), keeping Modules 3 & 4 strictly database-native.
