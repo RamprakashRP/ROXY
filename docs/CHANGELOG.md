@@ -4,6 +4,23 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Module 5] — 2026-12-16
+### Added / Changed
+- Added `fastapi>=0.115.0`, `uvicorn[standard]>=0.30.0`, and `httpx>=0.27.0` (`dev`) to `pyproject.toml` with `roxy-server` entrypoint (`roxy.gateway.app:run_server`), plus Gateway config settings in `src/roxy/config.py` and `.env.example`.
+- Built `src/roxy/gateway/` package:
+  - `schemas.py`: Unified `GatewayMessageRequest`, `GatewayMessageResponse`, `DeviceRegistrationRequest`, `DeviceInfo`, `ProactiveNotificationRequest`, and `ProactivePushResult`.
+  - `registry.py`: SQLite-backed `DeviceRegistryStore` storing SHA-256 hashed per-device Bearer tokens (constant-time `hmac.compare_digest` verification) and an offline `proactive_queue` flushed automatically upon WebSocket reconnect.
+  - `arbitrator.py`: `DeviceContextArbitrator` with configurable device priorities (`rayban-meta` -> `samsung-s26-ultra` -> `windows-laptop` -> `echo-dot` -> `google-android-tv`), explicit reply-target routing, and short-window same-room utterance deduplication (essential when all devices share `bedroom`).
+  - `connections.py`: Race-safe WebSocket `ConnectionManager` supporting live JSON delivery, cross-device forwarding, and clean disconnect/revocation handling.
+  - `app.py`: FastAPI REST + WebSocket Gateway (`/health`, `/v1/devices/register`, `/v1/devices`, `/v1/devices/{id}`, `/v1/chat`, `/v1/usage`, `/v1/notifications/push`, `/v1/notifications/pending`, `WS /v1/ws`) with `asyncio.Lock` + `anyio.to_thread.run_sync` brain serialization.
+- Added 4 comprehensive Gateway REST/WebSocket/security/dedup tests in `tests/test_module5_gateway.py` (47 total tests).
+
+### Verification
+- `.\.venv\Scripts\python.exe -m pytest -v` — 47 passed.
+- `.\.venv\Scripts\ruff.exe check src tests` — 0 errors.
+
+---
+
 ## [Module 4 — Prompt & Bullet-Import Fix] — 2026-12-16
 ### Fixed
 - Replaced strict JSON-export Gemini prompt with a conversational plain-English bullet-summary prompt (`build_gemini_export_prompt`) after consumer Gemini refused JSON data-export phrasing (`ISSUE-023`).

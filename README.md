@@ -38,7 +38,12 @@
    .\.venv\Scripts\python.exe -m pytest -v
    .\.venv\Scripts\ruff.exe check src tests
    ```
-4. Launch the Module 1 interactive CLI:
+4. Launch the interactive CLI:
    ```powershell
    .\.venv\Scripts\python.exe -m roxy.cli
    ```
+5. Launch the Central Device Gateway (REST + WebSocket Hub on port `8000`):
+   ```powershell
+   .\.venv\Scripts\python.exe -m roxy.gateway.app
+   ```
+   (Or `roxy-server` when the venv is activated. Endpoints: `GET /health`, `POST /v1/devices/register`, `POST /v1/chat`, `POST /v1/notifications/push`, `WS /v1/ws`.)

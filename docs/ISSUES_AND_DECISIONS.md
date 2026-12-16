@@ -126,6 +126,14 @@ This document records:
   2. *One-shot structured Gemini export prompt + resilient JSON/markdown importer + gap-only follow-up Q&A (`onboarding.py`).*
 - **Chosen Path & Why:** **Option 2.** Lets the user copy-paste one prompt into Gemini, import all known facts in 0 API tokens, and only answer remaining missing gaps, while persisting everything DB-natively in SQLite (`data/` gitignored).
 
+### DEC-015 — FastAPI + WebSockets + SHA-256 Device Tokens + Same-Room Deduplication for Module 5
+- **Date:** 2026-12-16 (Module 5)
+- **Context:** Needed a unified Hub API for Samsung S26 Ultra, Google Android TV, HP OMEN 16, Echo Dot, and Ray-Ban Meta—all co-located in the user's `bedroom`—with bidirectional push support and safe multi-device auth.
+- **Options Considered:**
+  1. *REST polling only* — No real-time proactive pushes or cross-device response forwarding.
+  2. *FastAPI REST + WebSocket Hub sharing SQLite connection, SHA-256 hashed Bearer tokens, `X-Admin-Key` registration, and `DeviceContextArbitrator`.*
+- **Chosen Path & Why:** **Option 2.** Gives real-time bidirectional events plus REST fallback for simple webhook bridges (Echo Dot), prevents bedroom mic collisions via short-window deduplication, and queues offline notifications reliably.
+
 ---
 
 ## Part 2: Tracked Issues (Common Anticipated Issues & Live Bugs)
@@ -142,19 +150,18 @@ This document records:
 - **Resolution:** *Pending.*
 
 ### ISSUE-002 — Audio Collisions, Echo Cancellation & Barge-In
-- **Status:** `OPEN` (Logged in Module 0; target resolution in Module 6 & Module 8)
-- **Description:** Multiple mics in the same room (Samsung S26 Ultra, Echo Dot, Laptop, Ray-Ban Meta) can trigger simultaneously, or ROXY's mic may pick up her own TTS voice output.
-- **Planned Mitigation / Options to Evaluate:**
-  - Client-side AEC (Acoustic Echo Cancellation) / pause-mic-during-TTS or hardware barge-in detection.
-  - Device proximity/active-session arbitration in the Gateway (Module 5).
-- **Resolution:** *Pending.*
+- **Status:** `OPEN (Gateway deduplication implemented in Module 5; AEC/barge-in in Modules 6 & 8)`
+- **Description:** Multiple mics in the same room (Samsung S26 Ultra, Echo Dot, Laptop, Ray-Ban Meta—all in `bedroom`) can trigger simultaneously, or ROXY's mic may pick up her own TTS voice output.
+- **Mitigation Implemented (Module 5):**
+  - Added `DeviceContextArbitrator` (`src/roxy/gateway/arbitrator.py`) with device priority ranking and a configurable `2.0s` same-room utterance deduplication window so secondary mics don't re-run commands or waste API credits.
+- **Remaining Check:** Client-side AEC and TTS barge-in handling in Module 6 & Module 8.
 
 ### ISSUE-003 — Multi-Device Context & Target Routing Ambiguity
-- **Status:** `OPEN (Partially mitigated in Module 3; final routing in Modules 5 & 8)`
+- **Status:** `OPEN (Device arbitration & target routing added in Module 5; device adapters in Module 8)`
 - **Description:** Ambiguous commands like *"pause it"* or *"turn up the volume"* depend on which device/room the user is currently interacting with (Android TV vs. Phone vs. Laptop).
-- **Mitigation Implemented (Module 3):**
-  - Added `session_state` table tracking `last_device_id`, `last_device_type`, and `last_room` across restarts, plus `RoxyBrain.switch_device(...)` and per-turn device metadata on `conversation_turns`.
-- **Remaining Check:** Bind real-time Gateway connection arbitration in Module 5.
+- **Mitigation Implemented (Modules 3 & 5):**
+  - Added `session_state` tracking `last_device_id`, `last_device_type`, and `last_room` across restarts, plus `reply_target_device_id` cross-device response routing in the Gateway.
+- **Remaining Check:** Wire media-target actions in Modules 7 & 8.
 
 ### ISSUE-004 — Persona Fatigue & Sycophancy Bias
 - **Status:** `OPEN (Mitigated in Module 1 — final check in Module 6)`
@@ -174,12 +181,11 @@ This document records:
 - **Remaining Check:** Client-side VAD silence filtering in Module 6 and optional free/open-weight cloud fallback in Module 9.3.
 
 ### ISSUE-006 — Cross-Device Auth & Secure Remote Access
-- **Status:** `OPEN` (Logged in Module 0; target resolution in Module 5 & Module 9)
+- **Status:** `OPEN (Per-device Bearer auth implemented in Module 5; HTTPS/Tailscale/Tunnel in Module 9)`
 - **Description:** Exposing a personal assistant capable of accessing private data and device controls over the internet carries high security risk if endpoints are weak.
-- **Planned Mitigation / Options to Evaluate:**
-  - HTTPS/WSS + per-device Bearer tokens + optional Tailscale/Cloudflare Access.
-  - Strict Tier 2 confirmation before sensitive actions.
-- **Resolution:** *Pending.*
+- **Mitigation Implemented (Module 5):**
+  - Added `DeviceRegistryStore` with `X-Admin-Key`-protected registration/revocation, SHA-256 hashed per-device Bearer tokens (`hmac.compare_digest`), and WebSocket `4401` pre-accept auth checks.
+- **Remaining Check:** TLS/WSS termination and Tailscale/Cloudflare Tunnel deployment in Module 9.
 
 ### ISSUE-007 — Platform Constraints on Smart TV, Echo Dot & Ray-Ban Meta Bridges
 - **Status:** `OPEN` (Logged in Module 0; target resolution in Module 8)
@@ -300,3 +306,16 @@ This document records:
   1. Tell the user to fill everything manually.
   2. Replace the prompt with a natural plain-English bulleted-summary request and add a zero-token deterministic bullet parser (`_parse_bullet_summary`) alongside JSON parsing in `src/roxy/personal/onboarding.py`.
 - **Resolution:** Chose **Option 2**. Verified plain-English bullet import in `test_plain_english_bullet_summary_imports_cleanly_at_zero_cost`.
+
+### ISSUE-024 — Live Notification Push Over-Marking Older Offline Notifications as Delivered
+- **Status:** `RESOLVED` (Module 5 Audit — 2026-12-16)
+- **Context / Risk:** Calling `pop_pending_notifications(target_id)` after a live WebSocket send would have marked *all* earlier unread queued notifications for that device as delivered even though only the newest notification was sent live.
+- **Resolution:** Added `mark_notification_delivered(notification_id)` in `src/roxy/gateway/registry.py` so live pushes mark only the exact delivered `notification_id`.
+
+### ISSUE-025 — Post-Module 5 Audit: Shared `:memory:` DB, WebSocket Disconnect Race & Brain Concurrency
+- **Status:** `RESOLVED` (Post-Module 5 Audit — 2026-12-16)
+- **Context / Risks:**
+  1. Using a separate `sqlite3.connect(":memory:")` for `DeviceRegistryStore` creates a disconnected empty DB in `:memory:` mode.
+  2. Stale WebSocket `finally` cleanup could remove a newly reconnected socket for the same `device_id`.
+  3. Concurrent device requests calling synchronous `RoxyBrain.process_turn` could block the FastAPI event loop or race on `pending_confirmation` / `history`.
+- **Resolution:** Shared `SQLiteMemoryStore`'s connection + `RLock` with `DeviceRegistryStore`, verified exact socket identity on `ConnectionManager.disconnect(...)`, serialized turns via `asyncio.Lock` + `anyio.to_thread.run_sync(...)`, and verified REST/WS auth, revocation, dedup, offline flush, and error isolation in `tests/test_module5_gateway.py`.

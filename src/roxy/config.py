@@ -74,6 +74,20 @@ class RoxySettings(BaseSettings):
     roxy_memory_recall_limit: int = Field(default=3, ge=1, le=20)
     roxy_memory_min_score: float = Field(default=0.28, ge=0.0, le=1.0)
 
+    # Device Gateway (Module 5)
+    roxy_gateway_host: str = "0.0.0.0"
+    roxy_gateway_port: int = Field(default=8000, ge=1, le=65535)
+    roxy_gateway_admin_key: SecretStr | None = Field(
+        default=None,
+        description="Admin key required to register/revoke devices and push proactive alerts.",
+    )
+    roxy_dedup_window_seconds: float = Field(
+        default=2.0,
+        ge=0.0,
+        le=30.0,
+        description="Suppresses duplicate same-room utterances across nearby mics.",
+    )
+
     @field_validator("roxy_user_honorific")
     @classmethod
     def _validate_honorific(cls, value: str) -> str:

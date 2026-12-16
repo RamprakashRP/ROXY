@@ -54,13 +54,13 @@ ROXY is built **one cohesive module at a time**. Each module groups related subp
 
 ---
 
-## Module 5: Central Device Gateway & Communication Protocol `[ ]`
+## Module 5: Central Device Gateway & Communication Protocol `[x]`
 > Create the device-agnostic Hub API so all external device projects and clients talk to ROXY seamlessly.
-- [ ] **5.1** Unified message & event schema (`device_id`, `device_type`, `room`, `modality`, `session_id`)
-- [ ] **5.2** FastAPI REST + bidirectional WebSocket Gateway for real-time text/audio/status events
-- [ ] **5.3** Device registry & per-device Bearer token authentication
-- [ ] **5.4** Context-aware device routing (knowing which device/room the user spoke from and where to reply)
-- [ ] **5.5** Proactive push/notification channel & post-module audit tests
+- [x] **5.1** Unified message & event schema (`device_id`, `device_type`, `room`, `modality`, `session_id`)
+- [x] **5.2** FastAPI REST + bidirectional WebSocket Gateway for real-time text/audio/status events
+- [x] **5.3** Device registry & per-device Bearer token authentication
+- [x] **5.4** Context-aware device routing (knowing which device/room the user spoke from and where to reply, plus same-room collision deduplication)
+- [x] **5.5** Proactive push/notification channel & post-module audit tests
 
 ---
 
