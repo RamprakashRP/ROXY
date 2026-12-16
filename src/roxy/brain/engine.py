@@ -36,6 +36,8 @@ from roxy.memory.embeddings import EmbeddingProvider, GeminiEmbedder, LocalHashe
 from roxy.memory.manager import MemoryManager, MemoryMatch
 from roxy.memory.store import SQLiteMemoryStore
 from roxy.personal.service import PersonalProfileService
+from roxy.tasks.store import DailyTaskStore
+from roxy.tasks.web_deals import DealHunter, WebSearchClient
 
 _APPROVE_RE = re.compile(
     r"^\s*(yes|y|yeah|yep|yup|confirm|confirmed|go ahead|proceed|do it|ok|okay|sure)"
@@ -77,6 +79,8 @@ class RoxyBrain:
         usage_tracker: UsageTracker | None = None,
         memory_manager: MemoryManager | None = None,
         personal_service: PersonalProfileService | None = None,
+        task_store: DailyTaskStore | None = None,
+        web_search: WebSearchClient | None = None,
         session_id: str | None = None,
         device_type: str = "laptop",
         device_id: str | None = None,
@@ -130,6 +134,13 @@ class RoxyBrain:
             if personal_service is not None
             else PersonalProfileService(self.memory)
         )
+        self.tasks = (
+            task_store
+            if task_store is not None
+            else DailyTaskStore(self.memory.store._conn, self.memory.store._lock)
+        )
+        self.web_search = web_search if web_search is not None else WebSearchClient()
+        self.deal_hunter = DealHunter(search_client=self.web_search)
 
         # Load persisted persona preferences if previously customized
         persisted_honorific = self.memory.load_preference("honorific")
@@ -168,6 +179,9 @@ class RoxyBrain:
             response_mode=response_mode,
             memory=self.memory,
             personal=self.personal,
+            tasks=self.tasks,
+            web_search=self.web_search,
+            deal_hunter=self.deal_hunter,
         )
 
         # Hydrate short-term cross-device conversation buffer

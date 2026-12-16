@@ -4,6 +4,9 @@ from datetime import datetime
 from typing import Any
 
 from roxy.brain.tools import ActionTier, ToolContext, ToolDefinition, ToolRegistry
+from roxy.tasks.scheduler import build_daily_briefing
+from roxy.tasks.store import parse_natural_trigger_time
+from roxy.tasks.web_deals import compare_unit_prices
 
 
 def _get_current_time(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
@@ -166,6 +169,233 @@ def _get_personal_profile(args: dict[str, Any], context: ToolContext) -> dict[st
         "goals": [g.model_dump() for g in p.goals],
         "devices": [d.model_dump() for d in p.devices],
     }
+
+
+def _set_alarm_or_reminder(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
+    if context.tasks is None:
+        raise RuntimeError("DailyTaskStore is not attached")
+    kind = str(args.get("kind", "reminder")).strip().lower()
+    if kind not in {"alarm", "reminder", "timer"}:
+        kind = "reminder"
+    title = str(args.get("title", "")).strip() or f"{kind.title()}"
+    when = str(args.get("when", "")).strip()
+    repeat_rule = str(args.get("repeat_rule", "none")).strip().lower()
+    trigger_dt = parse_natural_trigger_time(when)
+    rec = context.tasks.create_reminder(
+        kind=kind,
+        title=title,
+        trigger_at=trigger_dt,
+        repeat_rule=repeat_rule,
+        target_device_id=context.device_id,
+    )
+    return {
+        "created": True,
+        "id": rec.id,
+        "kind": rec.kind,
+        "title": rec.title,
+        "trigger_at": rec.trigger_at,
+        "repeat_rule": rec.repeat_rule,
+    }
+
+
+def _list_alarms_and_reminders(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
+    if context.tasks is None:
+        raise RuntimeError("DailyTaskStore is not attached")
+    items = context.tasks.list_reminders(status="pending", limit=20)
+    return {
+        "count": len(items),
+        "items": [
+            {
+                "id": r.id,
+                "kind": r.kind,
+                "title": r.title,
+                "trigger_at": r.trigger_at,
+                "repeat_rule": r.repeat_rule,
+            }
+            for r in items
+        ],
+    }
+
+
+def _add_calendar_event(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
+    if context.tasks is None:
+        raise RuntimeError("DailyTaskStore is not attached")
+    title = str(args.get("title", "")).strip()
+    when = str(args.get("start_time", "")).strip()
+    if not title or not when:
+        raise ValueError("title and start_time are required")
+    start_dt = parse_natural_trigger_time(when)
+    location = str(args.get("location", "")).strip() or None
+    notes = str(args.get("notes", "")).strip() or None
+    evt = context.tasks.add_calendar_event(
+        title=title,
+        start_at=start_dt,
+        location=location,
+        notes=notes,
+    )
+    return {"created": True, "id": evt.id, "title": evt.title, "start_at": evt.start_at}
+
+
+def _list_upcoming_events(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
+    if context.tasks is None:
+        raise RuntimeError("DailyTaskStore is not attached")
+    events = context.tasks.list_upcoming_events(limit=10)
+    return {
+        "count": len(events),
+        "events": [
+            {"id": e.id, "title": e.title, "start_at": e.start_at, "location": e.location}
+            for e in events
+        ],
+    }
+
+
+def _get_daily_briefing(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
+    if context.tasks is None:
+        raise RuntimeError("DailyTaskStore is not attached")
+    text = build_daily_briefing(context.tasks, context.personal, honorific=context.honorific)
+    return {"briefing": text}
+
+
+def _control_tv(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
+    if context.tasks is None:
+        raise RuntimeError("DailyTaskStore is not attached")
+    action = str(args.get("action", "")).strip().lower()
+    valid = {"on", "off", "play", "pause", "mute", "unmute", "volume_up", "volume_down"}
+    if action not in valid:
+        raise ValueError(f"Unsupported TV action '{action}'. Valid: {sorted(valid)}")
+    action_type = "tv_power" if action in {"on", "off"} else "tv_media"
+    rec = context.tasks.queue_device_action(
+        action_type=action_type,
+        target_device_type="google-android-tv",
+        payload={"command": action, "room": context.room or "bedroom"},
+    )
+    return {
+        "queued": True,
+        "action_id": rec.action_id,
+        "action_type": rec.action_type,
+        "command": action,
+        "target_device": "google-android-tv",
+    }
+
+
+def _resolve_contact_name(contact_query: str, context: ToolContext) -> tuple[str, str | None]:
+    if context.personal is None:
+        return contact_query, None
+    q = contact_query.strip().lower()
+    for person in context.personal.get_profile().people:
+        if (
+            person.name.lower() == q
+            or (person.nickname and person.nickname.lower() == q)
+            or person.relationship.lower() == q
+            or q in person.name.lower()
+        ):
+            return person.name, person.relationship
+    return contact_query, None
+
+
+def _place_phone_call(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
+    if context.tasks is None:
+        raise RuntimeError("DailyTaskStore is not attached")
+    raw_target = str(args.get("contact", "")).strip()
+    if not raw_target:
+        raise ValueError("contact is required")
+    resolved_name, relationship = _resolve_contact_name(raw_target, context)
+    rec = context.tasks.queue_device_action(
+        action_type="phone_call",
+        target_device_type="samsung-s26-ultra",
+        payload={"contact_name": resolved_name, "relationship": relationship},
+    )
+    return {
+        "queued": True,
+        "action_id": rec.action_id,
+        "contact_name": resolved_name,
+        "relationship": relationship,
+        "target_device": "samsung-s26-ultra",
+    }
+
+
+def _web_search(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
+    if context.web_search is None:
+        raise RuntimeError("WebSearchClient is not attached")
+    query = str(args.get("query", "")).strip()
+    max_results = int(args.get("max_results", 5))
+    results = context.web_search.search(query, max_results=max_results)
+    return {
+        "query": query,
+        "count": len(results),
+        "results": [{"title": r.title, "url": r.url, "snippet": r.snippet} for r in results],
+    }
+
+
+def _search_deals(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
+    if context.deal_hunter is None:
+        raise RuntimeError("DealHunter is not attached")
+    item = str(args.get("query", "")).strip()
+    category = str(args.get("category", "general")).strip().lower()
+    region = args.get("region")
+    built_query, results = context.deal_hunter.search_deals(
+        item,
+        category=category,
+        region=str(region) if region else None,
+        max_results=int(args.get("max_results", 5)),
+    )
+    return {
+        "query_used": built_query,
+        "category": category,
+        "count": len(results),
+        "results": [{"title": r.title, "url": r.url, "snippet": r.snippet} for r in results],
+    }
+
+
+def _watch_deal_price(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
+    if context.tasks is None:
+        raise RuntimeError("DailyTaskStore is not attached")
+    item_name = str(args.get("item_name", "")).strip()
+    if not item_name:
+        raise ValueError("item_name is required")
+    max_price = float(args["max_price"]) if args.get("max_price") is not None else None
+    category = str(args.get("category", "marketplace")).strip().lower()
+    currency = str(args.get("currency", "CAD")).strip().upper()
+    rec = context.tasks.add_deal_watch(
+        item_name=item_name,
+        max_price=max_price,
+        currency=currency,
+        category=category,
+    )
+    return {
+        "watching": True,
+        "id": rec.id,
+        "item_name": rec.item_name,
+        "max_price": rec.max_price,
+        "currency": rec.currency,
+        "category": rec.category,
+    }
+
+
+def _list_deal_watches(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
+    if context.tasks is None:
+        raise RuntimeError("DailyTaskStore is not attached")
+    watches = context.tasks.list_deal_watches()
+    return {
+        "count": len(watches),
+        "watches": [
+            {
+                "id": w.id,
+                "item_name": w.item_name,
+                "max_price": w.max_price,
+                "currency": w.currency,
+                "category": w.category,
+            }
+            for w in watches
+        ],
+    }
+
+
+def _compare_prices(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
+    options = args.get("options") or []
+    if not isinstance(options, list):
+        raise TypeError("options must be a list of offer objects")
+    return compare_unit_prices(options)
 
 
 def create_default_tool_registry() -> ToolRegistry:
@@ -362,6 +592,206 @@ def create_default_tool_registry() -> ToolRegistry:
             parameters_schema={"type": "object", "properties": {}},
             tier=ActionTier.TIER_1_AUTO,
             handler=_get_personal_profile,
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="set_alarm_or_reminder",
+            description="Create a persistent alarm, reminder, or timer (e.g. '7:30 AM', 'in 15 minutes').",
+            parameters_schema={
+                "type": "object",
+                "properties": {
+                    "kind": {"type": "string", "description": "alarm, reminder, or timer"},
+                    "title": {"type": "string", "description": "What the alarm/reminder is for"},
+                    "when": {"type": "string", "description": "Time expression like '7:30 AM' or 'in 20 minutes'"},
+                    "repeat_rule": {"type": "string", "description": "none, daily, or weekdays"},
+                },
+                "required": ["when"],
+            },
+            tier=ActionTier.TIER_1_AUTO,
+            handler=_set_alarm_or_reminder,
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="list_alarms_and_reminders",
+            description="List all pending alarms, reminders, and timers.",
+            parameters_schema={"type": "object", "properties": {}},
+            tier=ActionTier.TIER_1_AUTO,
+            handler=_list_alarms_and_reminders,
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="add_calendar_event",
+            description="Add an event to ROXY's calendar.",
+            parameters_schema={
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string"},
+                    "start_time": {"type": "string", "description": "Time/date expression"},
+                    "location": {"type": "string"},
+                    "notes": {"type": "string"},
+                },
+                "required": ["title", "start_time"],
+            },
+            tier=ActionTier.TIER_1_AUTO,
+            handler=_add_calendar_event,
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="list_upcoming_events",
+            description="List upcoming calendar events.",
+            parameters_schema={"type": "object", "properties": {}},
+            tier=ActionTier.TIER_1_AUTO,
+            handler=_list_upcoming_events,
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="get_daily_briefing",
+            description="Generate the user's personalized daily briefing (calendar, alarms, deals, top goals).",
+            parameters_schema={"type": "object", "properties": {}},
+            tier=ActionTier.TIER_1_AUTO,
+            handler=_get_daily_briefing,
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="control_tv",
+            description="Control the bedroom Google Android TV (on, off, play, pause, mute, unmute, volume_up, volume_down).",
+            parameters_schema={
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "description": "One of: on, off, play, pause, mute, unmute, volume_up, volume_down",
+                    }
+                },
+                "required": ["action"],
+            },
+            tier=ActionTier.TIER_1_AUTO,
+            handler=_control_tv,
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="place_phone_call",
+            description="Place a phone call via Samsung S26 Ultra. Resolves known contacts/nicknames and requires user confirmation.",
+            parameters_schema={
+                "type": "object",
+                "properties": {
+                    "contact": {"type": "string", "description": "Contact name, relationship, nickname, or phone number"}
+                },
+                "required": ["contact"],
+            },
+            tier=ActionTier.TIER_2_CONFIRM,
+            handler=_place_phone_call,
+            confirmation_template="Place a phone call to '{contact}' via Samsung S26 Ultra",
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="web_search",
+            description="Search the web for answers, documentation, coding help, or factual lookups.",
+            parameters_schema={
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string"},
+                    "max_results": {"type": "integer"},
+                },
+                "required": ["query"],
+            },
+            tier=ActionTier.TIER_1_AUTO,
+            handler=_web_search,
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="search_deals",
+            description="Search for food deals, promos, marketplace/auction bargains, tech discounts, or legal free streaming/gaming deals.",
+            parameters_schema={
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string"},
+                    "category": {
+                        "type": "string",
+                        "description": "food, marketplace, auction, tech, gaming, streaming, or general",
+                    },
+                    "region": {"type": "string"},
+                    "max_results": {"type": "integer"},
+                },
+                "required": ["query"],
+            },
+            tier=ActionTier.TIER_1_AUTO,
+            handler=_search_deals,
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="watch_deal_price",
+            description="Add an item to the user's persistent price/deal watchlist.",
+            parameters_schema={
+                "type": "object",
+                "properties": {
+                    "item_name": {"type": "string"},
+                    "max_price": {"type": "number"},
+                    "currency": {"type": "string"},
+                    "category": {"type": "string"},
+                },
+                "required": ["item_name"],
+            },
+            tier=ActionTier.TIER_1_AUTO,
+            handler=_watch_deal_price,
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="list_deal_watches",
+            description="List items currently on the user's deal watchlist.",
+            parameters_schema={"type": "object", "properties": {}},
+            tier=ActionTier.TIER_1_AUTO,
+            handler=_list_deal_watches,
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="compare_prices",
+            description="Compare multiple offers by total cost (price + shipping) and unit cost to find the cheapest deal.",
+            parameters_schema={
+                "type": "object",
+                "properties": {
+                    "options": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "name": {"type": "string"},
+                                "price": {"type": "number"},
+                                "shipping": {"type": "number"},
+                                "quantity": {"type": "number"},
+                            },
+                            "required": ["name", "price"],
+                        },
+                    }
+                },
+                "required": ["options"],
+            },
+            tier=ActionTier.TIER_1_AUTO,
+            handler=_compare_prices,
         )
     )
 

@@ -73,13 +73,14 @@ ROXY is built **one cohesive module at a time**. Each module groups related subp
 
 ---
 
-## Module 7: Everyday Tasks & Daily Automation Suite `[ ]`
+## Module 7: Everyday Tasks & Daily Automation Suite `[x]`
 > Populate and build the user's daily-life capabilities one cohesive batch at a time (`IDEA-001`).
-- [ ] **7.1** Core daily essentials (Reminders, timers, alarms, daily briefings, quick notes)
-- [ ] **7.2** Personal productivity integrations (Google Calendar, Gmail/Email triage, To-do/Task management)
-- [ ] **7.3** Web search, real-time info, and research assistant tools
-- [ ] **7.4** Windows Laptop lightweight companion actions (app launch, media, clipboard/files with Tier 2 confirmations)
-- [ ] **7.5** Scheduled proactive routines & post-module audit tests
+- [x] **7.1** **Core Daily Essentials:** Persistent alarms, reminders, timers & background proactive scheduler pushing due alerts to devices via Gateway
+- [x] **7.2** **Calendar & Daily Briefings:** Local + optional Google Calendar sync, personalized morning/sleep-routine briefings
+- [x] **7.3** **Device & Communication Actions:** Tier 2 confirmation-gated `place_phone_call` (with `PersonalProfile` contact resolution) & TV on/off/media command intents for Module 8 adapters
+- [x] **7.4** **Doubts, Coding Helper & Free Web Search:** Zero-API-key web search + HybridRouter coding/debugging assistance
+- [x] **7.5** **Deal, Food Promo & Marketplace Watcher:** Persistent price/deal watchlist, legal free-game/streaming deal finder, unit-price/budget comparator, and Marketplace/auction search helper
+- [x] **7.6** **Post-Module 7 Audit & Verification:** Edge-case hardening (past-due alarms, Tier 2 call gating, web-search timeouts, scheduler concurrency) and automated tests
 
 ---
 

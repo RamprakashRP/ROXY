@@ -58,6 +58,30 @@ _RECALL_RE = re.compile(
     r"^\s*(?:what\s+do\s+you\s+remember(?:\s+about\s+(.+?))?|(?:list|show)\s+(?:my\s+)?memories)\s*[?!.]*\s*$",
     re.IGNORECASE,
 )
+_TV_POWER_RE = re.compile(
+    r"^\s*(?:(?:please\s+)?(?:turn|switch)\s+(on|off)\s+(?:the\s+)?tv|(?:turn|switch)\s+(?:the\s+)?tv\s+(on|off)|tv\s+(on|off))\s*[!.]*\s*$",
+    re.IGNORECASE,
+)
+_TV_MEDIA_RE = re.compile(
+    r"^\s*(?:(pause|play|mute|unmute)\s+(?:the\s+)?tv|(volume\s+up|volume\s+down)\s+(?:on\s+(?:the\s+)?tv))\s*[!.]*\s*$",
+    re.IGNORECASE,
+)
+_ALARM_REMINDER_RE = re.compile(
+    r"^\s*(?:please\s+)?(?:set\s+(?:an?\s+)?(alarm|timer)\s+(?:for|in)\s+(.+?)(?:\s+(?:to|for|called|named)\s+(.+))?|remind\s+me\s+(?:(in\s+\d+\s*\w+|at\s+.+?))\s+to\s+(.+?))\s*[!.]*\s*$",
+    re.IGNORECASE,
+)
+_LIST_ALARMS_RE = re.compile(
+    r"^\s*(?:list|show|what\s+are)\s+(?:my\s+)?(?:alarms|reminders|timers)(?:\s+and\s+(?:alarms|reminders))?\s*[?!.]*\s*$",
+    re.IGNORECASE,
+)
+_BRIEFING_RE = re.compile(
+    r"^\s*(?:give\s+me\s+(?:my\s+)?|show\s+(?:my\s+)?)?(?:daily|morning)\s+briefing\s*[?!.]*\s*$",
+    re.IGNORECASE,
+)
+_LIST_DEALS_RE = re.compile(
+    r"^\s*(?:list|show|check)\s+(?:my\s+)?(?:deal\s+watchlist|deals|price\s+watches)\s*[?!.]*\s*$",
+    re.IGNORECASE,
+)
 
 _SAFE_BINOPS: dict[type[ast.operator], Callable[[float, float], float]] = {
     ast.Add: operator.add,
@@ -306,6 +330,100 @@ class LocalTier0Handler:
                     handler_name="local_personal_profile",
                     tool_results=[],
                 )
+
+        if context.tasks is not None:
+            if tv_match := _TV_POWER_RE.match(cleaned):
+                action = next(g for g in tv_match.groups() if g).lower()
+                res = registry.invoke("control_tv", {"action": action}, context)
+                if res.status == "executed":
+                    reply = f"Queued TV {action} for your bedroom Android TV, {persona.honorific}."
+                    return LocalTier0Match(
+                        reply_text=reply,
+                        handler_name="local_tv_power",
+                        tool_results=[res],
+                    )
+
+            if media_match := _TV_MEDIA_RE.match(cleaned):
+                raw_cmd = next(g for g in media_match.groups() if g).lower()
+                action = raw_cmd.replace(" ", "_")
+                res = registry.invoke("control_tv", {"action": action}, context)
+                if res.status == "executed":
+                    reply = f"Done—queued TV {action.replace('_', ' ')}, {persona.honorific}."
+                    return LocalTier0Match(
+                        reply_text=reply,
+                        handler_name="local_tv_media",
+                        tool_results=[res],
+                    )
+
+            if rem_match := _ALARM_REMINDER_RE.match(cleaned):
+                if rem_match.group(1):
+                    kind = rem_match.group(1).lower()
+                    when_str = rem_match.group(2).strip()
+                    title_str = (rem_match.group(3) or f"{kind.title()}").strip()
+                else:
+                    kind = "reminder"
+                    when_str = rem_match.group(4).strip()
+                    if when_str.lower().startswith("at "):
+                        when_str = when_str[3:].strip()
+                    title_str = rem_match.group(5).strip()
+                res = registry.invoke(
+                    "set_alarm_or_reminder",
+                    {"kind": kind, "title": title_str, "when": when_str},
+                    context,
+                )
+                if res.status == "executed":
+                    reply = (
+                        f"Set your {kind} for '{title_str}' ({res.output['trigger_at']}), "
+                        f"{persona.honorific}."
+                    )
+                    return LocalTier0Match(
+                        reply_text=reply,
+                        handler_name="local_set_reminder",
+                        tool_results=[res],
+                    )
+
+            if _LIST_ALARMS_RE.match(cleaned):
+                res = registry.invoke("list_alarms_and_reminders", {}, context)
+                if res.status == "executed":
+                    items = res.output.get("items") or []
+                    if not items:
+                        reply = f"You have no pending alarms or reminders, {persona.honorific}."
+                    else:
+                        lines = [f"• [{x['kind']}] {x['title']} @ {x['trigger_at']}" for x in items]
+                        reply = f"Your pending alarms & reminders, {persona.honorific}:\n" + "\n".join(lines)
+                    return LocalTier0Match(
+                        reply_text=reply,
+                        handler_name="local_list_reminders",
+                        tool_results=[res],
+                    )
+
+            if _BRIEFING_RE.match(cleaned):
+                res = registry.invoke("get_daily_briefing", {}, context)
+                if res.status == "executed":
+                    return LocalTier0Match(
+                        reply_text=str(res.output["briefing"]),
+                        handler_name="local_daily_briefing",
+                        tool_results=[res],
+                    )
+
+            if _LIST_DEALS_RE.match(cleaned):
+                res = registry.invoke("list_deal_watches", {}, context)
+                if res.status == "executed":
+                    watches = res.output.get("watches") or []
+                    if not watches:
+                        reply = f"Your deal watchlist is empty right now, {persona.honorific}."
+                    else:
+                        lines = [
+                            f"• [{w['id']}] {w['item_name']}"
+                            + (f" <= {w['max_price']} {w['currency']}" if w["max_price"] else "")
+                            for w in watches
+                        ]
+                        reply = f"Your deal watchlist, {persona.honorific}:\n" + "\n".join(lines)
+                    return LocalTier0Match(
+                        reply_text=reply,
+                        handler_name="local_list_deals",
+                        tool_results=[res],
+                    )
 
         return None
 

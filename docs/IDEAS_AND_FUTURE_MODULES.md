@@ -6,11 +6,18 @@ Whenever a new idea, capability, or device integration comes up, we first review
 
 ## Backlog Queue
 
-### IDEA-001 — User's Daily Everyday Tasks List (Pending Input)
-- **Logged:** 2026-12-16 (Module 0)
-- **Target Module:** Module 7 (Everyday Tasks & Daily Automation Suite)
-- **Description:** User will provide their custom list of everyday tasks/features once the foundational modules are ready or as we prioritize them one by one.
-- **Status:** Waiting on user's feature list.
+### IDEA-001 — User's Daily Everyday Tasks & Budget/Deal Suite
+- **Logged:** 2026-12-16 (Module 0; populated Pre-Module 7)
+- **Target Module:** **Active in Module 7** (with hardware adapters in Module 8)
+- **Description:** User's core daily feature list:
+  - TV on/off & media control intents (Module 7.3 -> Android TV adapter in Module 8.2)
+  - Alarms, reminders, timers & proactive triggers (Module 7.1)
+  - Calendar & daily briefings (Module 7.2)
+  - Phone calls with contact lookup & confirmation gate (Module 7.3 -> S26 Ultra in Module 8.1)
+  - Asking doubts & coding help + web search (Module 7.4)
+  - Budget-conscious Deal & Bargain Hunter: food deals/offers, marketplaces/auctions price watching, legal free streaming/game deals, and cheapest-option comparisons (Module 7.5).
+  - *(Boundary: Piracy/DRM circumvention and app-patching tools like Lucky Patcher are excluded per safety policy.)*
+- **Status:** Implemented in Module 7 (physical TV/phone device adapters queued in Module 8).
 
 ### IDEA-002 — ROXY Voice Options Menu for Module 6 Selection
 - **Logged:** 2026-12-16 (Module 1)

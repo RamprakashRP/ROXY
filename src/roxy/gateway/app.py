@@ -45,6 +45,7 @@ from roxy.gateway.schemas import (
     VoiceTranscribeRequest,
     VoiceTranscribeResponse,
 )
+from roxy.tasks.scheduler import ProactiveTaskScheduler
 from roxy.voice.pipeline import VoicePipeline
 from roxy.voice.stt import (
     GeminiAudioSTT,
@@ -146,6 +147,29 @@ def create_app(
     app.state.voice_pipeline = v_pipeline
     app.state.transcriber = v_transcriber
     app.state.admin_key = admin_key
+
+    async def _dispatch_due_reminder(item: Any) -> None:
+        targets = (
+            [item.target_device_id]
+            if item.target_device_id
+            else [d.device_id for d in registry_store.list_devices()]
+        )
+        for target_id in targets:
+            rec = registry_store.enqueue_notification(
+                target_device_id=target_id,
+                title=f"ROXY {item.kind.title()}",
+                message=f"{item.title}, {roxy_brain.persona.honorific}.",
+                urgency="high" if item.kind == "alarm" else "normal",
+            )
+            sent_live = await connections.send_json(
+                target_id,
+                {"type": "proactive_push", "payload": rec.model_dump(mode="json")},
+            )
+            if sent_live:
+                registry_store.mark_notification_delivered(rec.notification_id)
+
+    scheduler = ProactiveTaskScheduler(roxy_brain.tasks, on_trigger=_dispatch_due_reminder)
+    app.state.scheduler = scheduler
 
     def require_admin(
         x_admin_key: Annotated[str | None, Header(alias="X-Admin-Key")] = None,
@@ -385,6 +409,28 @@ def create_app(
         device: Annotated[AuthenticatedDevice, Depends(require_device)],
     ) -> list[ProactiveNotificationRecord]:
         return registry_store.pop_pending_notifications(device.device_id)
+
+    @app.post("/v1/scheduler/tick", dependencies=[Depends(require_admin)])
+    async def scheduler_tick() -> dict[str, Any]:
+        due = await scheduler.tick()
+        return {
+            "triggered_count": len(due),
+            "triggered_ids": [item.id for item in due],
+        }
+
+    @app.get("/v1/devices/{device_type}/actions", dependencies=[Depends(require_admin_or_device)])
+    async def pop_device_actions(device_type: str) -> list[dict[str, Any]]:
+        actions = roxy_brain.tasks.pop_queued_device_actions(device_type)
+        return [
+            {
+                "action_id": a.action_id,
+                "action_type": a.action_type,
+                "target_device_type": a.target_device_type,
+                "payload": a.payload,
+                "created_at": a.created_at,
+            }
+            for a in actions
+        ]
 
     @app.get("/v1/voice/presets", dependencies=[Depends(require_admin_or_device)])
     async def list_voice_presets() -> dict[str, Any]:

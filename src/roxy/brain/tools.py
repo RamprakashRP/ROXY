@@ -27,6 +27,9 @@ class ToolContext:
     response_mode: str = "conversational"
     memory: Any = None
     personal: Any = None
+    tasks: Any = None
+    web_search: Any = None
+    deal_hunter: Any = None
     sent_messages: list[dict[str, str]] = field(default_factory=list)
 
 

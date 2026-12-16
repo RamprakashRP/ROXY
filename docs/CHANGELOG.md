@@ -4,6 +4,22 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Module 7] — 2026-12-16
+### Added / Changed
+- Built `src/roxy/tasks/` package (`store.py`, `scheduler.py`, `web_deals.py`):
+  - `DailyTaskStore` (sharing SQLite connection + `RLock`): persistent alarms/reminders/timers (`parse_natural_trigger_time`, daily/weekday repeating schedules), calendar events, price/deal watchlist, and device action queue (`google-android-tv`, `samsung-s26-ultra`).
+  - `ProactiveTaskScheduler` + zero-token `build_daily_briefing` combining calendar, alarms, deals, and personal goals.
+  - `DuckDuckGoWebSearch` / `WebSearchClient` (zero-API-key web search), `DealHunter` (Waterloo food promos, Marketplace, eBay auctions, legal free games/streaming), and deterministic `compare_unit_prices` calculator.
+- Added 12 Module 7 tools to `src/roxy/brain/builtin_tools.py` including Tier 2 confirmation-gated `place_phone_call` (with nickname/relationship resolution from `PersonalProfile`) and `control_tv`.
+- Added 0-token Tier 0 shortcuts (`turn on/off tv`, `pause/mute tv`, `set alarm/timer/reminder`, `list my alarms`, `daily briefing`, `list my deals`) in `src/roxy/brain/local_tier0.py`, wired `tasks` + `web_search` + `deal_hunter` into `RoxyBrain`, added `POST /v1/scheduler/tick` & `GET /v1/devices/{device_type}/actions` in `src/roxy/gateway/app.py`, and added `/tasks` + `/deals` in `src/roxy/cli.py`.
+- Added 5 Module 7 & Post-Module 7 Audit tests in `tests/test_module7_tasks.py` (57 total tests).
+
+### Verification
+- `.\.venv\Scripts\python.exe -m pytest -v` — 57 passed.
+- `.\.venv\Scripts\ruff.exe check src tests` — 0 errors.
+
+---
+
 ## [Module 6 — Favorite Voice Toggle Update] — 2026-12-16
 ### Added / Changed
 - Pinned user's auditioned favorites (`british_playful` Libby and `american_warm` Ava) in `FAVORITE_VOICE_PRESETS` (`src/roxy/voice/tts.py`), updated default preset to `british_playful`, and added `/voice swap` (CLI) + `POST /v1/voice/presets/toggle` (Gateway) for instant switching between Libby and Ava.

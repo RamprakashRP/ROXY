@@ -148,6 +148,14 @@ This document records:
 - **Context:** After auditioning all 6 presets, the user liked both `british_playful` (Libby) and `american_warm` (Ava) and wants to keep both accessible and switch effortlessly while deciding long-term.
 - **Chosen Path & Why:** Added `FAVORITE_VOICE_PRESETS = ("british_playful", "american_warm")`, `/voice swap` in CLI, and `POST /v1/voice/presets/toggle` on the Gateway with SQLite persistence.
 
+### DEC-018 — Database-Backed Tasks, Free DuckDuckGo Search & Action-Queue Pattern for Module 7
+- **Date:** 2026-12-16 (Module 7)
+- **Context:** Needed alarms/reminders, calendar, briefings, phone calls, TV on/off, coding/web search, and Waterloo deal hunting without external OAuth blockers or paid search API keys, while keeping piracy/DRM circumvention strictly excluded.
+- **Options Considered:**
+  1. *Hard-require Google Calendar OAuth & paid SerpAPI/Tavily keys* — Blocks setup and adds ongoing costs.
+  2. *SQLite-backed tasks/calendar/deals + zero-key DuckDuckGo search + Gateway device action queue (`google-android-tv`, `samsung-s26-ultra`) ready for Module 8 hardware adapters.*
+- **Chosen Path & Why:** **Option 2.** Works immediately out of the box at \$0 extra API cost, supports offline/queued device actions, and cleanly separates brain intents (Module 7) from device drivers (Module 8).
+
 ---
 
 ## Part 2: Tracked Issues (Common Anticipated Issues & Live Bugs)
@@ -337,3 +345,11 @@ This document records:
   2. Speaking raw markdown (`**Sir**`, code blocks, URLs) aloud sounds robotic.
   3. Unbounded TTS audio caching could grow RAM indefinitely; overlapping `voice_turn` or `barge_in` events over WebSocket must abort in-flight sentence streaming cleanly.
 - **Resolution:** Added RMS `VoiceActivityDetector` gating (`has_speech=False` skips STT), `clean_for_speech` markdown stripping, byte/entry-bounded LRU `TTSAudioCache`, and `BargeInController` + `asyncio.Task` cancellation on `WS /v1/ws` — all verified in `tests/test_module6_voice.py`.
+
+### ISSUE-027 — Post-Module 7 Audit: Past-Due Clock Alarms, Repeating Rules, Tier 2 Call Gating & Search Timeouts
+- **Status:** `RESOLVED` (Post-Module 7 Audit — 2026-12-16)
+- **Context / Risks:**
+  1. Setting `"7:30 AM"` after 7:30 AM could accidentally create an immediately-expired alarm instead of tomorrow's morning alarm; daily/weekday alarms must reschedule on trigger.
+  2. Misheard voice commands must never dial contacts without confirmation.
+  3. DuckDuckGo search timeouts or network drops must not crash brain turns.
+- **Resolution:** Auto-rolled past clock times to tomorrow in `parse_natural_trigger_time`, added `daily`/`weekdays` auto-advancement in `pop_due_reminders`, gated `place_phone_call` behind `TIER_2_CONFIRM` with `PersonalProfile` contact resolution, wrapped HTTP search calls in timeout + safe empty fallback, and verified all in `tests/test_module7_tasks.py`.

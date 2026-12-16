@@ -25,6 +25,8 @@ _HELP_TEXT = """Commands:
   /voice accent <preset_id>       Switch & save ROXY's accent (e.g. british_playful, american_warm)
   /voice speak <text>             Speak text aloud in ROXY's current accent
   /voice audition [all|<preset>]  Generate & play ROXY voice samples to pick your favorite accent
+  /tasks                          Show pending alarms, reminders, upcoming calendar & queued TV/call actions
+  /deals                          Show your active price/deal watchlist
   /profile gemini-prompt          Print one-shot summary prompt for your current Gemini chat
   /profile import [file_path]     Import Gemini profile JSON (from file or interactive paste)
   /profile onboard                Interactive Q&A only for missing personal profile gaps
@@ -304,6 +306,24 @@ def main() -> None:
                 continue
             if cmd == "/voice":
                 _handle_voice_command(console, brain, voice_pipeline, arg)
+                continue
+            if cmd == "/tasks":
+                rems = brain.tasks.list_reminders(status="pending", limit=15)
+                evts = brain.tasks.list_upcoming_events(limit=10)
+                console.print(f"[cyan]Pending Alarms/Reminders ({len(rems)}):[/cyan]")
+                for r in rems:
+                    console.print(f"• {r.id} [{r.kind}] {r.title} @ {r.trigger_at}")
+                console.print(f"[cyan]Upcoming Calendar ({len(evts)}):[/cyan]")
+                for e in evts:
+                    console.print(f"• {e.id} {e.title} @ {e.start_at}")
+                continue
+            if cmd == "/deals":
+                watches = brain.tasks.list_deal_watches(limit=20)
+                if not watches:
+                    console.print("[dim]No deal watches saved yet.[/dim]")
+                for w in watches:
+                    cap = f" <= {w.max_price} {w.currency}" if w.max_price else ""
+                    console.print(f"• [cyan]{w.id}[/cyan] [{w.category}] {w.item_name}{cap}")
                 continue
             if cmd == "/clear":
                 brain.clear_history()
