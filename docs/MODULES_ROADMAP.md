@@ -94,12 +94,12 @@ ROXY is built **one cohesive module at a time**. Each module groups related subp
 
 ---
 
-## Module 9: Cloud Deployment, Hardening & Full Issue Audit `[ ]`
+## Module 9: Cloud Deployment, Hardening & Full Issue Audit `[x]`
 > Deploy ROXY to the cloud so the Windows laptop stays unloaded, secure remote access, add optional free/open-weight cloud fallback, and audit every open issue.
-- [ ] **9.1** Containerization (`Dockerfile` / `docker-compose`) & cloud hosting deployment (VPS / Cloud Run / Railway / Fly.io)
-- [ ] **9.2** Secure remote networking (HTTPS/WSS, Tailscale or Cloudflare Tunnel, secret rotation)
-- [ ] **9.3** Optional free/open-weight cloud provider plug-in (e.g., OpenAI-compatible Groq/Gemma fallback when Google AI Studio capacity permits) & rate limiting (`IDEA-003`)
-- [ ] **9.4** Full audit & resolution of every remaining `OPEN` issue in `docs/ISSUES_AND_DECISIONS.md`
+- [x] **9.1** Containerization (`Dockerfile` / `docker-compose.yml` / `.dockerignore`) & cloud hosting guide (`docs/CLOUD_DEPLOYMENT_GUIDE.md`)
+- [x] **9.2** Secure remote networking (Cloudflare Tunnel / Tailscale guide, mandatory prod `ROXY_GATEWAY_ADMIN_KEY`, per-device token rotation `POST /v1/devices/{id}/rotate`, CORS controls)
+- [x] **9.3** Optional free/open-weight cloud provider plug-in (`OpenAICompatibleLLMClient` + `FallbackLLMClient`) & Gateway sliding-window rate limiting (`429` + `Retry-After`)
+- [x] **9.4** Full audit & resolution of every remaining `OPEN` issue in `docs/ISSUES_AND_DECISIONS.md`
 
 ---
 

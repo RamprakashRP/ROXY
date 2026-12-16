@@ -1,9 +1,11 @@
 """Google AI Studio (Gemini) client wrapper and LLM protocol."""
 
+import json
 import time
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+import httpx
 from google import genai
 from google.genai import types
 
@@ -144,3 +146,147 @@ class GeminiLLMClient:
             latency_ms=round(latency_ms, 1),
             usage=usage,
         )
+
+
+class OpenAICompatibleLLMClient:
+    """Optional free/open-weight cloud client (Groq, OpenRouter, Together, vLLM, etc.)."""
+
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        api_key: str,
+        default_model: str,
+        timeout_seconds: float = 20.0,
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.api_key = api_key
+        self.default_model = default_model
+        self.timeout_seconds = timeout_seconds
+        self._transport = transport
+
+    def generate(
+        self,
+        *,
+        model_name: str,
+        system_instruction: str,
+        messages: list[ConversationMessage],
+        temperature: float,
+        tool_declarations: list[dict[str, Any]] | None = None,
+        max_output_tokens: int | None = None,
+    ) -> LLMResponse:
+        chat_messages: list[dict[str, str]] = [
+            {"role": "system", "content": system_instruction}
+        ]
+        for msg in messages:
+            role = "assistant" if msg.role == "model" else "user"
+            chat_messages.append({"role": role, "content": msg.text})
+
+        payload: dict[str, Any] = {
+            "model": self.default_model or model_name,
+            "messages": chat_messages,
+            "temperature": temperature,
+        }
+        if max_output_tokens is not None:
+            payload["max_tokens"] = max_output_tokens
+        if tool_declarations:
+            payload["tools"] = [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": decl["name"],
+                        "description": decl["description"],
+                        "parameters": decl["parameters"],
+                    },
+                }
+                for decl in tool_declarations
+            ]
+
+        started = time.perf_counter()
+        with httpx.Client(timeout=self.timeout_seconds, transport=self._transport) as client:
+            resp = client.post(
+                f"{self.base_url}/chat/completions",
+                headers={"Authorization": f"Bearer {self.api_key}"},
+                json=payload,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+        latency_ms = (time.perf_counter() - started) * 1000.0
+
+        choices = data.get("choices") or []
+        message = choices[0].get("message", {}) if choices else {}
+        text = str(message.get("content") or "").strip()
+
+        tool_calls: list[ToolCallSpec] = []
+        for tc in message.get("tool_calls") or []:
+            fn = tc.get("function") or {}
+            raw_args = fn.get("arguments") or "{}"
+            try:
+                parsed_args = json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
+            except json.JSONDecodeError:
+                parsed_args = {}
+            tool_calls.append(ToolCallSpec(name=str(fn.get("name", "")), arguments=parsed_args))
+
+        usage_raw = data.get("usage") or {}
+        usage = TokenUsage(
+            input_tokens=int(usage_raw.get("prompt_tokens") or 0),
+            output_tokens=int(usage_raw.get("completion_tokens") or 0),
+            total_tokens=int(usage_raw.get("total_tokens") or 0),
+        )
+        return LLMResponse(
+            text=text,
+            tool_calls=tool_calls,
+            model_name=str(data.get("model") or self.default_model),
+            latency_ms=round(latency_ms, 1),
+            usage=usage,
+        )
+
+
+class FallbackLLMClient:
+    """Combines primary Gemini and optional free/open-weight cloud fallback."""
+
+    def __init__(
+        self,
+        primary: LLMClientProtocol,
+        secondary: LLMClientProtocol,
+        *,
+        prefer_secondary_models: set[str] | None = None,
+    ) -> None:
+        self.primary = primary
+        self.secondary = secondary
+        self.prefer_secondary_models = prefer_secondary_models or set()
+
+    def generate(
+        self,
+        *,
+        model_name: str,
+        system_instruction: str,
+        messages: list[ConversationMessage],
+        temperature: float,
+        tool_declarations: list[dict[str, Any]] | None = None,
+        max_output_tokens: int | None = None,
+    ) -> LLMResponse:
+        first, second = (
+            (self.secondary, self.primary)
+            if model_name in self.prefer_secondary_models
+            else (self.primary, self.secondary)
+        )
+        try:
+            return first.generate(
+                model_name=model_name,
+                system_instruction=system_instruction,
+                messages=messages,
+                temperature=temperature,
+                tool_declarations=tool_declarations,
+                max_output_tokens=max_output_tokens,
+            )
+        except Exception:  # noqa: BLE001
+            return second.generate(
+                model_name=model_name,
+                system_instruction=system_instruction,
+                messages=messages,
+                temperature=temperature,
+                tool_declarations=tool_declarations,
+                max_output_tokens=max_output_tokens,
+            )

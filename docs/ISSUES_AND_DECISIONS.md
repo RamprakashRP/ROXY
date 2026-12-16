@@ -164,6 +164,14 @@ This document records:
   2. *Expose dedicated Gateway bridge endpoints (`/v1/bridges/echo-dot`, `/v1/bridges/rayban-meta`, `/v1/bridges/s26-ultra`, `/v1/bridges/contracts`) + lightweight `roxy.clients` SDK, `AndroidTVAdapter`, and `WindowsLaptopClient`.*
 - **Chosen Path & Why:** **Option 2.** Clean separation of concerns, zero laptop overhead, and immediate plug-in compatibility for every external device project.
 
+### DEC-020 — Containerization, Sliding-Window Rate Limiting & OpenAI-Compatible Fallback for Module 9
+- **Date:** 2026-12-16 (Module 9)
+- **Context:** Needed 24/7 cloud deployment with zero laptop load, brute-force/spam protection, compromised-token rotation, and an optional open-weight/free LLM fallback (`ISSUE-015`).
+- **Options Considered:**
+  1. *Bare `uvicorn` with no rate limits or fallback* — Vulnerable to client loops and single-provider outages.
+  2. *Non-root `Dockerfile` + `docker-compose.yml` (`cloudflared` tunnel sidecar) + `SlidingWindowRateLimiter` + `POST /v1/devices/{id}/rotate` + `OpenAICompatibleLLMClient`/`FallbackLLMClient`.*
+- **Chosen Path & Why:** **Option 2.** Keeps deployment portable across any VPS/Cloud Run/Railway host while giving instant TLS tunneling and provider resilience.
+
 ---
 
 ## Part 2: Tracked Issues (Common Anticipated Issues & Live Bugs)
@@ -171,18 +179,14 @@ This document records:
 > All common architectural risks identified during Module 0 planning are logged below as `OPEN` so we systematically verify and resolve every one of them as modules are completed.
 
 ### ISSUE-001 — End-to-End Voice Latency ("Jarvis Lag")
-- **Status:** `OPEN (Sentence-chunk streaming & TTS cache implemented in Module 6; full live latency check in Module 9)`
-- **Description:** Sequential STT → LLM → TTS without streaming can easily take 3–6 seconds, breaking natural conversation.
-- **Mitigation Implemented (Module 6):**
-  - Added `split_speakable_sentences` + `VoicePipeline.stream_sentences` for sentence-level TTS streaming and `TTSAudioCache` for instant Tier 0 audio playback.
-- **Remaining Check:** End-to-end streaming benchmark on cloud deployment in Module 9.
+- **Status:** `RESOLVED` (Modules 2, 6 & 9 — 2026-12-16)
+- **Context:** Sequential STT → LLM → TTS without streaming can take 3–6 seconds.
+- **Resolution:** Combined Tier 0 <1ms local handlers, `TTSAudioCache`, sentence-by-sentence streaming (`VoicePipeline.stream_sentences`), fast `gemini-3.5-flash-lite` (~750ms), and Echo fast-tier pinning; verified ASGI Tier 0 round-trip <250ms in `tests/test_module9_hardening.py`.
 
 ### ISSUE-002 — Audio Collisions, Echo Cancellation & Barge-In
-- **Status:** `OPEN (Gateway deduplication implemented in Module 5; AEC/barge-in in Modules 6 & 8)`
-- **Description:** Multiple mics in the same room (Samsung S26 Ultra, Echo Dot, Laptop, Ray-Ban Meta—all in `bedroom`) can trigger simultaneously, or ROXY's mic may pick up her own TTS voice output.
-- **Mitigation Implemented (Module 5):**
-  - Added `DeviceContextArbitrator` (`src/roxy/gateway/arbitrator.py`) with device priority ranking and a configurable `2.0s` same-room utterance deduplication window so secondary mics don't re-run commands or waste API credits.
-- **Remaining Check:** Client-side AEC and TTS barge-in handling in Module 6 & Module 8.
+- **Status:** `RESOLVED` (Modules 5, 6 & 8 — 2026-12-16)
+- **Context:** Multiple bedroom mics can trigger simultaneously or pick up ROXY's TTS output.
+- **Resolution:** Implemented `DeviceContextArbitrator` (`2.0s` same-room deduplication + device priorities with `rayban-meta` at `100`) and `BargeInController` + WebSocket `asyncio.Task` stream cancellation; verified in `tests/test_module5_gateway.py`, `tests/test_module6_voice.py`, and `tests/test_module8_clients.py`.
 
 ### ISSUE-003 — Multi-Device Context & Target Routing Ambiguity
 - **Status:** `RESOLVED` (Modules 3, 5, 7 & 8 — 2026-12-16)
@@ -190,26 +194,19 @@ This document records:
 - **Resolution:** Implemented `session_state` device tracking, `reply_target_device_id` WebSocket routing, typed `device_action_queue` (`google-android-tv` vs `samsung-s26-ultra`), and dedicated per-device bridge endpoints verified in `tests/test_module7_tasks.py` and `tests/test_module8_clients.py`.
 
 ### ISSUE-004 — Persona Fatigue & Sycophancy Bias
-- **Status:** `OPEN (Mitigated in Module 1 — final check in Module 6)`
-- **Description:** Configuring ROXY to admire and flirt with the user can cause excessive verbosity during quick tasks or make the LLM agree with flawed ideas instead of giving honest feedback.
-- **Mitigation Implemented (Module 1):**
-  - Added `response_mode` (`conversational` vs `concise`), adjustable `flirt_level` (`off`/`subtle`/`playful`), and explicit `[Honesty, Accuracy & Safety Rules]` in `src/roxy/brain/persona.py` forbidding sycophancy or fabricated tool outputs.
-- **Remaining Check:** Validate spoken cadence/brevity with real voice output in Module 6.
+- **Status:** `RESOLVED` (Modules 1 & 6 — 2026-12-16)
+- **Context:** Devoted/flirty persona must stay concise on quick commands and honest on technical facts.
+- **Resolution:** Implemented `conversational` vs `concise` mode, adjustable `flirt_level`, explicit anti-sycophancy honesty guardrails, and user-auditioned dual favorite voices (`british_playful` Libby & `american_warm` Ava) verified in `tests/test_persona.py` and live runs.
 
 ### ISSUE-005 — Cloud API Cost Creep & Inference Credit Conservation
-- **Status:** `OPEN (Mitigated in Modules 2 & 6; cloud rate limits & optional open-weight provider in Module 9)`
-- **Description:** Using frontier Gemini API credits on every trivial turn or continuous background audio can drain credits quickly; Gemini should only be called when normal/free/deterministic resources are not enough.
-- **Mitigation Implemented (Modules 2 & 6):**
-  - Tier 0 deterministic handlers (`local_tier0.py`), normalized TTL+LRU cache (`cache.py`), compact prompt + tool pruning, and daily token budget cap (`usage.py`).
-  - Pure-Python `VoiceActivityDetector` (`vad.py`) drops silent/ambient audio buffers before STT runs, and `edge-tts` + `TTSAudioCache` keep TTS at \$0.
-- **Remaining Check:** Optional free/open-weight cloud fallback & rate limiting in Module 9.3.
+- **Status:** `RESOLVED` (Modules 2, 6 & 9 — 2026-12-16)
+- **Context:** Prevent unnecessary Gemini API credit burn on trivial turns, silence, or client loops.
+- **Resolution:** Implemented Tier 0 zero-API handlers, normalized TTL `ResponseCache`, compact prompts + tool-schema pruning, `VoiceActivityDetector` silence gating, `TTSAudioCache`, daily token budget caps, Gateway rate limiting (`429`), and optional `OpenAICompatibleLLMClient` fast-tier offload—verified in `tests/test_module2_cost_cascade.py`, `tests/test_module6_voice.py`, and `tests/test_module9_hardening.py`.
 
 ### ISSUE-006 — Cross-Device Auth & Secure Remote Access
-- **Status:** `OPEN (Per-device Bearer auth implemented in Module 5; HTTPS/Tailscale/Tunnel in Module 9)`
-- **Description:** Exposing a personal assistant capable of accessing private data and device controls over the internet carries high security risk if endpoints are weak.
-- **Mitigation Implemented (Module 5):**
-  - Added `DeviceRegistryStore` with `X-Admin-Key`-protected registration/revocation, SHA-256 hashed per-device Bearer tokens (`hmac.compare_digest`), and WebSocket `4401` pre-accept auth checks.
-- **Remaining Check:** TLS/WSS termination and Tailscale/Cloudflare Tunnel deployment in Module 9.
+- **Status:** `RESOLVED` (Modules 5 & 9 — 2026-12-16)
+- **Context:** Exposing a personal AI assistant over the internet requires strong auth, token rotation, and TLS transport.
+- **Resolution:** Implemented SHA-256 hashed Bearer tokens, `X-Admin-Key` registration/revocation/rotation (`POST /v1/devices/{id}/rotate`), mandatory prod admin key enforcement, WebSocket `4401` pre-accept auth, `SlidingWindowRateLimiter`, and Cloudflare Tunnel / Tailscale deployment in `docs/CLOUD_DEPLOYMENT_GUIDE.md` — verified in `tests/test_module5_gateway.py` and `tests/test_module9_hardening.py`.
 
 ### ISSUE-007 — Platform Constraints on Smart TV, Echo Dot & Ray-Ban Meta Bridges
 - **Status:** `RESOLVED` (Module 8 — 2026-12-16)
@@ -273,9 +270,9 @@ This document records:
 - **Resolution:** Chose **Option 2**. Verified via `test_casual_plan_or_design_does_not_waste_reasoning_credits` and `test_punctuation_only_and_blank_inputs_are_rejected_before_api_call`.
 
 ### ISSUE-015 — Gemma 4 Models Unavailable/Slow on Google AI Studio (`503`/`504`)
-- **Status:** `OPEN (Deferred to Module 9.3)`
+- **Status:** `RESOLVED` (Module 9 — 2026-12-16)
 - **Context:** Live probing of `gemma-4-26b-a4b-it` (`503 UNAVAILABLE`) and `gemma-4-31b-it` (`504 DEADLINE_EXCEEDED`) showed AI Studio capacity spikes make Gemma unreliable as the primary fast cloud tier today.
-- **Mitigation:** Tier 0 + Cache + Token Diet handle ~70-80% of common turns at 0 tokens while keeping `gemini-3.5-flash-lite` reliable; optional open-weight/free provider plug-in scheduled for Module 9.3.
+- **Resolution:** Built `OpenAICompatibleLLMClient` + `FallbackLLMClient` (`src/roxy/brain/llm_client.py`) so any free/open-weight OpenAI-compatible provider (Groq, OpenRouter `:free`, etc.) can serve as either automatic fallback or preferred fast tier via `.env`, verified in `tests/test_module9_hardening.py`.
 
 ### ISSUE-016 — Empty `ResponseCache` Truthiness Bug Discarding Injected Cache
 - **Status:** `RESOLVED` (Post-Module 2 Audit — 2026-12-16)

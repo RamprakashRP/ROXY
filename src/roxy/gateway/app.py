@@ -18,11 +18,14 @@ from fastapi import (
     Header,
     HTTPException,
     Query,
+    Request,
     Response,
     WebSocket,
     WebSocketDisconnect,
     status,
 )
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from roxy import __version__
 from roxy.brain.engine import RoxyBrain
@@ -39,6 +42,7 @@ from roxy.gateway.bridges import (
     extract_echo_utterance,
 )
 from roxy.gateway.connections import ConnectionManager
+from roxy.gateway.ratelimit import SlidingWindowRateLimiter
 from roxy.gateway.registry import AuthenticatedDevice, DeviceRegistryStore
 from roxy.gateway.schemas import (
     DeviceInfo,
@@ -134,8 +138,10 @@ def create_app(
         )
         v_transcriber = VoiceTranscriber(stt_provider, vad=vad)
 
-    if cfg.roxy_gateway_admin_key is not None:
+    if cfg.roxy_gateway_admin_key is not None and cfg.roxy_gateway_admin_key.get_secret_value().strip():
         admin_key = cfg.roxy_gateway_admin_key.get_secret_value().strip()
+    elif cfg.roxy_env == "production":
+        raise ValueError("ROXY_GATEWAY_ADMIN_KEY must be explicitly set when ROXY_ENV=production")
     else:
         admin_key = secrets.token_urlsafe(24)
         logger.warning(
@@ -143,11 +149,38 @@ def create_app(
             admin_key,
         )
 
+    rate_limiter = SlidingWindowRateLimiter(
+        max_requests_per_minute=cfg.roxy_rate_limit_per_minute
+    )
+
     app = FastAPI(
         title="ROXY Central Device Gateway",
         version=__version__,
         description="Device-agnostic REST + WebSocket Hub for ROXY.",
     )
+    if cfg.roxy_allowed_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=cfg.roxy_allowed_origins,
+            allow_credentials=True,
+            allow_methods=["GET", "POST", "DELETE"],
+            allow_headers=["Authorization", "Content-Type", "X-Admin-Key"],
+        )
+
+    @app.middleware("http")
+    async def rate_limit_middleware(request: Request, call_next: Any) -> Any:
+        if request.url.path != "/health" and cfg.roxy_rate_limit_per_minute > 0:
+            auth = request.headers.get("authorization", "")
+            client_host = request.client.host if request.client else "unknown"
+            key = auth[:32] if auth.lower().startswith("bearer ") else client_host
+            allowed, retry_after = rate_limiter.check_allowed(key)
+            if not allowed:
+                return JSONResponse(
+                    status_code=429,
+                    content={"detail": "Rate limit exceeded. Slow down."},
+                    headers={"Retry-After": str(retry_after)},
+                )
+        return await call_next(request)
     app.state.settings = cfg
     app.state.brain = roxy_brain
     app.state.registry_store = registry_store
@@ -353,6 +386,19 @@ def create_app(
             raise HTTPException(status_code=404, detail=f"Device '{device_id}' not found")
         await connections.close_device(device_id)
         return {"revoked": True, "device_id": device_id}
+
+    @app.post(
+        "/v1/devices/{device_id}/rotate",
+        response_model=DeviceRegistrationResponse,
+        dependencies=[Depends(require_admin)],
+    )
+    async def rotate_device_token(device_id: str) -> DeviceRegistrationResponse:
+        rotated = registry_store.rotate_device_token(device_id)
+        if rotated is None:
+            raise HTTPException(status_code=404, detail=f"Device '{device_id}' not found")
+        await connections.close_device(device_id)
+        info, new_token = rotated
+        return DeviceRegistrationResponse(device=info, bearer_token=new_token)
 
     @app.post("/v1/chat", response_model=GatewayMessageResponse)
     async def chat_turn(

@@ -101,6 +101,19 @@ class RoxySettings(BaseSettings):
     roxy_vad_rms_threshold: float = Field(default=300.0, ge=0.0, le=32768.0)
     roxy_vad_min_speech_ms: int = Field(default=150, ge=20, le=5000)
 
+    # Cloud Hardening & Optional Open-Weight Fallback (Module 9)
+    roxy_rate_limit_per_minute: int = Field(
+        default=60,
+        ge=0,
+        le=6000,
+        description="Max Gateway requests per minute per device/IP (0 disables rate limit).",
+    )
+    roxy_allowed_origins: list[str] = Field(default_factory=list)
+    roxy_fallback_llm_base_url: str | None = None
+    roxy_fallback_llm_api_key: SecretStr | None = None
+    roxy_fallback_llm_model: str | None = None
+    roxy_prefer_fallback_for_fast: bool = False
+
     @field_validator("roxy_user_honorific")
     @classmethod
     def _validate_honorific(cls, value: str) -> str:

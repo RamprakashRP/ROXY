@@ -11,9 +11,11 @@ from roxy.brain.builtin_tools import create_default_tool_registry
 from roxy.brain.cache import ResponseCache
 from roxy.brain.llm_client import (
     ConversationMessage,
+    FallbackLLMClient,
     GeminiLLMClient,
     LLMClientProtocol,
     LLMResponse,
+    OpenAICompatibleLLMClient,
     TokenUsage,
 )
 from roxy.brain.local_tier0 import LocalTier0Handler
@@ -88,9 +90,32 @@ class RoxyBrain:
     ) -> None:
         self.settings = settings
         self.session_id = session_id or settings.roxy_memory_session_id
-        self.llm_client: LLMClientProtocol = llm_client or GeminiLLMClient(
-            api_key=settings.google_ai_studio_api_key.get_secret_value()
-        )
+        if llm_client is not None:
+            self.llm_client: LLMClientProtocol = llm_client
+        else:
+            gemini_client = GeminiLLMClient(
+                api_key=settings.google_ai_studio_api_key.get_secret_value()
+            )
+            if (
+                settings.roxy_fallback_llm_base_url
+                and settings.roxy_fallback_llm_api_key is not None
+                and settings.roxy_fallback_llm_model
+            ):
+                fallback_client = OpenAICompatibleLLMClient(
+                    base_url=settings.roxy_fallback_llm_base_url,
+                    api_key=settings.roxy_fallback_llm_api_key.get_secret_value(),
+                    default_model=settings.roxy_fallback_llm_model,
+                )
+                prefer_models = (
+                    {settings.roxy_fast_model} if settings.roxy_prefer_fallback_for_fast else set()
+                )
+                self.llm_client = FallbackLLMClient(
+                    gemini_client,
+                    fallback_client,
+                    prefer_secondary_models=prefer_models,
+                )
+            else:
+                self.llm_client = gemini_client
         self.registry = registry or create_default_tool_registry()
         self.router = HybridRouter(
             fast_model=settings.roxy_fast_model,

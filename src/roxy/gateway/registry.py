@@ -229,6 +229,19 @@ class DeviceRegistryStore:
             self._conn.commit()
             return cur.rowcount > 0
 
+    def rotate_device_token(self, device_id: str) -> tuple[DeviceInfo, str] | None:
+        """Rotate Bearer token for an active device, invalidating the old token."""
+        existing = self.get_device(device_id)
+        if existing is None:
+            return None
+        return self.register_device(
+            device_id=existing.device_id,
+            device_name=existing.device_name,
+            device_type=existing.device_type,
+            room=existing.room,
+            priority=existing.priority,
+        )
+
     # --- Offline proactive notification queue ---
 
     def enqueue_notification(

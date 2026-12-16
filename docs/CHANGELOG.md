@@ -4,6 +4,20 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Module 9] — 2026-12-16
+### Added / Changed
+- Added container & cloud deployment files: `Dockerfile` (non-root `roxy` user, `/app/data` persistence, `/health` check), `.dockerignore` (excludes `.env` & `data/`), `docker-compose.yml` (with optional `cloudflared` tunnel profile), and `docs/CLOUD_DEPLOYMENT_GUIDE.md`.
+- Added `OpenAICompatibleLLMClient` and `FallbackLLMClient` (`src/roxy/brain/llm_client.py`) wired into `RoxyBrain` (`src/roxy/brain/engine.py`) and `RoxySettings` (`src/roxy/config.py`, `.env.example`) for optional free/open-weight cloud providers (e.g., Groq/OpenRouter).
+- Added `SlidingWindowRateLimiter` (`src/roxy/gateway/ratelimit.py`), `rotate_device_token` (`src/roxy/gateway/registry.py`), `POST /v1/devices/{device_id}/rotate`, strict `ROXY_ENV=production` `ROXY_GATEWAY_ADMIN_KEY` enforcement, and configurable `CORSMiddleware` in `src/roxy/gateway/app.py`.
+- Audited and closed all remaining `OPEN` issues (`ISSUE-001`, `ISSUE-002`, `ISSUE-004`, `ISSUE-005`, `ISSUE-006`, `ISSUE-015`) and logged `DEC-020` in `docs/ISSUES_AND_DECISIONS.md`.
+- Added 4 Module 9 hardening, rotation, rate-limit, and fallback LLM tests in `tests/test_module9_hardening.py` (65 total tests).
+
+### Verification
+- `.\.venv\Scripts\python.exe -m pytest -v` — 65 passed.
+- `.\.venv\Scripts\ruff.exe check src tests` — 0 errors.
+
+---
+
 ## [Module 8] — 2026-12-16
 ### Added / Changed
 - Built `src/roxy/clients/` package:

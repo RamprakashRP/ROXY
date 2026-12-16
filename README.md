@@ -24,6 +24,7 @@
 - **Issues & Decisions Log:** [docs/ISSUES_AND_DECISIONS.md](docs/ISSUES_AND_DECISIONS.md)
 - **Ideas & Future Modules:** [docs/IDEAS_AND_FUTURE_MODULES.md](docs/IDEAS_AND_FUTURE_MODULES.md)
 - **Device Integration Guide:** [docs/DEVICE_INTEGRATION_GUIDE.md](docs/DEVICE_INTEGRATION_GUIDE.md)
+- **Cloud Deployment Guide:** [docs/CLOUD_DEPLOYMENT_GUIDE.md](docs/CLOUD_DEPLOYMENT_GUIDE.md)
 
 ---
 
