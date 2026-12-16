@@ -1,11 +1,14 @@
-"""ROXY Brain Orchestrator — connects router, persona, Gemini client, and tools."""
+"""ROXY Brain Orchestrator — cost-optimized cascade across local, cache, fast, and reasoning tiers."""
 
 import json
 import re
+import time
 from dataclasses import dataclass, field
+from typing import Any
 from uuid import uuid4
 
 from roxy.brain.builtin_tools import create_default_tool_registry
+from roxy.brain.cache import ResponseCache
 from roxy.brain.llm_client import (
     ConversationMessage,
     GeminiLLMClient,
@@ -13,6 +16,7 @@ from roxy.brain.llm_client import (
     LLMResponse,
     TokenUsage,
 )
+from roxy.brain.local_tier0 import LocalTier0Handler
 from roxy.brain.persona import (
     FlirtLevel,
     PersonaProfile,
@@ -26,6 +30,7 @@ from roxy.brain.tools import (
     ToolExecutionResult,
     ToolRegistry,
 )
+from roxy.brain.usage import UsageTracker
 from roxy.config import RoxySettings
 
 _APPROVE_RE = re.compile(
@@ -55,7 +60,7 @@ class BrainTurnResult:
 
 
 class RoxyBrain:
-    """Central brain orchestrating hybrid routing, persona, tools, and safety."""
+    """Central brain orchestrating zero-cost local Tier 0, cache, and Gemini cloud tiers."""
 
     def __init__(
         self,
@@ -63,6 +68,8 @@ class RoxyBrain:
         *,
         llm_client: LLMClientProtocol | None = None,
         registry: ToolRegistry | None = None,
+        cache: ResponseCache | None = None,
+        usage_tracker: UsageTracker | None = None,
         device_type: str = "laptop",
         room: str | None = None,
     ) -> None:
@@ -74,6 +81,20 @@ class RoxyBrain:
         self.router = HybridRouter(
             fast_model=settings.roxy_fast_model,
             reasoning_model=settings.roxy_reasoning_model,
+        )
+        self.local_handler = LocalTier0Handler()
+        self.cache = (
+            cache
+            if cache is not None
+            else ResponseCache(
+                ttl_seconds=settings.roxy_response_cache_ttl_seconds,
+                max_entries=settings.roxy_response_cache_max_entries,
+            )
+        )
+        self.usage_tracker = (
+            usage_tracker
+            if usage_tracker is not None
+            else UsageTracker(daily_token_budget=settings.roxy_daily_token_budget)
         )
         self.persona = PersonaProfile(
             honorific=settings.roxy_user_honorific,
@@ -111,28 +132,30 @@ class RoxyBrain:
         self.history.clear()
         self.pending_confirmation = None
 
+    def get_usage_summary(self) -> dict[str, int | str]:
+        return self.usage_tracker.summary_dict()
+
     def process_turn(
         self,
         user_text: str,
         *,
         force_tier: RouteTier | None = None,
     ) -> BrainTurnResult:
-        """Process one user turn through routing, LLM generation, and tool safety."""
+        """Process one user turn through Tier 0 -> Cache -> Budget -> Gemini Router."""
         cleaned = user_text.strip()
         if not cleaned or not _HAS_CONTENT_RE.search(cleaned):
             raise ValueError("User message must contain meaningful text")
-
-        route = self.router.route(
-            cleaned,
-            force_tier=force_tier,
-            has_pending_confirmation=self.pending_confirmation is not None,
-        )
 
         discarded_note: str | None = None
 
         # Handle pending Tier 2 confirmation first before treating input as a new request
         if self.pending_confirmation is not None:
             pending = self.pending_confirmation
+            confirm_route = self.router.route(
+                cleaned,
+                force_tier=force_tier,
+                has_pending_confirmation=True,
+            )
             if _APPROVE_RE.match(cleaned):
                 self.pending_confirmation = None
                 exec_result = self.registry.invoke(
@@ -142,7 +165,7 @@ class RoxyBrain:
                     confirmed=True,
                     confirmation_id=pending.confirmation_id,
                 )
-                return self._finalize_confirmed_tool(cleaned, route, pending, exec_result)
+                return self._finalize_confirmed_tool(cleaned, confirm_route, pending, exec_result)
 
             if _REJECT_RE.match(cleaned):
                 self.pending_confirmation = None
@@ -156,20 +179,93 @@ class RoxyBrain:
                     f"({pending.summary}). Anything else you need?"
                 )
                 self._append_history(cleaned, reply)
+                self.usage_tracker.record_local_hit()
                 return BrainTurnResult(
                     reply_text=reply,
-                    route=route,
-                    total_latency_ms=0.0,
+                    route=RouteDecision(
+                        tier=RouteTier.LOCAL,
+                        model_name="local:confirmation_cancel",
+                        reason="Cancelled pending Tier 2 action locally at zero cost",
+                    ),
+                    total_latency_ms=0.1,
                     usage=TokenUsage(),
                     tool_results=[rejected],
                     pending_confirmation=None,
                 )
 
-            # User moved on or revised their request; cancel the stale unconfirmed action explicitly
+            # User moved on or revised their request; cancel stale unconfirmed action explicitly
             self.pending_confirmation = None
             discarded_note = (
                 f"[System Note: Previous unconfirmed Tier 2 action "
                 f"({pending.summary}) was NOT executed.]"
+            )
+
+        # Tier 0: Zero-API deterministic local handlers (when not forcing a cloud tier)
+        if (
+            force_tier is None
+            and discarded_note is None
+            and self.settings.roxy_enable_local_tier0
+        ):
+            t0 = time.perf_counter()
+            local_match = self.local_handler.try_handle(
+                cleaned,
+                self.persona,
+                self.context,
+                self.registry,
+            )
+            if local_match is not None:
+                latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+                self._append_history(cleaned, local_match.reply_text)
+                self.usage_tracker.record_local_hit()
+                return BrainTurnResult(
+                    reply_text=local_match.reply_text,
+                    route=RouteDecision(
+                        tier=RouteTier.LOCAL,
+                        model_name=f"local:{local_match.handler_name}",
+                        reason="Handled locally at zero API cost",
+                    ),
+                    total_latency_ms=latency_ms,
+                    usage=TokenUsage(),
+                    tool_results=local_match.tool_results,
+                )
+
+        # Cache lookup: Zero-API hit for repeated informational queries
+        if (
+            force_tier is None
+            and discarded_note is None
+            and self.settings.roxy_enable_response_cache
+        ):
+            t0 = time.perf_counter()
+            cached = self.cache.get(cleaned, self.persona)
+            if cached is not None:
+                latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+                self._append_history(cleaned, cached.reply_text)
+                self.usage_tracker.record_cache_hit()
+                return BrainTurnResult(
+                    reply_text=cached.reply_text,
+                    route=RouteDecision(
+                        tier=RouteTier.CACHE,
+                        model_name=f"cache:{cached.model_name}",
+                        reason="Served from normalized TTL response cache at zero API cost",
+                    ),
+                    total_latency_ms=latency_ms,
+                    usage=TokenUsage(),
+                )
+
+        route = self.router.route(cleaned, force_tier=force_tier)
+
+        # Daily cloud token budget guardrail
+        if self.usage_tracker.is_budget_exhausted():
+            return BrainTurnResult(
+                reply_text=(
+                    f"I've hit today's cloud token budget ({self.settings.roxy_daily_token_budget:,} tokens), "
+                    f"{self.persona.honorific}, so I paused cloud calls to protect your credits. "
+                    "Local commands (greetings, time, status, math, honorific updates) still work at zero cost."
+                ),
+                route=route,
+                total_latency_ms=0.0,
+                usage=TokenUsage(),
+                error="daily_token_budget_exhausted",
             )
 
         return self._run_llm_turn(cleaned, route, discarded_note=discarded_note)
@@ -180,16 +276,18 @@ class RoxyBrain:
         route: RouteDecision,
         system_instruction: str,
         messages: list[ConversationMessage],
-        tool_declarations: list[dict[str, object]] | None,
+        tool_declarations: list[dict[str, Any]] | None,
     ) -> tuple[LLMResponse | None, RouteDecision, str | None]:
         """Call LLM client with automatic reasoning->fast fallback and graceful error handling."""
+        max_tokens = self._max_output_tokens_for(route.tier)
         try:
-            response = self.llm_client.generate(
+            response = self._call_client(
                 model_name=route.model_name,
                 system_instruction=system_instruction,
                 messages=messages,
                 temperature=self._temperature_for(route.tier),
                 tool_declarations=tool_declarations,
+                max_output_tokens=max_tokens,
             )
             return response, route, None
         except Exception as primary_exc:  # noqa: BLE001
@@ -200,17 +298,47 @@ class RoxyBrain:
                     reason=f"Fallback to fast tier after reasoning error: {type(primary_exc).__name__}",
                 )
                 try:
-                    response = self.llm_client.generate(
+                    response = self._call_client(
                         model_name=fallback_route.model_name,
                         system_instruction=system_instruction,
                         messages=messages,
                         temperature=self._temperature_for(RouteTier.FAST),
                         tool_declarations=tool_declarations,
+                        max_output_tokens=self._max_output_tokens_for(RouteTier.FAST),
                     )
                     return response, fallback_route, None
                 except Exception as fallback_exc:  # noqa: BLE001
                     return None, fallback_route, str(fallback_exc)
             return None, route, str(primary_exc)
+
+    def _call_client(
+        self,
+        *,
+        model_name: str,
+        system_instruction: str,
+        messages: list[ConversationMessage],
+        temperature: float,
+        tool_declarations: list[dict[str, Any]] | None,
+        max_output_tokens: int | None,
+    ) -> LLMResponse:
+        try:
+            return self.llm_client.generate(
+                model_name=model_name,
+                system_instruction=system_instruction,
+                messages=messages,
+                temperature=temperature,
+                tool_declarations=tool_declarations,
+                max_output_tokens=max_output_tokens,
+            )
+        except TypeError:
+            # Backward compatibility for simple mock clients without max_output_tokens arg
+            return self.llm_client.generate(
+                model_name=model_name,
+                system_instruction=system_instruction,
+                messages=messages,
+                temperature=temperature,
+                tool_declarations=tool_declarations,
+            )
 
     def _finalize_confirmed_tool(
         self,
@@ -223,6 +351,7 @@ class RoxyBrain:
             self.persona,
             device_type=self.context.device_type,
             room=self.context.room,
+            compact=True,
         )
         merged_turn = (
             f"{user_text}\n"
@@ -241,7 +370,7 @@ class RoxyBrain:
         if response is None:
             reply = (
                 f"Done, {self.persona.honorific}—I executed '{pending.summary}'. "
-                f"(Cloud phrasing had a brief hiccup, so I'm confirming directly.)"
+                "(Cloud phrasing had a brief hiccup, so I'm confirming directly.)"
             )
             self._append_history(user_text, reply)
             return BrainTurnResult(
@@ -254,6 +383,7 @@ class RoxyBrain:
                 error=err,
             )
 
+        self.usage_tracker.record_cloud_usage(active_route.tier.value, response.usage)
         reply = response.text or f"Done, {self.persona.honorific}. Completed: {pending.summary}."
         self._append_history(user_text, reply)
         return BrainTurnResult(
@@ -272,12 +402,17 @@ class RoxyBrain:
         *,
         discarded_note: str | None = None,
     ) -> BrainTurnResult:
+        attach_tools = self.router.needs_tools(user_text)
+        use_compact_prompt = (
+            route.tier == RouteTier.FAST and not attach_tools and len(self.history) <= 6
+        )
         system_prompt = build_system_prompt(
             self.persona,
             device_type=self.context.device_type,
             room=self.context.room,
+            compact=use_compact_prompt,
         )
-        declarations = self.registry.to_gemini_declarations()
+        declarations = self.registry.to_gemini_declarations() if attach_tools else None
 
         prompt_text = f"{discarded_note}\n{user_text}" if discarded_note else user_text
         working_messages = list(self.history) + [
@@ -301,6 +436,11 @@ class RoxyBrain:
                 tool_declarations=declarations,
             )
             if response is None:
+                if total_tokens > 0:
+                    self.usage_tracker.record_cloud_usage(
+                        active_route.tier.value,
+                        TokenUsage(total_in, total_out, total_tokens),
+                    )
                 return BrainTurnResult(
                     reply_text=(
                         f"I hit a brief connection snag reaching the cloud, "
@@ -346,6 +486,7 @@ class RoxyBrain:
                         self.persona,
                         device_type=self.context.device_type,
                         room=self.context.room,
+                        compact=use_compact_prompt,
                     )
 
                 if exec_res.status == "pending_confirmation" and exec_res.pending_confirmation:
@@ -387,7 +528,6 @@ class RoxyBrain:
                 )
             )
 
-        # If max tool rounds exhausted without final text, synthesize without tools
         if not final_text and all_tool_results and pending_out is None:
             synth_resp, active_route, _ = self._generate_with_fallback(
                 route=active_route,
@@ -405,16 +545,33 @@ class RoxyBrain:
         if not final_text:
             final_text = f"I'm ready whenever you are, {self.persona.honorific}."
 
+        turn_usage = TokenUsage(
+            input_tokens=total_in,
+            output_tokens=total_out,
+            total_tokens=total_tokens,
+        )
+        self.usage_tracker.record_cloud_usage(active_route.tier.value, turn_usage)
+
+        if (
+            self.settings.roxy_enable_response_cache
+            and not all_tool_results
+            and pending_out is None
+            and discarded_note is None
+        ):
+            self.cache.put(
+                user_text,
+                self.persona,
+                reply_text=final_text,
+                model_name=active_route.model_name,
+                used_tools=False,
+            )
+
         self._append_history(user_text, final_text)
         return BrainTurnResult(
             reply_text=final_text,
             route=active_route,
             total_latency_ms=round(total_latency, 1),
-            usage=TokenUsage(
-                input_tokens=total_in,
-                output_tokens=total_out,
-                total_tokens=total_tokens,
-            ),
+            usage=turn_usage,
             tool_results=all_tool_results,
             pending_confirmation=pending_out,
         )
@@ -423,6 +580,11 @@ class RoxyBrain:
         if tier == RouteTier.FAST:
             return self.settings.roxy_fast_temperature
         return self.settings.roxy_reasoning_temperature
+
+    def _max_output_tokens_for(self, tier: RouteTier) -> int:
+        if tier == RouteTier.REASONING:
+            return self.settings.roxy_reasoning_max_output_tokens
+        return self.settings.roxy_fast_max_output_tokens
 
     def _append_history(self, user_text: str, model_text: str) -> None:
         self.history.append(ConversationMessage(role="user", text=user_text))

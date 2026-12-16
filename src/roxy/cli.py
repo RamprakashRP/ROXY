@@ -1,4 +1,4 @@
-"""Interactive terminal CLI test harness for ROXY Module 1."""
+"""Interactive terminal CLI test harness for ROXY."""
 
 from rich.console import Console
 from rich.panel import Panel
@@ -8,10 +8,12 @@ from roxy.brain.router import RouteTier
 from roxy.config import get_settings
 
 _HELP_TEXT = """Commands:
-  /honorific <name>        Change how ROXY addresses you (default: Sir)
+  /honorific <name>               Change how ROXY addresses you (default: Sir)
   /mode <conversational|concise>  Switch response length/style
   /flirt <off|subtle|playful>     Adjust ROXY's flirtation level
-  /tier <auto|fast|reasoning>     Pin model tier or return to hybrid auto-routing
+  /tier <auto|fast|reasoning>     Pin cloud tier or return to cost-optimized auto cascade
+  /usage                          Show token usage, zero-cost offload %, and estimated savings
+  /cache clear                    Clear the TTL response cache
   /status                         Show current ROXY configuration
   /clear                          Clear short-term conversation history
   /exit                           Quit CLI"""
@@ -25,9 +27,11 @@ def main() -> None:
 
     console.print(
         Panel.fit(
-            f"[bold magenta]ROXY Core Brain (Module 1 CLI)[/bold magenta]\n"
-            f"Fast model: [cyan]{settings.roxy_fast_model}[/cyan] | "
-            f"Reasoning model: [cyan]{settings.roxy_reasoning_model}[/cyan]\n"
+            f"[bold magenta]ROXY Core Brain (Module 2 — Cost-Optimized Cascade)[/bold magenta]\n"
+            f"Tier 0 Local: [green]{settings.roxy_enable_local_tier0}[/green] | "
+            f"Cache: [green]{settings.roxy_enable_response_cache}[/green] | "
+            f"Fast: [cyan]{settings.roxy_fast_model}[/cyan] | "
+            f"Reasoning: [cyan]{settings.roxy_reasoning_model}[/cyan]\n"
             f"Honorific: [green]{brain.persona.honorific}[/green] | "
             f"Type [yellow]/help[/yellow] for commands or [yellow]/exit[/yellow] to quit.",
             border_style="magenta",
@@ -59,10 +63,26 @@ def main() -> None:
                 brain.clear_history()
                 console.print("[dim]History cleared.[/dim]")
                 continue
+            if cmd == "/usage":
+                s = brain.get_usage_summary()
+                console.print(
+                    f"[cyan]Usage ({s['day']}):[/cyan] turns={s['total_turns']} | "
+                    f"local={s['local_hits']} | cache={s['cache_hits']} | "
+                    f"fast={s['fast_calls']} | reasoning={s['reasoning_calls']} | "
+                    f"zero_cost={s['zero_cost_pct']}% | "
+                    f"tokens_used={s['total_tokens']}/{s['daily_token_budget']} | "
+                    f"est_saved={s['estimated_tokens_saved']}"
+                )
+                continue
+            if cmd == "/cache" and arg == "clear":
+                brain.cache.clear()
+                console.print("[dim]Response cache cleared.[/dim]")
+                continue
             if cmd == "/status":
                 console.print(
                     f"Honorific={brain.persona.honorific}, Mode={brain.persona.response_mode}, "
-                    f"Flirt={brain.persona.flirt_level}, ForcedTier={forced_tier or 'auto'}"
+                    f"Flirt={brain.persona.flirt_level}, ForcedTier={forced_tier or 'auto'}, "
+                    f"Tier0={settings.roxy_enable_local_tier0}, CacheEntries={len(brain.cache)}"
                 )
                 continue
             if cmd == "/honorific" and arg:
@@ -93,9 +113,14 @@ def main() -> None:
 
         console.print(f"\n[bold magenta]ROXY:[/bold magenta] {result.reply_text}")
         status_note = f" | error={result.error}" if result.error else ""
+        saved_note = (
+            " (0 API credits!)"
+            if result.route.tier in (RouteTier.LOCAL, RouteTier.CACHE)
+            else ""
+        )
         console.print(
             f"[dim]route={result.route.tier.value} ({result.route.model_name}) | "
-            f"{result.total_latency_ms}ms | tokens={result.usage.total_tokens} | "
+            f"{result.total_latency_ms}ms | tokens={result.usage.total_tokens}{saved_note} | "
             f"reason={result.route.reason}{status_note}[/dim]"
         )
 

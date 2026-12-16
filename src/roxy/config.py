@@ -46,6 +46,19 @@ class RoxySettings(BaseSettings):
     roxy_max_history_turns: int = Field(default=20, ge=2, le=100)
     roxy_fast_temperature: float = Field(default=0.7, ge=0.0, le=2.0)
     roxy_reasoning_temperature: float = Field(default=0.4, ge=0.0, le=2.0)
+    roxy_fast_max_output_tokens: int = Field(default=384, ge=32, le=4096)
+    roxy_reasoning_max_output_tokens: int = Field(default=2048, ge=128, le=8192)
+
+    # Cost optimization & budget controls (Module 2)
+    roxy_enable_local_tier0: bool = True
+    roxy_enable_response_cache: bool = True
+    roxy_response_cache_ttl_seconds: int = Field(default=900, ge=10, le=86400)
+    roxy_response_cache_max_entries: int = Field(default=256, ge=16, le=4096)
+    roxy_daily_token_budget: int = Field(
+        default=100_000,
+        ge=0,
+        description="Daily cloud token cap (0 disables cap).",
+    )
 
     @field_validator("roxy_user_honorific")
     @classmethod

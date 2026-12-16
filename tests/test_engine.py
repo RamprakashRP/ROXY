@@ -47,6 +47,7 @@ def _test_settings() -> RoxySettings:
         google_ai_studio_api_key="fake-key",
         roxy_fast_model="fast-model",
         roxy_reasoning_model="reasoning-model",
+        roxy_enable_local_tier0=False,
     )
 
 

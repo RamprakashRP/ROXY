@@ -1,4 +1,4 @@
-"""Hybrid LLM router for selecting between fast and deep-reasoning Gemini models."""
+"""Hybrid LLM router for selecting between local, cached, fast, and reasoning tiers."""
 
 import re
 from dataclasses import dataclass
@@ -8,13 +8,15 @@ from enum import StrEnum
 class RouteTier(StrEnum):
     """Execution tier chosen by the hybrid router."""
 
+    LOCAL = "local"
+    CACHE = "cache"
     FAST = "fast"
     REASONING = "reasoning"
 
 
 @dataclass(frozen=True)
 class RouteDecision:
-    """Result of routing a user request to a model tier."""
+    """Result of routing a user request to an execution tier."""
 
     tier: RouteTier
     model_name: str
@@ -44,17 +46,26 @@ _QUICK_COMMAND_SIGNAL = re.compile(
     re.IGNORECASE,
 )
 
+_TOOL_INTENT_SIGNAL = re.compile(
+    r"\b("
+    r"time|clock|date|today|status|online|model|honorific|"
+    r"call me|address me|text|message|sms|whatsapp|email|send|tell|notify"
+    r")\b",
+    re.IGNORECASE,
+)
+
 
 class HybridRouter:
-    """Routes requests between a fast Flash model and a deep-reasoning model.
-
-    Uses zero-latency deterministic heuristics first so simple queries and device
-    commands do not pay an extra LLM classification round-trip.
-    """
+    """Routes requests across Fast and Reasoning cloud tiers with tool-schema pruning."""
 
     def __init__(self, fast_model: str, reasoning_model: str) -> None:
         self.fast_model = fast_model
         self.reasoning_model = reasoning_model
+
+    @staticmethod
+    def needs_tools(user_text: str) -> bool:
+        """Return True only when the message likely needs tool declarations."""
+        return _TOOL_INTENT_SIGNAL.search(user_text) is not None
 
     def route(
         self,
@@ -63,8 +74,8 @@ class HybridRouter:
         force_tier: RouteTier | None = None,
         has_pending_confirmation: bool = False,
     ) -> RouteDecision:
-        """Choose the optimal model tier and model identifier for `user_text`."""
-        if force_tier is not None:
+        """Choose the optimal cloud model tier and model identifier for `user_text`."""
+        if force_tier in (RouteTier.FAST, RouteTier.REASONING):
             model = self.fast_model if force_tier == RouteTier.FAST else self.reasoning_model
             return RouteDecision(
                 tier=force_tier,

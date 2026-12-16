@@ -4,6 +4,22 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Module 2] — 2026-12-16
+### Added / Changed
+- Reordered roadmap per user priority to promote Inference Optimization to **Module 2** (`docs/MODULES_ROADMAP.md`), shifting Memory -> Module 3, Gateway -> Module 4, Voice -> Module 5, Everyday Tasks -> Module 6, Device Clients -> Module 7, Cloud Deployment & Final Audit -> Module 8.
+- Added **Tier 0 Zero-API Local Handlers** (`src/roxy/brain/local_tier0.py`) handling greetings, pleasantries, farewells, time/date, system status, instant honorific updates, and safe AST-bounded math at 0 tokens (<1ms) while keeping ROXY's persona.
+- Added **Normalized TTL+LRU Response Cache** (`src/roxy/brain/cache.py`) keyed by normalized query + persona (`honorific`, `flirt_level`, `response_mode`), automatically skipping time-sensitive or tool-backed queries.
+- Added **Prompt & Tool Schema Diet** across `src/roxy/brain/persona.py`, `src/roxy/brain/router.py`, `src/roxy/brain/llm_client.py`, and `src/roxy/config.py`: compact fast-tier prompt, conditional tool schema attachment (`HybridRouter.needs_tools`), and `max_output_tokens` bounds.
+- Added **Usage Telemetry & Daily Token Budget** (`src/roxy/brain/usage.py`) + `/usage` and `/cache clear` commands in `src/roxy/cli.py`.
+- Added 7 Module 2 & Post-Module 2 Audit tests in `tests/test_module2_cost_cascade.py` (30 total tests).
+
+### Verification
+- `.\.venv\Scripts\python.exe -m pytest -v` — 30 passed.
+- `.\.venv\Scripts\ruff.exe check src tests` — 0 errors.
+- Live benchmark verified `"hi"` (0.01ms, 0 tokens), `"what time is it?"` (0.07ms, 0 tokens), `"what is 245 * 18?"` (0.19ms, 0 tokens), pure Q&A (852.3ms, 211 tokens down from ~652), and cache repeat (0.01ms, 0 tokens).
+
+---
+
 ## [Module 1 — Post-Module Audit & Rules Update] — 2026-12-16
 ### Added
 - Added mandatory **Post-Module Issue Audit & Verification** rule to `.agents/rules/02-workflow-and-modules.md` and `AGENTS.md`.

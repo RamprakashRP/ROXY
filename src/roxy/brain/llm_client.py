@@ -55,6 +55,7 @@ class LLMClientProtocol(Protocol):
         messages: list[ConversationMessage],
         temperature: float,
         tool_declarations: list[dict[str, Any]] | None = None,
+        max_output_tokens: int | None = None,
     ) -> LLMResponse:
         ...
 
@@ -73,6 +74,7 @@ class GeminiLLMClient:
         messages: list[ConversationMessage],
         temperature: float,
         tool_declarations: list[dict[str, Any]] | None = None,
+        max_output_tokens: int | None = None,
     ) -> LLMResponse:
         contents = [
             types.Content(
@@ -98,6 +100,7 @@ class GeminiLLMClient:
             system_instruction=system_instruction,
             temperature=temperature,
             tools=tools,
+            max_output_tokens=max_output_tokens,
         )
 
         started = time.perf_counter()

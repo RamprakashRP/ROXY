@@ -83,6 +83,15 @@ This document records:
   2. *`PersonaProfile` + `build_system_prompt(...)` separating style (`honorific`, `flirt_level`, `response_mode`) from non-negotiable honesty/safety rules, paired with `update_user_honorific` tool.*
 - **Chosen Path & Why:** **Option 2.** Lets the user switch honorific (`"Sir"` -> anything else) or toggle `concise` mode anytime while keeping factual honesty intact.
 
+### DEC-010 — Promoting Inference Cost Optimization to Module 2 (Tier 0 + Cache + Token Diet)
+- **Date:** 2026-12-16 (Module 2)
+- **Context:** Live CLI testing showed simple `"hi"` greetings were hitting Gemini (`4739ms`, `652 tokens`). Probing Gemma models (`gemma-4-26b-a4b-it`, `gemma-4-31b-it`) on AI Studio returned `503 UNAVAILABLE` and `504 DEADLINE_EXCEEDED`, making them unreliable as primary fast handlers.
+- **Options Considered:**
+  1. *Run a local LLM (Ollama) on the Windows laptop* — Avoids API credits, but loads the user's laptop CPU/RAM/battery (violating laptop-relief rule).
+  2. *Rely on Gemma 4 on AI Studio* — Currently unstable (`503`/`504`).
+  3. *Deterministic Tier 0 Local Handlers + Normalized TTL Cache + Prompt/Tool Diet + Daily Budget* — Zero laptop load, <1ms latency, 0 tokens for common turns, and ~65% token reduction on pure Q&A cloud calls.
+- **Chosen Path & Why:** **Option 3** now in Module 2, with optional open-weight/free cloud fallback (e.g., Groq/Gemma when stable) reserved for Module 8.3.
+
 ---
 
 ## Part 2: Tracked Issues (Common Anticipated Issues & Live Bugs)
@@ -122,14 +131,14 @@ This document records:
 - **Remaining Check:** Validate spoken cadence/brevity with real voice output in Module 4.
 
 ### ISSUE-005 — Cloud API Cost Creep & Inference Credit Conservation
-- **Status:** `OPEN` (Logged in Module 0; expanded per user request in Module 1 — `IDEA-003`)
+- **Status:** `OPEN (Substantially mitigated in Module 2; final voice VAD & cloud rate limits in Modules 5 & 8)`
 - **Description:** Using frontier Gemini API credits on every trivial turn or continuous background audio can drain credits quickly; Gemini should only be called when normal/free/deterministic resources are not enough.
-- **Planned Mitigation / Options to Evaluate:**
-  - Tier 0 deterministic local handlers (zero API cost for exact commands, time, status, cached lookups, math, timers).
-  - Tier 1 free/ultra-cheap models (e.g., Gemma / flash-lite with tight token caps) before escalating to frontier Gemini reasoning.
-  - Local/client-side VAD before streaming audio to STT (Module 4).
-  - Per-day/month token and character usage tracking & budget alerts (Module 7).
-- **Resolution:** *In progress (Router cost-tightening started in Module 1; full cascade scheduled in Module 7 / `IDEA-003`).*
+- **Mitigation Implemented (Module 2):**
+  - Tier 0 deterministic handlers (`local_tier0.py`) eliminate Gemini calls for greetings, pleasantries, time/date, status, honorific switches, and safe math (0 tokens).
+  - Normalized TTL+LRU cache (`cache.py`) eliminates repeat pure-Q&A calls.
+  - Compact fast prompt + conditional tool-schema pruning (`HybridRouter.needs_tools`) + `max_output_tokens` cut pure Q&A cloud spend from ~652 tokens to ~211 tokens.
+  - Daily token budget cap + `/usage` telemetry (`usage.py`).
+- **Remaining Check:** Client-side VAD silence filtering in Module 5 and optional free/open-weight cloud fallback in Module 8.3.
 
 ### ISSUE-006 — Cross-Device Auth & Secure Remote Access
 - **Status:** `OPEN` (Logged in Module 0; target resolution in Module 3 & Module 7)
@@ -201,3 +210,21 @@ This document records:
   1. Keep broad single-word regexes.
   2. Require technical/multi-step context for `design`/`plan` escalation in `HybridRouter` and reject inputs without alphanumeric characters in `RoxyBrain.process_turn()` before any API call.
 - **Resolution:** Chose **Option 2**. Verified via `test_casual_plan_or_design_does_not_waste_reasoning_credits` and `test_punctuation_only_and_blank_inputs_are_rejected_before_api_call`.
+
+### ISSUE-015 — Gemma 4 Models Unavailable/Slow on Google AI Studio (`503`/`504`)
+- **Status:** `OPEN (Deferred to Module 8.3)`
+- **Context:** Live probing of `gemma-4-26b-a4b-it` (`503 UNAVAILABLE`) and `gemma-4-31b-it` (`504 DEADLINE_EXCEEDED`) showed AI Studio capacity spikes make Gemma unreliable as the primary fast cloud tier today.
+- **Mitigation:** Tier 0 + Cache + Token Diet handle ~70-80% of common turns at 0 tokens while keeping `gemini-3.5-flash-lite` reliable; optional open-weight/free provider plug-in scheduled for Module 8.3.
+
+### ISSUE-016 — Empty `ResponseCache` Truthiness Bug Discarding Injected Cache
+- **Status:** `RESOLVED` (Post-Module 2 Audit — 2026-12-16)
+- **Context / Error:** `ResponseCache` defines `__len__()`, so an empty injected cache evaluated as `False` in `cache or ResponseCache(...)`, silently replacing the custom cache instance with defaults.
+- **Resolution:** Changed `RoxyBrain.__init__` to explicit `cache if cache is not None else ResponseCache(...)` (and same for `usage_tracker`). Verified via `test_cache_serves_repeated_queries_at_zero_cost_and_respects_persona_key`.
+
+### ISSUE-017 — Post-Module 2 Audit: Math Injection, Compound Greeting Interception & Cache Persona Drift
+- **Status:** `RESOLVED` (Post-Module 2 Audit — 2026-12-16)
+- **Context / Risks:**
+  1. Unbounded math expressions (`9**9**9**9` or `__import__`) could cause DoS/code execution.
+  2. Compound prompts starting with `"hi, please plan..."` could be wrongly swallowed by Tier 0 greetings.
+  3. Changing honorific/mode could serve stale cached text with the old honorific, or cache time-sensitive queries.
+- **Resolution:** Enforced strict AST whitelist + exponent/depth bounds (`safe_evaluate_math`), anchored Tier 0 regexes to full standalone turns only, keyed cache by `(normalized_query, honorific, flirt_level, response_mode)` with non-cacheable temporal filter, and verified all in `tests/test_module2_cost_cascade.py`.

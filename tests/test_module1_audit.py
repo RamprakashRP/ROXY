@@ -70,7 +70,7 @@ def test_total_cloud_failure_returns_graceful_reply_without_polluting_history() 
     client = ScriptedOrFailingLLMClient([RuntimeError("network down")])
     brain = RoxyBrain(settings=_settings(), llm_client=client)
 
-    result = brain.process_turn("Hey Roxy")
+    result = brain.process_turn("Explain quantum tunneling briefly")
     assert result.error == "network down"
     assert "connection snag" in result.reply_text.lower()
     assert brain.history == []

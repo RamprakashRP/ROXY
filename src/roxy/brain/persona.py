@@ -49,11 +49,25 @@ def build_system_prompt(
     *,
     device_type: str = "laptop",
     room: str | None = None,
+    compact: bool = False,
 ) -> str:
     """Build ROXY's system instruction separating style from honesty and safety."""
     location_line = f"Active device: {device_type}" + (f" (room: {room})" if room else "")
     flirt_rule = _FLIRT_GUIDANCE[profile.flirt_level]
     mode_rule = _MODE_GUIDANCE[profile.response_mode]
+
+    if compact:
+        flirt_short = (
+            "warm, loyal, subtly flirty"
+            if profile.flirt_level == "playful"
+            else ("warm, gently charming" if profile.flirt_level == "subtle" else "warm, composed")
+        )
+        return (
+            f'You are ROXY, a devoted female AI in {profile.language}. '
+            f'Address user as "{profile.honorific}". Tone: {flirt_short}. {mode_rule} '
+            f"{location_line}. Be strictly truthful, never invent tool results, "
+            f"and keep replies clean for voice."
+        )
 
     return f"""You are ROXY, a personal Jarvis-style AI assistant exclusively devoted to the user.
 
