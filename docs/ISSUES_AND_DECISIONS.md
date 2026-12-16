@@ -413,3 +413,11 @@ This document records:
   3. OAuth callback errors (`?error=...`) echoed into HTML could risk reflected XSS without escaping, and CSRF `state` must be validated on `/v1/calendar/oauth/callback`.
   4. An unhandled exception inside a background `scheduler.tick()` could silently kill the periodic alarm loop.
 - **Resolution:** Promoted `"httpx>=0.27.0"` into main runtime `dependencies` in `pyproject.toml`, added deterministic `upsert_calendar_event` (`id=f"gcal-{id}"`) in `src/roxy/tasks/store.py`, enforced constant-time CSRF `state` check + `html.escape(error)` on `/v1/calendar/oauth/callback`, wrapped lifespan `_scheduler_loop` ticks safely in exception handling, and verified all scenarios in `tests/test_module11_golive.py`.
+
+### ISSUE-032 — Post-Module 12 Audit: False Activity Resets from Bots/Pollers, Alert Email Spam & Event-Loop Blocking SMTP Calls
+- **Status:** `RESOLVED` (Post-Module 12 Audit — 2026-12-16)
+- **Context / Risks:**
+  1. Unauthenticated internet scanners (`401`), `/health` probes, and background device pollers (`/v1/notifications/pending`, `/v1/devices/*/actions`) could falsely reset `last_activity_at` so inactivity emails never fire.
+  2. Running `evaluate_and_notify` every 30s once idle could spam dozens of emails unless cooldown deduplication is persisted.
+  3. Blocking `smtplib.SMTP_SSL` / `httpx` network calls directly inside `async def _scheduler_loop()` would stall FastAPI WebSockets.
+- **Resolution:** Restricted `watchdog.record_activity(...)` strictly to authenticated (`status < 400`) user routes and `_execute_turn` (explicitly excluding `/health`, `401` errors, pollers, and `/v1/watchdog/*`), enforced `roxy_inactivity_cooldown_hours` (`72h` default) resetting cleanly on new user turns, wrapped email evaluation in `anyio.to_thread.run_sync(...)`, and verified all scenarios in `tests/test_module12_watchdog.py`.

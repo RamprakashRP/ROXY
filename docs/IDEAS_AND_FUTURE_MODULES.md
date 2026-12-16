@@ -82,7 +82,7 @@ Whenever a new idea, capability, or device integration comes up, we first review
 - **Target Module:** **Inserted as Module 12** (immediately after Module 11 Live Cloud Go-Live, shifting Android TWA to Module 13 and Obsidian to Module 14)
 - **Description:** Persist `last_user_activity_at` across real user interactions (`/v1/chat`, `/v1/ws`, UI, device bridges) and run a scheduled check inside ROXY's background worker that emails the user (e.g., via Gmail SMTP App Password or Resend) if no requests occur for ~6–7 days, reminding them to pause/delete unused Azure VM & Public IP resources before burning student credits.
 - **Dependencies & Placement Rationale:** Directly depends on Module 11's live Azure deployment + background `ProactiveTaskScheduler` lifespan loop and protects live cloud credits immediately before building Android native polish (`DEC-023`).
-- **Status:** Planned as Module 12.
+- **Status:** Implemented in Module 12 (`src/roxy/tasks/watchdog.py` + `tests/test_module12_watchdog.py`).
 
 ---
 

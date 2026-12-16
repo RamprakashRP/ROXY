@@ -4,6 +4,21 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Module 12] — 2026-12-16
+### Added / Changed
+- Implemented **Cloud Cost Guard & Inactivity Email Watchdog** (`src/roxy/tasks/watchdog.py`):
+  - `InactivityWatchdog` tracks `last_user_activity_at` persistently in SQLite across real authenticated `/v1/chat`, `/v1/ws`, UI, and bridge interactions while ignoring `/health`, background pollers, and `401` errors.
+  - Added `SmtplibEmailTransport` (Gmail App Password SSL/STARTTLS) and `ResendEmailTransport` with `ROXY_INACTIVITY_ALERT_DAYS=6.0` and `ROXY_INACTIVITY_COOLDOWN_HOURS=72.0` deduplication (`src/roxy/config.py`, `.env.example`).
+  - Wired watchdog into FastAPI `lifespan` scheduler loop + added `GET /v1/watchdog/status` and `POST /v1/watchdog/check` (`src/roxy/gateway/app.py`).
+- Marked **Module 11** `[~]` In Progress in `docs/MODULES_ROADMAP.md` (`11.1` Azure VM IP `40.85.221.109` created; holding Name.com `A` record & live rollout until passkey device is back at ~9 PM).
+- Logged Post-Module 12 Audit (`ISSUE-032`) in `docs/ISSUES_AND_DECISIONS.md` and added 3 automated tests in `tests/test_module12_watchdog.py` (78 total tests).
+
+### Verification
+- `.\.venv\Scripts\python.exe -m pytest -v` — 78 passed.
+- `.\.venv\Scripts\ruff.exe check src tests` — 0 errors.
+
+---
+
 ## [Roadmap Update — Post-Module 11] — 2026-12-16
 ### Added / Changed
 - Inserted **Module 12: Cloud Cost Guard & Inactivity Email Watchdog** (`IDEA-009`) right after Module 11 to alert the user by email after ~6–7 days of inactivity, shifting Android TWA (`IDEA-008`) to **Module 13** and Obsidian (`IDEA-005`) to **Module 14** (`DEC-023`).

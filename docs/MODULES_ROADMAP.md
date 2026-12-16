@@ -116,20 +116,20 @@ ROXY is built **one cohesive module at a time**. Each module groups related subp
 
 ---
 
-## Module 11: Live Cloud Go-Live, Calendar OAuth & Fallback Providers `[x]`
+## Module 11: Live Cloud Go-Live, Calendar OAuth & Fallback Providers `[~]`
 > Take ROXY live 24/7 on a cloud host/domain (`https://roxy.ramprakashraja.dev`), wire live Google Calendar OAuth, enable persistent proactive alarm ticking, and connect free/open-weight LLM fallback (`IDEA-007`).
-- [x] **11.1** **Live Cloud Hosting & Domain Routing (`roxy.ramprakashraja.dev`):** Configure live cloud deployment (Docker + Cloudflare Tunnel / VPS / Railway + subdomain `CNAME` DNS + TLS/WSS + `ROXY_ALLOWED_ORIGINS`)
+- [ ] **11.1** **Live Cloud Hosting & Domain Routing (`roxy.ramprakashraja.dev`):** Azure VM + `roxy-ip` (`40.85.221.109`) ready; waiting on Name.com passkey device (~9 PM) for `A` record + Docker Caddy boot
 - [x] **11.2** **Background Proactive Scheduler Worker:** Run automatic periodic scheduler tick inside Gateway lifespan so due alarms/reminders/briefings push live via WebSocket without manual triggers
 - [x] **11.3** **Live Google Calendar OAuth2 Sync:** Connect real Google Calendar (read upcoming events & create events with Tier 2 confirmation) feeding `build_daily_briefing` and UI calendar panel
-- [x] **11.4** **Fallback Provider & Multi-Device Pairing Rollout:** Configure Groq/OpenRouter free fallback keys in `.env`, pair HP OMEN 16, S26 Ultra, Tab S11/S12 Ultra, Android TV ADB, Echo Dot, and Ray-Ban Meta, plus post-module tests
+- [ ] **11.4** **Fallback Provider & Multi-Device Pairing Rollout:** Fallback LLM & automated tests verified (`test_module11_golive.py`); live pairing of HP OMEN 16, S26 Ultra, Tab Ultra, TV, Echo, and Meta queued behind 11.1 DNS step
 
 ---
 
-## Module 12: Cloud Cost Guard & Inactivity Email Watchdog `[ ]`
+## Module 12: Cloud Cost Guard & Inactivity Email Watchdog `[x]`
 > Automatically monitor ROXY usage and email the user if no commands/requests arrive for nearly a week (~6–7 days) so cloud VMs/Public IPs aren't left burning credits unused (`IDEA-009`).
-- [ ] **12.1** **Persistent Activity Tracker:** Persist `last_user_activity_at` across `/v1/chat`, `/v1/ws`, UI, and device bridges in SQLite (ignoring `/health` & background ticks)
-- [ ] **12.2** **Email Alert Notifier (SMTP / Gmail App Password / Resend):** Lightweight email client sending a clear shutdown/cost reminder with Azure Portal link (`Delete/Deallocate VM & IP`) plus de-duplication so it doesn't spam daily
-- [ ] **12.3** **Background Watchdog Hook & Audit Tests:** Hook into Gateway `ProactiveTaskScheduler` lifespan loop + configurable `ROXY_INACTIVITY_ALERT_DAYS` + automated tests
+- [x] **12.1** **Persistent Activity Tracker:** Persist `last_user_activity_at` across `/v1/chat`, `/v1/ws`, UI, and device bridges in SQLite (ignoring `/health`, pollers, and unauthenticated `401` calls)
+- [x] **12.2** **Email Alert Notifier (SMTP / Gmail App Password / Resend):** Lightweight email client sending a clear shutdown/cost reminder (`Personal_AI` / `roxy-ip`) plus cooldown de-duplication so it doesn't spam daily
+- [x] **12.3** **Background Watchdog Hook & Audit Tests:** Hook into Gateway `ProactiveTaskScheduler` lifespan loop + `GET /v1/watchdog/status`, `POST /v1/watchdog/check` + automated tests (`tests/test_module12_watchdog.py`)
 
 ---
 

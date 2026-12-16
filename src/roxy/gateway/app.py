@@ -63,6 +63,12 @@ from roxy.gateway.schemas import (
 from roxy.gateway.ui_routes import register_ui_routes
 from roxy.tasks.google_calendar import GoogleCalendarSyncService
 from roxy.tasks.scheduler import ProactiveTaskScheduler
+from roxy.tasks.watchdog import (
+    EmailTransport,
+    InactivityWatchdog,
+    ResendEmailTransport,
+    SmtplibEmailTransport,
+)
 from roxy.voice.pipeline import VoicePipeline, clean_for_speech
 from roxy.voice.stt import (
     GeminiAudioSTT,
@@ -92,6 +98,7 @@ def create_app(
     voice_pipeline: VoicePipeline | None = None,
     transcriber: VoiceTranscriber | None = None,
     calendar_service: GoogleCalendarSyncService | None = None,
+    watchdog_service: InactivityWatchdog | None = None,
 ) -> FastAPI:
     """Create the FastAPI Gateway application wrapping RoxyBrain."""
     cfg = settings or get_settings()
@@ -191,6 +198,34 @@ def create_app(
         redirect_uri=cfg.resolved_google_redirect_uri,
         calendar_id=cfg.roxy_google_calendar_id,
     )
+    if watchdog_service is not None:
+        watchdog = watchdog_service
+    else:
+        email_transport: EmailTransport | None = None
+        if cfg.roxy_resend_api_key is not None and cfg.roxy_resend_api_key.get_secret_value().strip():
+            email_transport = ResendEmailTransport(
+                api_key=cfg.roxy_resend_api_key.get_secret_value().strip(),
+            )
+        elif (
+            cfg.roxy_smtp_username
+            and cfg.roxy_smtp_password is not None
+            and cfg.roxy_smtp_password.get_secret_value().strip()
+        ):
+            email_transport = SmtplibEmailTransport(
+                host=cfg.roxy_smtp_host,
+                port=cfg.roxy_smtp_port,
+                username=cfg.roxy_smtp_username,
+                password=cfg.roxy_smtp_password.get_secret_value(),
+                from_addr=cfg.roxy_smtp_from,
+            )
+        watchdog = InactivityWatchdog(
+            roxy_brain.memory,
+            alert_email_to=cfg.roxy_alert_email_to,
+            threshold_days=cfg.roxy_inactivity_alert_days,
+            cooldown_hours=cfg.roxy_inactivity_cooldown_hours,
+            public_url=cfg.roxy_public_url,
+            email_transport=email_transport,
+        )
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):  # type: ignore[no-untyped-def]
@@ -203,6 +238,10 @@ def create_app(
                     await scheduler.tick()
                 except Exception:
                     logger.exception("Background scheduler tick error")
+                try:
+                    await anyio.to_thread.run_sync(watchdog.evaluate_and_notify)
+                except Exception:
+                    logger.exception("Inactivity watchdog check error")
 
         if cfg.roxy_scheduler_enabled:
             scheduler_task = asyncio.create_task(_scheduler_loop())
@@ -245,7 +284,16 @@ def create_app(
                     content={"detail": "Rate limit exceeded. Slow down."},
                     headers={"Retry-After": str(retry_after)},
                 )
-        return await call_next(request)
+        response = await call_next(request)
+        if (
+            response.status_code < 400
+            and path.startswith("/v1/")
+            and not path.startswith("/v1/watchdog")
+            and path not in {"/v1/scheduler/tick", "/v1/notifications/pending"}
+            and not path.endswith("/actions")
+        ):
+            watchdog.record_activity(path)
+        return response
     app.state.settings = cfg
     app.state.brain = roxy_brain
     app.state.registry_store = registry_store
@@ -256,6 +304,7 @@ def create_app(
     app.state.admin_key = admin_key
     app.state.scheduler = scheduler
     app.state.calendar_sync = calendar_sync
+    app.state.watchdog = watchdog
 
     def require_admin(
         x_admin_key: Annotated[str | None, Header(alias="X-Admin-Key")] = None,
@@ -385,6 +434,7 @@ def create_app(
                 {"type": "turn_response", "payload": response.model_dump(mode="json")},
             )
 
+        watchdog.record_activity(f"turn:{effective_device_id}")
         return response
 
     @app.get("/health")
@@ -516,6 +566,15 @@ def create_app(
             "triggered_count": len(due),
             "triggered_ids": [item.id for item in due],
         }
+
+    @app.get("/v1/watchdog/status", dependencies=[Depends(require_admin_or_device)])
+    async def watchdog_status() -> dict[str, Any]:
+        return watchdog.status_dict()
+
+    @app.post("/v1/watchdog/check", dependencies=[Depends(require_admin)])
+    async def watchdog_check(force: bool = Query(default=False)) -> dict[str, Any]:
+        res = await anyio.to_thread.run_sync(lambda: watchdog.evaluate_and_notify(force=force))
+        return asdict(res)
 
     @app.get("/v1/calendar/status", dependencies=[Depends(require_admin_or_device)])
     async def calendar_status() -> dict[str, Any]:

@@ -130,6 +130,17 @@ class RoxySettings(BaseSettings):
     roxy_google_calendar_id: str = "primary"
     roxy_google_redirect_uri: str | None = None
 
+    # Cloud Cost Guard & Inactivity Email Watchdog (Module 12)
+    roxy_inactivity_alert_days: float = Field(default=6.0, ge=0.001, le=90.0)
+    roxy_inactivity_cooldown_hours: float = Field(default=72.0, ge=0.01, le=720.0)
+    roxy_alert_email_to: str | None = None
+    roxy_smtp_host: str = "smtp.gmail.com"
+    roxy_smtp_port: int = Field(default=465, ge=1, le=65535)
+    roxy_smtp_username: str | None = None
+    roxy_smtp_password: SecretStr | None = None
+    roxy_smtp_from: str | None = None
+    roxy_resend_api_key: SecretStr | None = None
+
     @property
     def effective_allowed_origins(self) -> list[str]:
         origins = [o.strip().rstrip("/") for o in self.roxy_allowed_origins if o.strip()]
