@@ -1,0 +1,31 @@
+# ROXY — Personal AI Assistant
+
+**ROXY** is a Jarvis-inspired personal AI assistant designed as a **central cloud-first AI brain & device gateway** (Hub) connecting everyday devices (Spokes):
+- **Windows Laptop** (lightweight client — heavy AI compute stays in the cloud)
+- **Samsung S26 Ultra** (Android mobile client)
+- **Google Android TV** (living-room media & control)
+- **Amazon Echo Dot** (external device bridge)
+- **Ray-Ban Meta Glasses** (external wearable bridge)
+
+---
+
+## Core Architecture
+- **Hub-and-Spoke:** One unified brain, memory, persona, and tool suite serving all devices over a standard Gateway API.
+- **Hybrid Cloud-First Compute:** Uses fast/light routing for simple commands and frontier Gemini models via Google AI Studio for complex reasoning—keeping the Windows laptop fast and unloaded.
+- **ROXY Persona:** Warm, loyal, admiring female assistant with a subtle playful/flirty tone and voice accent, balanced with strict honesty and concise mode for quick commands.
+- **Two-Tier Safety:** Safe reads/controls auto-execute; external or destructive actions require confirmation.
+
+---
+
+## Project Documentation & Rules
+- **Workspace Rules:** [AGENTS.md](AGENTS.md) and `.agents/rules/`
+- **Modules Roadmap:** [docs/MODULES_ROADMAP.md](docs/MODULES_ROADMAP.md)
+- **Changelog:** [docs/CHANGELOG.md](docs/CHANGELOG.md)
+- **Issues & Decisions Log:** [docs/ISSUES_AND_DECISIONS.md](docs/ISSUES_AND_DECISIONS.md)
+- **Ideas & Future Modules:** [docs/IDEAS_AND_FUTURE_MODULES.md](docs/IDEAS_AND_FUTURE_MODULES.md)
+
+---
+
+## Setup (Module 0)
+1. Copy `.env.example` to `.env` and fill in your credentials (`GOOGLE_AI_STUDIO_API_KEY`).
+2. Never commit `.env` to Git.
