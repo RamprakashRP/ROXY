@@ -49,7 +49,8 @@ _QUICK_COMMAND_SIGNAL = re.compile(
 _TOOL_INTENT_SIGNAL = re.compile(
     r"\b("
     r"time|clock|date|today|status|online|model|honorific|"
-    r"call me|address me|text|message|sms|whatsapp|email|send|tell|notify"
+    r"call me|address me|text|message|sms|whatsapp|email|send|tell|notify|"
+    r"remember|recall|memory|memories|forget|note"
     r")\b",
     re.IGNORECASE,
 )

@@ -101,6 +101,23 @@ This document records:
   3. *Insert as Module 4 right after Module 3 (Unified Memory) and before Module 5 (Device Gateway), pushing Gateway/Voice/Tasks/Clients/Deployment down by 1 (Modules 5–9).*
 - **Chosen Path & Why:** **Option 3 (Insert as Module 4).** Personal Customization directly depends on Module 3's persistent profile & semantic memory database, and completing it *before* Modules 5–8 ensures that when devices, voice, and daily tasks come online, ROXY already knows who the user is.
 
+### DEC-012 — Scheduling Obsidian Markdown Vault Sync as Optional Module 10 (Keeping Modules 3–4 DB-Native)
+- **Date:** 2026-12-16 (Pre-Module 3)
+- **Context:** Evaluated using Obsidian as a companion knowledge/note interface for ROXY.
+- **Options Considered:**
+  1. *Use Obsidian Markdown files as the primary memory/profile backend in Modules 3–4* — Introduces cloud-vs-local sync conflicts and slow file parsing for real-time cross-device use.
+  2. *Insert Obsidian as an optional Module 10 bridge after core DB-native memory, personalization, daily notes, and cloud deployment.*
+- **Chosen Path & Why:** **Option 2 (Module 10).** Keeps Modules 3 & 4 fast, database-native, and conflict-free across S26 Ultra, Android TV, Echo Dot, and Ray-Ban Meta, while enabling an optional Obsidian dashboard later.
+
+### DEC-013 — SQLite + Deterministic Local BLAKE2b Hybrid Embeddings for Module 3
+- **Date:** 2026-12-16 (Module 3)
+- **Context:** Module 3 needed persistent cross-device memory and semantic recall without overloading the Windows laptop with heavy local ML frameworks or burning Gemini API credits on every embedding lookup.
+- **Options Considered:**
+  1. *Local PyTorch / `sentence-transformers`* — Hundreds of MBs + heavy RAM/CPU on laptop.
+  2. *Cloud Gemini Embeddings on every turn* — Adds latency and API dependency/cost to every recall.
+  3. *SQLite (WAL mode, thread-safe) + BLAKE2b `LocalHashedEmbedder` + lexical overlap hybrid scoring (with optional `GeminiEmbedder` toggle).*
+- **Chosen Path & Why:** **Option 3.** Zero laptop bloat, 0 API tokens for memory saves/recalls, deterministic vectors across restarts, and a clean `EmbeddingProvider` interface to swap to `GeminiEmbedder` or Postgres in Module 9 cloud deployment.
+
 ---
 
 ## Part 2: Tracked Issues (Common Anticipated Issues & Live Bugs)
@@ -125,12 +142,11 @@ This document records:
 - **Resolution:** *Pending.*
 
 ### ISSUE-003 — Multi-Device Context & Target Routing Ambiguity
-- **Status:** `OPEN` (Logged in Module 0; target resolution in Module 5 & Module 8)
+- **Status:** `OPEN (Partially mitigated in Module 3; final routing in Modules 5 & 8)`
 - **Description:** Ambiguous commands like *"pause it"* or *"turn up the volume"* depend on which device/room the user is currently interacting with (Android TV vs. Phone vs. Laptop).
-- **Planned Mitigation / Options to Evaluate:**
-  - Mandatory `device_id`, `device_type`, and `room` metadata on every Gateway request.
-  - Active-context tracking in short-term memory (Module 3).
-- **Resolution:** *Pending.*
+- **Mitigation Implemented (Module 3):**
+  - Added `session_state` table tracking `last_device_id`, `last_device_type`, and `last_room` across restarts, plus `RoxyBrain.switch_device(...)` and per-turn device metadata on `conversation_turns`.
+- **Remaining Check:** Bind real-time Gateway connection arbitration in Module 5.
 
 ### ISSUE-004 — Persona Fatigue & Sycophancy Bias
 - **Status:** `OPEN (Mitigated in Module 1 — final check in Module 6)`
@@ -237,3 +253,22 @@ This document records:
   2. Compound prompts starting with `"hi, please plan..."` could be wrongly swallowed by Tier 0 greetings.
   3. Changing honorific/mode could serve stale cached text with the old honorific, or cache time-sensitive queries.
 - **Resolution:** Enforced strict AST whitelist + exponent/depth bounds (`safe_evaluate_math`), anchored Tier 0 regexes to full standalone turns only, keyed cache by `(normalized_query, honorific, flirt_level, response_mode)` with non-cacheable temporal filter, and verified all in `tests/test_module2_cost_cascade.py`.
+
+### ISSUE-018 — SQLite `LIMIT ?` Missing Trailing Tuple Comma (`ProgrammingError`)
+- **Status:** `RESOLVED` (Post-Module 3 Audit — 2026-12-16)
+- **Context / Error:** `SQLiteMemoryStore.list_memories()` passed `(max(1, limit))` instead of `(max(1, limit),)`, raising `sqlite3.ProgrammingError: parameters are of unsupported type`.
+- **Resolution:** Fixed tuple syntax `(max(1, limit),)` and verified across all 37 tests including multi-threaded access.
+
+### ISSUE-019 — Conversational Filler Dilution in Memory Recall Scoring
+- **Status:** `RESOLVED` (Post-Module 3 Audit — 2026-12-16)
+- **Context / Risk:** Conversational queries like `"Suggest a good morning latte drink"` diluted lexical overlap below `min_score=0.28` against `"User likes oat milk lattes in the morning"`.
+- **Resolution:** Capped `lexical_overlap_score` denominator at `min(len(q_tokens), 3.5)` and strengthened prefix match weighting to `0.75`; verified selective injection vs. unrelated query filtering in `test_memory_injection_is_selective_and_bypasses_response_cache`.
+
+### ISSUE-020 — Post-Module 3 Audit: Cross-Restart Determinism, Cache Poisoning, Tier 2 Forget Safety & Concurrency
+- **Status:** `RESOLVED` (Post-Module 3 Audit — 2026-12-16)
+- **Context / Risks:**
+  1. Python's built-in `hash()` changes per process (`PYTHONHASHSEED`), breaking persisted embeddings on restart.
+  2. Personalized memory-injected replies could poison `ResponseCache` across future turns.
+  3. Natural-language memory deletion could wipe important facts without confirmation.
+  4. Concurrent device requests could raise SQLite thread/locking errors.
+- **Resolution:** Used deterministic BLAKE2b hashing (`LocalHashedEmbedder`), bypassed cache whenever `recalled_memories` is non-empty, gated `forget_memory` behind `TIER_2_CONFIRM`, enabled WAL mode + `RLock` in `SQLiteMemoryStore`, and verified all scenarios in `tests/test_module3_memory.py`.

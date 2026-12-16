@@ -19,11 +19,13 @@ class ToolContext:
 
     honorific: str = "Sir"
     device_type: str = "laptop"
+    device_id: str | None = None
     room: str | None = None
     fast_model: str = ""
     reasoning_model: str = ""
     flirt_level: str = "playful"
     response_mode: str = "conversational"
+    memory: Any = None
     sent_messages: list[dict[str, str]] = field(default_factory=list)
 
 

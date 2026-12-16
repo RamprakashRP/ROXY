@@ -50,6 +50,14 @@ _MATH_PREFIX_RE = re.compile(
     r"^\s*(?:(?:what(?:'s|\s+is)|calculate|compute|solve|eval(?:uate)?)\s+)?([0-9+\-*/().%\s^]+)\s*[?=]*\s*$",
     re.IGNORECASE,
 )
+_REMEMBER_RE = re.compile(
+    r"^\s*(?:please\s+)?(?:remember\s+that|save\s+(?:a\s+)?memory(?:\s+that)?|note\s+that)\s+([^?]+?)\s*[!.]*\s*$",
+    re.IGNORECASE,
+)
+_RECALL_RE = re.compile(
+    r"^\s*(?:what\s+do\s+you\s+remember(?:\s+about\s+(.+?))?|(?:list|show)\s+(?:my\s+)?memories)\s*[?!.]*\s*$",
+    re.IGNORECASE,
+)
 
 _SAFE_BINOPS: dict[type[ast.operator], Callable[[float, float], float]] = {
     ast.Add: operator.add,
@@ -236,6 +244,58 @@ class LocalTier0Handler:
                     reply_text=reply,
                     handler_name="local_math",
                     tool_results=[],
+                )
+
+        if context.memory is not None and (rem_match := _REMEMBER_RE.match(cleaned)):
+            fact = rem_match.group(1).strip()
+            if fact and not re.search(r"\b(and\s+(?:explain|tell|plan|write|send))\b", fact, re.IGNORECASE):
+                res = registry.invoke(
+                    "remember_memory",
+                    {"content": fact, "kind": "fact"},
+                    context,
+                )
+                if res.status == "executed":
+                    if res.output.get("created_new"):
+                        reply = (
+                            f"Saved, {persona.honorific}: \"{fact}\"."
+                            if persona.response_mode == "concise"
+                            else f"Got it, {persona.honorific}—I'll remember that: \"{fact}\"."
+                        )
+                    else:
+                        reply = f"I already had that tucked away for you, {persona.honorific}."
+                    return LocalTier0Match(
+                        reply_text=reply,
+                        handler_name="local_remember_tool",
+                        tool_results=[res],
+                    )
+
+        if context.memory is not None and (rec_match := _RECALL_RE.match(cleaned)):
+            topic = (rec_match.group(1) or "").strip()
+            res = registry.invoke(
+                "recall_memories",
+                {"query": topic, "limit": 5},
+                context,
+            )
+            if res.status == "executed":
+                items = res.output.get("memories") or []
+                if not items:
+                    reply = (
+                        f"I don't have any saved memories matching '{topic}' yet, {persona.honorific}."
+                        if topic
+                        else f"I don't have any long-term memories saved yet, {persona.honorific}."
+                    )
+                else:
+                    lines = [f"• [{m['id']}] {m['content']}" for m in items]
+                    header = (
+                        f"Here's what I remember about {topic}, {persona.honorific}:"
+                        if topic
+                        else f"Here's what I have saved for you, {persona.honorific}:"
+                    )
+                    reply = f"{header}\n" + "\n".join(lines)
+                return LocalTier0Match(
+                    reply_text=reply,
+                    handler_name="local_recall_tool",
+                    tool_results=[res],
                 )
 
         return None

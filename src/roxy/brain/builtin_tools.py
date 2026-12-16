@@ -56,6 +56,77 @@ def _send_external_message(args: dict[str, Any], context: ToolContext) -> dict[s
     }
 
 
+def _remember_memory(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
+    if context.memory is None:
+        raise RuntimeError("Persistent memory manager is not attached")
+    content = str(args.get("content", "")).strip()
+    kind = str(args.get("kind", "fact")).strip() or "fact"
+    raw_tags = args.get("tags") or []
+    tags = [str(t) for t in raw_tags] if isinstance(raw_tags, list) else []
+    importance = int(args.get("importance", 3))
+    record, created = context.memory.remember(
+        content,
+        kind=kind,
+        tags=tags,
+        source_device=context.device_type,
+        importance=importance,
+    )
+    return {
+        "saved": True,
+        "created_new": created,
+        "memory_id": record.id,
+        "kind": record.kind,
+        "content": record.content,
+    }
+
+
+def _recall_memories(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
+    if context.memory is None:
+        raise RuntimeError("Persistent memory manager is not attached")
+    query = str(args.get("query", "")).strip()
+    limit = int(args.get("limit", 5))
+    if not query:
+        records = context.memory.list_memories(limit=limit)
+        return {
+            "count": len(records),
+            "memories": [
+                {"id": m.id, "kind": m.kind, "content": m.content, "score": 1.0}
+                for m in records
+            ],
+        }
+    matches = context.memory.recall(query, limit=limit)
+    return {
+        "count": len(matches),
+        "memories": [
+            {
+                "id": m.record.id,
+                "kind": m.record.kind,
+                "content": m.record.content,
+                "score": m.score,
+            }
+            for m in matches
+        ],
+    }
+
+
+def _forget_memory(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
+    if context.memory is None:
+        raise RuntimeError("Persistent memory manager is not attached")
+    memory_id = str(args.get("memory_id", "")).strip()
+    query = str(args.get("query", "")).strip()
+    if memory_id:
+        deleted = context.memory.forget_memory(memory_id)
+        return {"deleted": deleted, "memory_id": memory_id}
+    if query:
+        removed = context.memory.forget_matching(query, limit=3)
+        return {
+            "deleted": len(removed) > 0,
+            "removed_ids": [r.id for r in removed],
+            "removed_contents": [r.content for r in removed],
+        }
+    raise ValueError("Provide either memory_id or query to forget a memory")
+
+
 def create_default_tool_registry() -> ToolRegistry:
     """Create the Module 1 tool registry with Tier 1 and Tier 2 starter tools."""
     registry = ToolRegistry()
@@ -135,6 +206,83 @@ def create_default_tool_registry() -> ToolRegistry:
             confirmation_template=(
                 "Send {channel} message to '{recipient}': \"{message}\""
             ),
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="remember_memory",
+            description="Save a persistent long-term fact, preference, routine, or note about the user.",
+            parameters_schema={
+                "type": "object",
+                "properties": {
+                    "content": {
+                        "type": "string",
+                        "description": "Concise fact, preference, or note to remember permanently.",
+                    },
+                    "kind": {
+                        "type": "string",
+                        "description": "Category: fact, preference, routine, episode, or note.",
+                    },
+                    "tags": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Optional keywords/tags.",
+                    },
+                    "importance": {
+                        "type": "integer",
+                        "description": "Importance from 1 (low) to 5 (critical).",
+                    },
+                },
+                "required": ["content"],
+            },
+            tier=ActionTier.TIER_1_AUTO,
+            handler=_remember_memory,
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="recall_memories",
+            description="Search persistent long-term memories relevant to a topic or query.",
+            parameters_schema={
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "Search topic or question (empty lists top memories).",
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "description": "Maximum number of memories to return.",
+                    },
+                },
+            },
+            tier=ActionTier.TIER_1_AUTO,
+            handler=_recall_memories,
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="forget_memory",
+            description="Delete a stored long-term memory by ID or matching topic. Requires confirmation.",
+            parameters_schema={
+                "type": "object",
+                "properties": {
+                    "memory_id": {
+                        "type": "string",
+                        "description": "Exact memory ID (e.g., mem-1a2b3c4d).",
+                    },
+                    "query": {
+                        "type": "string",
+                        "description": "Topic/phrase to match for deletion if memory_id is unknown.",
+                    },
+                },
+            },
+            tier=ActionTier.TIER_2_CONFIRM,
+            handler=_forget_memory,
+            confirmation_template="Delete stored memory matching id='{memory_id}' query='{query}'",
         )
     )
 

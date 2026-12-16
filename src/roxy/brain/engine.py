@@ -1,4 +1,4 @@
-"""ROXY Brain Orchestrator — cost-optimized cascade across local, cache, fast, and reasoning tiers."""
+"""ROXY Brain Orchestrator — integrates memory, cost cascade, persona, and tools."""
 
 import json
 import re
@@ -32,6 +32,9 @@ from roxy.brain.tools import (
 )
 from roxy.brain.usage import UsageTracker
 from roxy.config import RoxySettings
+from roxy.memory.embeddings import EmbeddingProvider, GeminiEmbedder, LocalHashedEmbedder
+from roxy.memory.manager import MemoryManager, MemoryMatch
+from roxy.memory.store import SQLiteMemoryStore
 
 _APPROVE_RE = re.compile(
     r"^\s*(yes|y|yeah|yep|yup|confirm|confirmed|go ahead|proceed|do it|ok|okay|sure)"
@@ -56,11 +59,12 @@ class BrainTurnResult:
     usage: TokenUsage
     tool_results: list[ToolExecutionResult] = field(default_factory=list)
     pending_confirmation: PendingConfirmation | None = None
+    recalled_memories: list[MemoryMatch] = field(default_factory=list)
     error: str | None = None
 
 
 class RoxyBrain:
-    """Central brain orchestrating zero-cost local Tier 0, cache, and Gemini cloud tiers."""
+    """Central brain orchestrating persistent memory, Tier 0, cache, and Gemini cloud tiers."""
 
     def __init__(
         self,
@@ -70,10 +74,14 @@ class RoxyBrain:
         registry: ToolRegistry | None = None,
         cache: ResponseCache | None = None,
         usage_tracker: UsageTracker | None = None,
+        memory_manager: MemoryManager | None = None,
+        session_id: str | None = None,
         device_type: str = "laptop",
+        device_id: str | None = None,
         room: str | None = None,
     ) -> None:
         self.settings = settings
+        self.session_id = session_id or settings.roxy_memory_session_id
         self.llm_client: LLMClientProtocol = llm_client or GeminiLLMClient(
             api_key=settings.google_ai_studio_api_key.get_secret_value()
         )
@@ -96,22 +104,84 @@ class RoxyBrain:
             if usage_tracker is not None
             else UsageTracker(daily_token_budget=settings.roxy_daily_token_budget)
         )
+
+        if memory_manager is not None:
+            self.memory = memory_manager
+        else:
+            embedder: EmbeddingProvider
+            if settings.roxy_embedding_provider == "gemini":
+                embedder = GeminiEmbedder(
+                    api_key=settings.google_ai_studio_api_key.get_secret_value(),
+                    model_name=settings.roxy_gemini_embedding_model,
+                )
+            else:
+                embedder = LocalHashedEmbedder()
+            store = SQLiteMemoryStore(settings.roxy_memory_db_path)
+            self.memory = MemoryManager(
+                store=store,
+                embedder=embedder,
+                default_session_id=self.session_id,
+            )
+
+        # Load persisted persona preferences if previously customized
+        persisted_honorific = self.memory.load_preference("honorific")
+        persisted_flirt = self.memory.load_preference("flirt_level")
+        persisted_mode = self.memory.load_preference("response_mode")
+
+        honorific = (
+            str(persisted_honorific)
+            if isinstance(persisted_honorific, str) and persisted_honorific.strip()
+            else settings.roxy_user_honorific
+        )
+        flirt_level: FlirtLevel = (
+            persisted_flirt
+            if persisted_flirt in ("off", "subtle", "playful")
+            else settings.roxy_persona_flirt_level
+        )
+        response_mode: ResponseMode = (
+            persisted_mode
+            if persisted_mode in ("conversational", "concise")
+            else settings.roxy_default_response_mode
+        )
+
         self.persona = PersonaProfile(
-            honorific=settings.roxy_user_honorific,
-            flirt_level=settings.roxy_persona_flirt_level,
-            response_mode=settings.roxy_default_response_mode,
+            honorific=honorific,
+            flirt_level=flirt_level,
+            response_mode=response_mode,
         )
         self.context = ToolContext(
-            honorific=settings.roxy_user_honorific,
+            honorific=honorific,
             device_type=device_type,
+            device_id=device_id,
             room=room,
             fast_model=settings.roxy_fast_model,
             reasoning_model=settings.roxy_reasoning_model,
-            flirt_level=settings.roxy_persona_flirt_level,
-            response_mode=settings.roxy_default_response_mode,
+            flirt_level=flirt_level,
+            response_mode=response_mode,
+            memory=self.memory,
         )
-        self.history: list[ConversationMessage] = []
+
+        # Hydrate short-term cross-device conversation buffer
+        recent = self.memory.load_recent_turns(
+            session_id=self.session_id,
+            limit=settings.roxy_max_history_turns * 2,
+        )
+        self.history: list[ConversationMessage] = [
+            ConversationMessage(role=turn.role, text=turn.text) for turn in recent
+        ]
         self.pending_confirmation: PendingConfirmation | None = None
+
+    def switch_device(
+        self,
+        device_type: str,
+        *,
+        room: str | None = None,
+        device_id: str | None = None,
+    ) -> None:
+        """Switch active device/room context while preserving shared cross-device memory."""
+        self.context.device_type = device_type.strip() or self.context.device_type
+        self.context.room = room.strip() if room else None
+        self.context.device_id = device_id
 
     def set_honorific(self, honorific: str) -> None:
         cleaned = honorific.strip()
@@ -119,18 +189,22 @@ class RoxyBrain:
             raise ValueError("Honorific cannot be empty")
         self.persona.honorific = cleaned
         self.context.honorific = cleaned
+        self.memory.save_preference("honorific", cleaned, category="persona")
 
     def set_response_mode(self, mode: ResponseMode) -> None:
         self.persona.response_mode = mode
         self.context.response_mode = mode
+        self.memory.save_preference("response_mode", mode, category="persona")
 
     def set_flirt_level(self, level: FlirtLevel) -> None:
         self.persona.flirt_level = level
         self.context.flirt_level = level
+        self.memory.save_preference("flirt_level", level, category="persona")
 
     def clear_history(self) -> None:
         self.history.clear()
         self.pending_confirmation = None
+        self.memory.clear_short_term_history(session_id=self.session_id)
 
     def get_usage_summary(self) -> dict[str, int | str]:
         return self.usage_tracker.summary_dict()
@@ -141,7 +215,7 @@ class RoxyBrain:
         *,
         force_tier: RouteTier | None = None,
     ) -> BrainTurnResult:
-        """Process one user turn through Tier 0 -> Cache -> Budget -> Gemini Router."""
+        """Process one user turn through Confirmation -> Tier 0 -> Cache -> Memory -> Gemini."""
         cleaned = user_text.strip()
         if not cleaned or not _HAS_CONTENT_RE.search(cleaned):
             raise ValueError("User message must contain meaningful text")
@@ -193,14 +267,13 @@ class RoxyBrain:
                     pending_confirmation=None,
                 )
 
-            # User moved on or revised their request; cancel stale unconfirmed action explicitly
             self.pending_confirmation = None
             discarded_note = (
                 f"[System Note: Previous unconfirmed Tier 2 action "
                 f"({pending.summary}) was NOT executed.]"
             )
 
-        # Tier 0: Zero-API deterministic local handlers (when not forcing a cloud tier)
+        # Tier 0: Zero-API deterministic local handlers
         if (
             force_tier is None
             and discarded_note is None
@@ -214,6 +287,10 @@ class RoxyBrain:
                 self.registry,
             )
             if local_match is not None:
+                if local_match.handler_name == "local_honorific_tool":
+                    self.memory.save_preference(
+                        "honorific", self.persona.honorific, category="persona"
+                    )
                 latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
                 self._append_history(cleaned, local_match.reply_text)
                 self.usage_tracker.record_local_hit()
@@ -254,13 +331,12 @@ class RoxyBrain:
 
         route = self.router.route(cleaned, force_tier=force_tier)
 
-        # Daily cloud token budget guardrail
         if self.usage_tracker.is_budget_exhausted():
             return BrainTurnResult(
                 reply_text=(
                     f"I've hit today's cloud token budget ({self.settings.roxy_daily_token_budget:,} tokens), "
                     f"{self.persona.honorific}, so I paused cloud calls to protect your credits. "
-                    "Local commands (greetings, time, status, math, honorific updates) still work at zero cost."
+                    "Local commands (greetings, time, status, math, memory lookup/save) still work at zero cost."
                 ),
                 route=route,
                 total_latency_ms=0.0,
@@ -331,7 +407,6 @@ class RoxyBrain:
                 max_output_tokens=max_output_tokens,
             )
         except TypeError:
-            # Backward compatibility for simple mock clients without max_output_tokens arg
             return self.llm_client.generate(
                 model_name=model_name,
                 system_instruction=system_instruction,
@@ -402,6 +477,11 @@ class RoxyBrain:
         *,
         discarded_note: str | None = None,
     ) -> BrainTurnResult:
+        recalled = self.memory.recall(
+            user_text,
+            limit=self.settings.roxy_memory_recall_limit,
+            min_score=self.settings.roxy_memory_min_score,
+        )
         attach_tools = self.router.needs_tools(user_text)
         use_compact_prompt = (
             route.tier == RouteTier.FAST and not attach_tools and len(self.history) <= 6
@@ -414,7 +494,16 @@ class RoxyBrain:
         )
         declarations = self.registry.to_gemini_declarations() if attach_tools else None
 
-        prompt_text = f"{discarded_note}\n{user_text}" if discarded_note else user_text
+        prefix_notes: list[str] = []
+        if discarded_note:
+            prefix_notes.append(discarded_note)
+        if recalled:
+            bullets = "; ".join(f"[{m.record.kind}] {m.record.content}" for m in recalled)
+            prefix_notes.append(f"[Relevant Persistent Memory: {bullets}]")
+
+        prompt_text = (
+            "\n".join(prefix_notes) + f"\n{user_text}" if prefix_notes else user_text
+        )
         working_messages = list(self.history) + [
             ConversationMessage(role="user", text=prompt_text)
         ]
@@ -455,6 +544,7 @@ class RoxyBrain:
                     ),
                     tool_results=all_tool_results,
                     pending_confirmation=None,
+                    recalled_memories=recalled,
                     error=err,
                 )
 
@@ -482,6 +572,9 @@ class RoxyBrain:
 
                 if call.name == "update_user_honorific" and exec_res.status == "executed":
                     self.persona.honorific = self.context.honorific
+                    self.memory.save_preference(
+                        "honorific", self.persona.honorific, category="persona"
+                    )
                     system_prompt = build_system_prompt(
                         self.persona,
                         device_type=self.context.device_type,
@@ -514,7 +607,6 @@ class RoxyBrain:
                 )
                 break
 
-            # Preserve strict alternating model/user turn structure
             working_messages.append(
                 ConversationMessage(
                     role="model",
@@ -555,6 +647,7 @@ class RoxyBrain:
         if (
             self.settings.roxy_enable_response_cache
             and not all_tool_results
+            and not recalled
             and pending_out is None
             and discarded_note is None
         ):
@@ -574,6 +667,7 @@ class RoxyBrain:
             usage=turn_usage,
             tool_results=all_tool_results,
             pending_confirmation=pending_out,
+            recalled_memories=recalled,
         )
 
     def _temperature_for(self, tier: RouteTier) -> float:
@@ -592,3 +686,20 @@ class RoxyBrain:
         max_items = self.settings.roxy_max_history_turns * 2
         if len(self.history) > max_items:
             self.history = self.history[-max_items:]
+
+        self.memory.save_turn(
+            "user",
+            user_text,
+            session_id=self.session_id,
+            device_id=self.context.device_id,
+            device_type=self.context.device_type,
+            room=self.context.room,
+        )
+        self.memory.save_turn(
+            "model",
+            model_text,
+            session_id=self.session_id,
+            device_id=self.context.device_id,
+            device_type=self.context.device_type,
+            room=self.context.room,
+        )

@@ -4,6 +4,23 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Module 3] — 2026-12-16
+### Added / Changed
+- Added **Module 10 (Optional Knowledge Bridges — Obsidian Markdown Vault Sync)** to `docs/MODULES_ROADMAP.md` (`IDEA-005`, `DEC-012`), keeping Modules 3 & 4 strictly database-native.
+- Built `src/roxy/memory/` package (`store.py`, `embeddings.py`, `manager.py`):
+  - Thread-safe `SQLiteMemoryStore` with WAL mode (`conversation_turns`, `user_preferences`, `session_state`, `memories`).
+  - Zero-cost deterministic `LocalHashedEmbedder` (BLAKE2b feature hashing + lexical overlap hybrid scoring) plus optional `GeminiEmbedder`.
+  - `MemoryManager` with cross-device turn persistence, active device/room tracking, preference persistence, deduplicated long-term `remember`, `recall`, `edit_memory`, and soft/hard `forget_memory`.
+- Integrated unified memory into `RoxyBrain` (`src/roxy/brain/engine.py`), `ToolContext`, `builtin_tools.py` (`remember_memory`, `recall_memories`, and Tier 2 confirmation-gated `forget_memory`), `local_tier0.py` (0-token `"remember that ..."` and `"what do you remember..."`), `router.py`, `config.py`, `.env.example`, and `cli.py` (`/memory`, `/device`).
+- Added 7 Module 3 & Post-Module 3 Audit tests in `tests/test_module3_memory.py` (37 total tests).
+
+### Verification
+- `.\.venv\Scripts\python.exe -m pytest -v` — 37 passed.
+- `.\.venv\Scripts\ruff.exe check src tests` — 0 errors.
+- Live cross-device persistence test confirmed S26 Ultra -> SQLite -> Android TV continuity with 0-token Tier 0 memory storage and cross-restart recall.
+
+---
+
 ## [Roadmap & Rules Update] — 2026-12-16
 ### Added / Changed
 - Added mandatory **Smart Roadmap Placement** rule to `.agents/rules/03-documentation-and-logging.md` requiring a full review of `docs/MODULES_ROADMAP.md` titles and dependencies before logging any new feature/idea, inserting or nesting it in the optimal order.

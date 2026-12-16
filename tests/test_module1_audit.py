@@ -17,6 +17,7 @@ def _settings() -> RoxySettings:
         roxy_fast_model="fast-model",
         roxy_reasoning_model="reasoning-model",
         roxy_max_history_turns=3,
+        roxy_memory_db_path=":memory:",
     )
 
 

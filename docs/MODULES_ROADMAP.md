@@ -36,12 +36,12 @@ ROXY is built **one cohesive module at a time**. Each module groups related subp
 
 ---
 
-## Module 3: Unified Memory, Context & Persistence `[ ]`
+## Module 3: Unified Memory, Context & Persistence `[x]`
 > Give ROXY continuity across devices and sessions so she remembers conversations, preferences, and user context.
-- [ ] **3.1** Short-term cross-device conversation buffer (shared session state across Phone, TV, Laptop, Echo Dot, Ray-Ban Meta)
-- [ ] **3.2** Structured user profile & preference store (SQLite/Postgres cloud-ready schema)
-- [ ] **3.3** Long-term episodic & semantic memory (embedding + retrieval of past facts, routines, and notes)
-- [ ] **3.4** Memory inspection, forgetting/editing controls, and post-module audit tests
+- [x] **3.1** Short-term cross-device conversation buffer (shared session state across Phone, TV, Laptop, Echo Dot, Ray-Ban Meta)
+- [x] **3.2** Structured user profile & preference store (SQLite/Postgres cloud-ready schema)
+- [x] **3.3** Long-term episodic & semantic memory (embedding + retrieval of past facts, routines, and notes)
+- [x] **3.4** Memory inspection, forgetting/editing controls, and post-module audit tests
 
 ---
 
@@ -99,3 +99,11 @@ ROXY is built **one cohesive module at a time**. Each module groups related subp
 - [ ] **9.2** Secure remote networking (HTTPS/WSS, Tailscale or Cloudflare Tunnel, secret rotation)
 - [ ] **9.3** Optional free/open-weight cloud provider plug-in (e.g., OpenAI-compatible Groq/Gemma fallback when Google AI Studio capacity permits) & rate limiting (`IDEA-003`)
 - [ ] **9.4** Full audit & resolution of every remaining `OPEN` issue in `docs/ISSUES_AND_DECISIONS.md`
+
+---
+
+## Module 10: Optional Knowledge Bridges — Obsidian Markdown Vault Sync `[ ]`
+> Optional human-facing Markdown dashboard & note sync while keeping Modules 3–4 strictly database-native (`IDEA-005`).
+- [ ] **10.1** Obsidian-compatible Markdown Vault exporter/reader (YAML frontmatter + `[[wikilinks]]`)
+- [ ] **10.2** Cloud-safe Vault sync adapter (Git-backed or cloud-storage sync with conflict detection)
+- [ ] **10.3** Two-way note capture & search tools + post-module audit tests

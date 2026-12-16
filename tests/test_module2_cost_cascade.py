@@ -55,6 +55,7 @@ def _settings(**overrides: Any) -> RoxySettings:
         "roxy_fast_model": "fast-model",
         "roxy_reasoning_model": "reasoning-model",
         "roxy_daily_token_budget": 100_000,
+        "roxy_memory_db_path": ":memory:",
     }
     defaults.update(overrides)
     return RoxySettings(**defaults)

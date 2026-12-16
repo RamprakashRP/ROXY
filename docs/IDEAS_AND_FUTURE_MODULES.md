@@ -39,6 +39,13 @@ Whenever a new idea, capability, or device integration comes up, we first review
 - **Dependencies & Placement Rationale:** Requires Module 3's persistent profile & semantic memory storage first, and should be ready *before* Module 5–8 connect devices and run personalized daily automations (see `DEC-011`).
 - **Status:** Scheduled as Module 4.
 
+### IDEA-005 — Optional Obsidian Markdown Vault Sync Bridge
+- **Logged:** 2026-12-16 (Pre-Module 3)
+- **Target Module:** **Added as Module 10** (Optional Knowledge Bridges — Obsidian Markdown Vault Sync)
+- **Description:** Provide an optional two-way Markdown Vault bridge so the user can view/edit notes and exported personal knowledge in Obsidian on Windows and Samsung S26 Ultra, while keeping Modules 3 & 4 strictly database-native for zero sync conflicts and fast cross-device access.
+- **Dependencies & Placement Rationale:** Placed after Modules 3 (Memory), 4 (Personal Customization), 7 (Notes/Daily Tasks), and 9 (Cloud Deployment) so core cross-device memory and deployment never block on local vault sync mechanics (`DEC-012`).
+- **Status:** Scheduled as Module 10.
+
 ---
 
 ## How New Ideas Are Added

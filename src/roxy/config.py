@@ -60,6 +60,20 @@ class RoxySettings(BaseSettings):
         description="Daily cloud token cap (0 disables cap).",
     )
 
+    # Persistent unified memory (Module 3)
+    roxy_memory_db_path: str = Field(
+        default="data/roxy_memory.db",
+        description="SQLite database path (use ':memory:' for ephemeral tests).",
+    )
+    roxy_memory_session_id: str = Field(
+        default="global",
+        description="Shared cross-device conversation session ID.",
+    )
+    roxy_embedding_provider: Literal["local", "gemini"] = "local"
+    roxy_gemini_embedding_model: str = "text-embedding-004"
+    roxy_memory_recall_limit: int = Field(default=3, ge=1, le=20)
+    roxy_memory_min_score: float = Field(default=0.28, ge=0.0, le=1.0)
+
     @field_validator("roxy_user_honorific")
     @classmethod
     def _validate_honorific(cls, value: str) -> str:
