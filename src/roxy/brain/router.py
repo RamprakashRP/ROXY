@@ -1,0 +1,117 @@
+"""Hybrid LLM router for selecting between fast and deep-reasoning Gemini models."""
+
+import re
+from dataclasses import dataclass
+from enum import StrEnum
+
+
+class RouteTier(StrEnum):
+    """Execution tier chosen by the hybrid router."""
+
+    FAST = "fast"
+    REASONING = "reasoning"
+
+
+@dataclass(frozen=True)
+class RouteDecision:
+    """Result of routing a user request to a model tier."""
+
+    tier: RouteTier
+    model_name: str
+    reason: str
+    forced: bool = False
+
+
+_REASONING_KEYWORDS = re.compile(
+    r"\b("
+    r"architect|architecture|analyze|analysis|compare|comparison|debug|diagnose|"
+    r"design|evaluate|explain why|implement|optimize|plan|refactor|review|"
+    r"roadmap|strategy|tradeoff|trade-offs|troubleshoot|write code|build a|"
+    r"step by step|deep dive"
+    r")\b",
+    re.IGNORECASE,
+)
+
+_CODE_SIGNAL = re.compile(r"```|\b(def |class |import |SELECT |async def )\b")
+
+_QUICK_COMMAND_SIGNAL = re.compile(
+    r"^\s*("
+    r"hi|hey|hello|good morning|good evening|good night|thanks|thank you|"
+    r"what time|time is it|status|call me|turn on|turn off|pause|play|stop|"
+    r"mute|unmute|volume|set timer|remind me|yes|no|confirm|cancel"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
+class HybridRouter:
+    """Routes requests between a fast Flash model and a deep-reasoning model.
+
+    Uses zero-latency deterministic heuristics first so simple queries and device
+    commands do not pay an extra LLM classification round-trip.
+    """
+
+    def __init__(self, fast_model: str, reasoning_model: str) -> None:
+        self.fast_model = fast_model
+        self.reasoning_model = reasoning_model
+
+    def route(
+        self,
+        user_text: str,
+        *,
+        force_tier: RouteTier | None = None,
+        has_pending_confirmation: bool = False,
+    ) -> RouteDecision:
+        """Choose the optimal model tier and model identifier for `user_text`."""
+        if force_tier is not None:
+            model = self.fast_model if force_tier == RouteTier.FAST else self.reasoning_model
+            return RouteDecision(
+                tier=force_tier,
+                model_name=model,
+                reason=f"Explicitly overridden to {force_tier.value} tier",
+                forced=True,
+            )
+
+        cleaned = user_text.strip()
+        if has_pending_confirmation and len(cleaned.split()) <= 5:
+            return RouteDecision(
+                tier=RouteTier.FAST,
+                model_name=self.fast_model,
+                reason="Short confirmation response routed to fast tier",
+            )
+
+        if _CODE_SIGNAL.search(cleaned):
+            return RouteDecision(
+                tier=RouteTier.REASONING,
+                model_name=self.reasoning_model,
+                reason="Code snippet or technical syntax detected",
+            )
+
+        if _REASONING_KEYWORDS.search(cleaned):
+            return RouteDecision(
+                tier=RouteTier.REASONING,
+                model_name=self.reasoning_model,
+                reason="Complex planning, analysis, or engineering intent detected",
+            )
+
+        if _QUICK_COMMAND_SIGNAL.search(cleaned) and len(cleaned.split()) <= 16:
+            return RouteDecision(
+                tier=RouteTier.FAST,
+                model_name=self.fast_model,
+                reason="Quick greeting, status check, or device command",
+            )
+
+        word_count = len(cleaned.split())
+        question_marks = cleaned.count("?")
+        if word_count >= 35 or question_marks >= 2:
+            return RouteDecision(
+                tier=RouteTier.REASONING,
+                model_name=self.reasoning_model,
+                reason="Long or multi-part prompt routed to reasoning tier",
+            )
+
+        return RouteDecision(
+            tier=RouteTier.FAST,
+            model_name=self.fast_model,
+            reason="Standard conversational turn routed to fast tier",
+        )

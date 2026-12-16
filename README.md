@@ -26,6 +26,19 @@
 
 ---
 
-## Setup (Module 0)
-1. Copy `.env.example` to `.env` and fill in your credentials (`GOOGLE_AI_STUDIO_API_KEY`).
-2. Never commit `.env` to Git.
+## Setup & Quick Start (Module 1)
+1. Copy `.env.example` to `.env` and set `GOOGLE_AI_STUDIO_API_KEY` (never commit `.env`).
+2. Create the virtual environment and install dependencies:
+   ```powershell
+   uv venv .venv
+   uv pip install --python .\.venv\Scripts\python.exe -e ".[dev]"
+   ```
+3. Run tests and lint checks:
+   ```powershell
+   .\.venv\Scripts\python.exe -m pytest -v
+   .\.venv\Scripts\ruff.exe check src tests
+   ```
+4. Launch the Module 1 interactive CLI:
+   ```powershell
+   .\.venv\Scripts\python.exe -m roxy.cli
+   ```

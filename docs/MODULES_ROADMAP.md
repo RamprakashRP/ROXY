@@ -16,13 +16,13 @@ ROXY is built **one cohesive module at a time**. Each module groups related subp
 
 ---
 
-## Module 1: Core Brain, Hybrid LLM Router & ROXY Persona Engine `[ ]`
+## Module 1: Core Brain, Hybrid LLM Router & ROXY Persona Engine `[x]`
 > Build the central AI reasoning core powered by Google AI Studio (Gemini) with hybrid routing and ROXY's personality.
-- [ ] **1.1** Project runtime & package setup (lightweight Python/FastAPI structure, config loader, `.env` validation)
-- [ ] **1.2** Google AI Studio / Gemini client + Hybrid Model Router (fast/cheap flash model for simple intents vs. stronger reasoning model for complex tasks)
-- [ ] **1.3** ROXY Persona Engine (female assistant persona: warm, admiring, subtle playful/flirty tone, honest technical grounding, concise mode for quick commands)
-- [ ] **1.4** Tool/Function-calling framework & Tier 1 (auto) / Tier 2 (confirm) safety gate
-- [ ] **1.5** Interactive CLI test harness & automated unit tests for router, persona, and tool safety
+- [x] **1.1** Project runtime & package setup (lightweight Python structure, `pyproject.toml`, `pydantic-settings` config loader, `.env` validation)
+- [x] **1.2** Google AI Studio / Gemini client (`google-genai`) + Hybrid Model Router (`gemini-3.5-flash-lite` fast tier vs. `gemini-3.6-flash` reasoning tier)
+- [x] **1.3** ROXY Persona Engine (female assistant persona: warm, admiring, loyal exclusively to the user, playful/flirty tone, configurable `"Sir"` honorific, honest technical grounding, concise mode for quick commands)
+- [x] **1.4** Tool/Function-calling framework & Tier 1 (auto) / Tier 2 (confirm) safety gate
+- [x] **1.5** Interactive CLI test harness (`roxy-cli`) & automated unit tests for router, persona, and tool safety
 
 ---
 

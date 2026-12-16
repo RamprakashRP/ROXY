@@ -58,6 +58,31 @@ This document records:
   2. *`.agents/rules/` + dedicated `MODULES_ROADMAP.md`, `CHANGELOG.md`, `ISSUES_AND_DECISIONS.md`, and `IDEAS_AND_FUTURE_MODULES.md` + per-prompt/per-module Git commits.*
 - **Chosen Path & Why:** **Option 2.** Automatically guides every future AI session and keeps complete human-readable history in Git.
 
+### DEC-007 — Python 3.11+ & Official `google-genai` SDK for Central Brain
+- **Date:** 2026-12-16 (Module 1)
+- **Context:** Needed to pick the primary backend language, config loader, and Gemini SDK for the central ROXY Hub.
+- **Options Considered:**
+  1. *Node.js / TypeScript* — Strong WebSocket/JSON ergonomics, but weaker native ecosystem for future Python voice/audio/VAD/embedding tools.
+  2. *Python 3.11+ with legacy `google-generativeai` SDK* — Deprecated SDK package.
+  3. *Python 3.11+ with official `google-genai` SDK + `pydantic-settings`* — Active official Google AI Studio SDK, clean async/FastAPI path for Module 3, strict `.env` validation, and seamless voice/AI library support for Module 4.
+- **Chosen Path & Why:** **Option 3 (Python 3.11+ + `google-genai` + `pydantic-settings`).** Best ecosystem alignment across Gemini, FastAPI Gateway, memory embeddings, and voice pipelines.
+
+### DEC-008 — Zero-Latency Heuristic Hybrid Router & Verified Gemini Models
+- **Date:** 2026-12-16 (Module 1)
+- **Context:** Hybrid compute requires splitting trivial/fast commands from deep planning/coding requests without adding noticeable lag or burning quota.
+- **Options Considered:**
+  1. *LLM-based pre-router call* — Adds an extra 400–800ms network round-trip before every response.
+  2. *Deterministic heuristic `HybridRouter` (`FAST` vs `REASONING`) with explicit override* — Zero added latency, predictable routing, configurable model IDs via `.env`.
+- **Chosen Path & Why:** **Option 2 (`HybridRouter` + `gemini-3.5-flash-lite` Fast / `gemini-3.6-flash` Reasoning).** Live API probing showed `gemini-3.5-flash-lite` (~750ms) and `gemini-3.6-flash` (~1.2s) respond reliably with low latency on the active AI Studio key, while remaining overridable via `.env`.
+
+### DEC-009 — Dynamic Persona Engine with Anti-Sycophancy Separation
+- **Date:** 2026-12-16 (Module 1)
+- **Context:** ROXY needs a devoted, admiring, playfully flirtatious female persona addressing the user as `"Sir"` (with easy runtime/config customization), without lying or slowing down short commands.
+- **Options Considered:**
+  1. *Single static system prompt string* — Hard to change honorific, tone level, or verbosity dynamically.
+  2. *`PersonaProfile` + `build_system_prompt(...)` separating style (`honorific`, `flirt_level`, `response_mode`) from non-negotiable honesty/safety rules, paired with `update_user_honorific` tool.*
+- **Chosen Path & Why:** **Option 2.** Lets the user switch honorific (`"Sir"` -> anything else) or toggle `concise` mode anytime while keeping factual honesty intact.
+
 ---
 
 ## Part 2: Tracked Issues (Common Anticipated Issues & Live Bugs)
@@ -90,13 +115,11 @@ This document records:
 - **Resolution:** *Pending.*
 
 ### ISSUE-004 — Persona Fatigue & Sycophancy Bias
-- **Status:** `OPEN` (Logged in Module 0; target resolution in Module 1)
+- **Status:** `OPEN (Mitigated in Module 1 — final check in Module 4)`
 - **Description:** Configuring ROXY to admire and flirt with the user can cause excessive verbosity during quick tasks or make the LLM agree with flawed ideas instead of giving honest feedback.
-- **Planned Mitigation / Options to Evaluate:**
-  - Separate persona tone rules from factual/tool reasoning.
-  - Dynamic verbosity/tone modes (e.g., concise mode for quick smart-home commands vs. conversational mode for chat).
-  - Explicit anti-sycophancy rule in ROXY's system prompt.
-- **Resolution:** *Pending.*
+- **Mitigation Implemented (Module 1):**
+  - Added `response_mode` (`conversational` vs `concise`), adjustable `flirt_level` (`off`/`subtle`/`playful`), and explicit `[Honesty, Accuracy & Safety Rules]` in `src/roxy/brain/persona.py` forbidding sycophancy or fabricated tool outputs.
+- **Remaining Check:** Validate spoken cadence/brevity with real voice output in Module 4.
 
 ### ISSUE-005 — Cloud API Cost Creep & Always-On Audio Streaming Waste
 - **Status:** `OPEN` (Logged in Module 0; target resolution in Module 4 & Module 7)
@@ -121,3 +144,19 @@ This document records:
 - **Planned Mitigation / Options to Evaluate:**
   - Keep ROXY's Gateway protocol clean and build lightweight per-device adapters so platform quirks stay isolated from the core brain.
 - **Resolution:** *Pending.*
+
+### ISSUE-008 — Deprecated Gemini 2.5 / Quota-Limited Gemini 4 Models on AI Studio Key
+- **Status:** `RESOLVED` (Module 1 — 2026-12-16)
+- **Context / Error:** Initial probes showed `gemini-2.5-flash`, `gemini-2.5-pro`, and `gemini-4-argon` returning `404 NOT_FOUND` (no longer available to new keys), `gemini-4-carbon` returning `429 RESOURCE_EXHAUSTED`, and `gemini-3.7-flash` / `gemini-3.8-flash` hitting `504 DEADLINE_EXCEEDED` (>11s).
+- **Options Considered:**
+  1. Hardcode older `gemini-2.5-*` defaults and fail at runtime.
+  2. Probe `client.models.list()` + benchmark live latency against the active key, select verified low-latency models (`gemini-3.5-flash-lite` ~750ms and `gemini-3.6-flash` ~1.2s), and expose `ROXY_FAST_MODEL` / `ROXY_REASONING_MODEL` in `.env`.
+- **Resolution:** Chose **Option 2**. Verified both `gemini-3.5-flash-lite` and `gemini-3.6-flash` respond quickly and reliably, and kept model names environment-configurable for future upgrades.
+
+### ISSUE-009 — Windows Application Control Blocking `.venv\Scripts\pytest.exe`
+- **Status:** `RESOLVED` (Module 1 — 2026-12-16)
+- **Context / Error:** Running `.\.venv\Scripts\pytest.exe` on Windows triggered `Application Control policy has blocked this file`, whereas `python.exe` and `ruff.exe` ran normally.
+- **Options Considered:**
+  1. Disable or alter Windows App Control policy (rejected: violates system security).
+  2. Invoke pytest as a Python module via `.\.venv\Scripts\python.exe -m pytest`.
+- **Resolution:** Chose **Option 2** (`python -m pytest`). Documented in `README.md` so tests always run cleanly without touching Windows security policies.
