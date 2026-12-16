@@ -4,6 +4,13 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Pre-Module 11 — Portfolio Ingestion & Live Domain Target] — 2026-12-16
+### Added / Changed
+- Scraped public portfolio & project pages from `https://www.ramprakashraja.dev/` directly into gitignored local `data/roxy_memory.db` (`PersonalProfile` enrichment + 7 semantic `MemoryManager` entries covering Vector AI Scholar, Top 6 Google Student Ambassador, Best Outgoing Student at SRM IST, 10 featured/internship projects, and engineering services; zero private data committed to Git).
+- Locked target live subdomain `https://roxy.ramprakashraja.dev` in `docs/MODULES_ROADMAP.md` (`11.1`).
+
+---
+
 ## [Roadmap Update — Post-Module 10] — 2026-12-16
 ### Added / Changed
 - Inserted **Module 11: Live Cloud Go-Live, Calendar OAuth & Fallback Providers** (`IDEA-007`) and **Module 12: Native Android Companion Wrapper (TWA) & Quick Triggers** (`IDEA-008`), shifting **Obsidian Markdown Vault Sync** (`IDEA-005`) to **Module 13 (Last)** in `docs/MODULES_ROADMAP.md`.

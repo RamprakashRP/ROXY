@@ -117,8 +117,8 @@ ROXY is built **one cohesive module at a time**. Each module groups related subp
 ---
 
 ## Module 11: Live Cloud Go-Live, Calendar OAuth & Fallback Providers `[ ]`
-> Take ROXY live 24/7 on a cloud host/domain, wire live Google Calendar OAuth, enable persistent proactive alarm ticking, and connect free/open-weight LLM fallback (`IDEA-007`).
-- [ ] **11.1** **Live Cloud Hosting & Domain Routing (`roxy.yourdomain.com`):** Configure live cloud deployment (Docker + Cloudflare Tunnel / VPS / Railway + subdomain TLS/WSS) and optional base-path support if proxied under a subpath
+> Take ROXY live 24/7 on a cloud host/domain (`https://roxy.ramprakashraja.dev`), wire live Google Calendar OAuth, enable persistent proactive alarm ticking, and connect free/open-weight LLM fallback (`IDEA-007`).
+- [ ] **11.1** **Live Cloud Hosting & Domain Routing (`roxy.ramprakashraja.dev`):** Configure live cloud deployment (Docker + Cloudflare Tunnel / VPS / Railway + subdomain `CNAME` DNS + TLS/WSS + `ROXY_ALLOWED_ORIGINS`)
 - [ ] **11.2** **Background Proactive Scheduler Worker:** Run automatic periodic scheduler tick inside Gateway lifespan so due alarms/reminders/briefings push live via WebSocket without manual triggers
 - [ ] **11.3** **Live Google Calendar OAuth2 Sync:** Connect real Google Calendar (read upcoming events & create events with Tier 2 confirmation) feeding `build_daily_briefing` and UI calendar panel
 - [ ] **11.4** **Fallback Provider & Multi-Device Pairing Rollout:** Configure Groq/OpenRouter free fallback keys in `.env`, pair HP OMEN 16, S26 Ultra, Tab S11/S12 Ultra, Android TV ADB, Echo Dot, and Ray-Ban Meta, plus post-module tests
