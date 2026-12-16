@@ -119,6 +119,10 @@ class RoxySettings(BaseSettings):
         default=None,
         description="Public HTTPS origin (e.g., https://roxy.ramprakashraja.dev).",
     )
+    roxy_sqlite_journal_mode: Literal["WAL", "DELETE"] = Field(
+        default="WAL",
+        description="Use DELETE when hosting SQLite over SMB/Azure Files shares.",
+    )
     roxy_scheduler_enabled: bool = True
     roxy_scheduler_interval_seconds: float = Field(default=30.0, ge=0.05, le=3600.0)
     roxy_google_client_id: str | None = None

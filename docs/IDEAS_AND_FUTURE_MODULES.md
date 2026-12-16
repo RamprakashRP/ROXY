@@ -48,10 +48,10 @@ Whenever a new idea, capability, or device integration comes up, we first review
 
 ### IDEA-005 — Optional Obsidian Markdown Vault Sync Bridge
 - **Logged:** 2026-12-16 (Pre-Module 3)
-- **Target Module:** **Shifted to Module 13 (Last)** (Optional Knowledge Bridges — Obsidian Markdown Vault Sync; shifted when `IDEA-007` and `IDEA-008` were inserted as Modules 11–12 per `DEC-022`)
+- **Target Module:** **Shifted to Module 14 (Last)** (Optional Knowledge Bridges — Obsidian Markdown Vault Sync; shifted per `DEC-022` and `DEC-023`)
 - **Description:** Provide an optional two-way Markdown Vault bridge so the user can view/edit notes and exported personal knowledge in Obsidian on Windows and Samsung S26 Ultra, while keeping Modules 3 & 4 strictly database-native for zero sync conflicts and fast cross-device access.
-- **Dependencies & Placement Rationale:** Placed last (Module 13) after live deployment, Calendar/Fallback integrations (Module 11), and Android native companion triggers (Module 12) so core cross-device workflows are completely live first (`DEC-012`, `DEC-022`).
-- **Status:** Scheduled as Module 13.
+- **Dependencies & Placement Rationale:** Placed last (Module 14) after live deployment, Idle Watchdog (Module 12), and Android native companion triggers (Module 13) so core cross-device workflows are completely live first (`DEC-012`, `DEC-022`, `DEC-023`).
+- **Status:** Scheduled as Module 14.
 
 ### IDEA-006 — Cross-Device App / Web Interface (Replacing CLI for Phone, Tablet & Laptop)
 - **Logged:** 2026-12-16 (Post-Module 9)
@@ -72,9 +72,16 @@ Whenever a new idea, capability, or device integration comes up, we first review
 
 ### IDEA-008 — Dedicated Native Android Wrapper (TWA), Quick Tiles & OS Macro Triggers
 - **Logged:** 2026-12-16 (Post-Module 10)
-- **Target Module:** **Inserted as Module 12** (ahead of Obsidian Module 13)
+- **Target Module:** **Shifted to Module 13** (ahead of Obsidian Module 14)
 - **Description:** Wrap Module 10's `/ui/` PWA inside a clean Android Trusted Web Activity (TWA) / companion wrapper for Samsung S26 Ultra and Galaxy Tab Ultra, adding Android Quick Settings tiles, lock-screen voice shortcuts, and Tasker/MacroDroid intent receivers for confirmed phone calls and proactive alarms.
-- **Dependencies & Placement Rationale:** Depends on Module 10 (`/ui/` PWA) and Module 11 (live HTTPS domain for Digital Asset Links `assetlinks.json`), while remaining independent of optional Obsidian sync (`DEC-022`).
+- **Dependencies & Placement Rationale:** Depends on Module 10 (`/ui/` PWA) and Module 11 (live HTTPS domain for Digital Asset Links `assetlinks.json`), while remaining independent of optional Obsidian sync (`DEC-022`, `DEC-023`).
+- **Status:** Planned as Module 13.
+
+### IDEA-009 — Idle Cost Watchdog & 7-Day Inactivity Shutdown Alert Email
+- **Logged:** 2026-12-16 (Post-Module 11 Azure Container Apps Selection)
+- **Target Module:** **Inserted as Module 12** (immediately after Module 11 Cloud Go-Live, shifting TWA to Module 13 and Obsidian to Module 14)
+- **Description:** Track `last_user_activity_at` (ignoring `/health` checks) and automatically send an email alert after ~7 days of inactivity reminding the user to disable or delete cloud resources so credits are never wasted on an unused project. Designed to work even on scale-to-zero platforms like Azure Container Apps (`minReplicas: 0`).
+- **Dependencies & Placement Rationale:** Directly protects live cloud deployments configured in Module 11 and is immediately useful before Android TWA or Obsidian work (`DEC-023`).
 - **Status:** Planned as Module 12.
 
 ---

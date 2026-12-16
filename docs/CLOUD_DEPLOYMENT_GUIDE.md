@@ -8,9 +8,9 @@ Running ROXY in the cloud keeps your HP OMEN 16 laptop unloaded while keeping yo
 
 | Option | Cost | Pros | Cons | Best For |
 | :--- | :--- | :--- | :--- | :--- |
-| **Railway / Render / Fly.io** *(Managed PaaS)* | ~\$0–\$5/mo | Push GitHub/Dockerfile -> instant HTTPS + WSS URL, auto-restarts, 5-minute setup | Free tiers may sleep on inactivity or have small persistent volume limits | Fastest zero-DevOps go-live |
-| **Oracle Cloud Free Tier / VPS + Cloudflare Tunnel** | \$0 (Oracle Always Free ARM) or ~\$4–\$6/mo VPS | 24/7 always-on, full persistent `roxy_data` SQLite volume, zero cold start | Initial Linux + Docker Compose setup | Best long-term \$0/low-cost 24/7 hub |
-| **Laptop + `cloudflared` Tunnel** *(Temporary)* | \$0 | Works immediately for live testing | Stops when OMEN 16 sleeps/shuts down | Short-term testing only |
+| **Azure Container Apps (`minReplicas: 0`) + GHCR (`$0`) + Azure Files (`~$0.05/mo`)** *(Recommended)* | **~\$0.05/mo** idle (`\$0` compute + `\$0` IP + `\$0` TLS) | Auto-scales to `0` when unused, auto-wakes on open, free managed HTTPS/WSS for `roxy.ramprakashraja.dev` | `~5–15s` cold wake after idle; use `ROXY_SQLITE_JOURNAL_MODE=DELETE` on Azure Files SMB | Zero wasted credits when idle for weeks |
+| **Azure VM (`B2pts_v2`) + `roxy-ip` + Caddy** | **~\$3.65/mo** Year 1 credit | Always on 24/7, `<1ms` local SQLite WAL, zero cold start | Standard Public IP bills `~\$3.65/mo` even if VM is stopped | 24/7 Echo Dot & live 30s alarms |
+| **Railway / Render / Fly.io** *(Managed PaaS)* | ~\$0–\$5/mo | Push GitHub/Dockerfile -> instant HTTPS + WSS URL | Free tiers sleep & have ephemeral disks | Quick experiments |
 
 ---
 
@@ -18,7 +18,11 @@ Running ROXY in the cloud keeps your HP OMEN 16 laptop unloaded while keeping yo
 
 Your main portfolio (`https://www.ramprakashraja.dev/`) stays completely untouched. Add **one subdomain record** in **Name.com → My Domains → `ramprakashraja.dev` → Manage DNS Records**:
 
-1. **Direct Azure VM + Caddy Automatic HTTPS (Ports 80 & 443 open — Recommended):**
+1. **Azure Container Apps (`minReplicas: 0` + Free Managed TLS — Recommended):**
+   - Push the Docker image to **GitHub Container Registry (`ghcr.io/ramprakashrp/roxy:latest`)** (`\$0`, avoids Azure Container Registry's `~\$5/mo` fee).
+   - Set `ROXY_SQLITE_JOURNAL_MODE=DELETE` when mounting an **Azure Files** share at `/app/data`.
+   - In Azure Container Apps → **Custom domains → Add custom domain**, bind `roxy.ramprakashraja.dev` with **Managed certificate** (`\$0`) and add the shown `CNAME` + `asuid.roxy` `TXT` record in **Name.com**.
+2. **Direct Azure VM + Caddy Automatic HTTPS (Ports 80 & 443 open):**
    - In Name.com, add:
      - **Type:** `A`
      - **Host:** `roxy` *(so it creates `roxy.ramprakashraja.dev`)*

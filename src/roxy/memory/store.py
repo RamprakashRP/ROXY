@@ -57,8 +57,15 @@ class DeviceContextSnapshot:
 class SQLiteMemoryStore:
     """Thread-safe SQLite store backing ROXY's unified memory and preferences."""
 
-    def __init__(self, db_path: str | Path = "data/roxy_memory.db") -> None:
+    def __init__(
+        self,
+        db_path: str | Path = "data/roxy_memory.db",
+        *,
+        journal_mode: str = "WAL",
+    ) -> None:
         self.db_path = str(db_path)
+        mode = journal_mode.strip().upper()
+        self.journal_mode = mode if mode in {"WAL", "DELETE"} else "WAL"
         self._lock = threading.RLock()
         if self.db_path != ":memory:":
             Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
@@ -69,7 +76,8 @@ class SQLiteMemoryStore:
     def _init_schema(self) -> None:
         with self._lock:
             if self.db_path != ":memory:":
-                self._conn.execute("PRAGMA journal_mode=WAL;")
+                self._conn.execute(f"PRAGMA journal_mode={self.journal_mode};")
+            self._conn.execute("PRAGMA busy_timeout=5000;")
             self._conn.execute("PRAGMA foreign_keys=ON;")
             self._conn.executescript(
                 """

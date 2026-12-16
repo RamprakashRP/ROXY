@@ -147,7 +147,10 @@ class RoxyBrain:
                 )
             else:
                 embedder = LocalHashedEmbedder()
-            store = SQLiteMemoryStore(settings.roxy_memory_db_path)
+            store = SQLiteMemoryStore(
+                settings.roxy_memory_db_path,
+                journal_mode=settings.roxy_sqlite_journal_mode,
+            )
             self.memory = MemoryManager(
                 store=store,
                 embedder=embedder,

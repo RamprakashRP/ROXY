@@ -2,6 +2,7 @@
 
 import time
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -230,4 +231,13 @@ def test_unconfigured_calendar_returns_400_cleanly() -> None:
     sync_res = client.post("/v1/calendar/sync", headers=admin_hdrs)
     assert sync_res.status_code == 400
 
+    brain.memory.store.close()
+
+
+def test_sqlite_delete_journal_mode_for_azure_files(tmp_path: Path) -> None:
+    db_file = tmp_path / "roxy_smb.db"
+    s = _settings(roxy_memory_db_path=str(db_file), roxy_sqlite_journal_mode="DELETE")
+    brain = RoxyBrain(settings=s, llm_client=GoLiveFakeLLM())
+    mode_row = brain.memory.store._conn.execute("PRAGMA journal_mode;").fetchone()
+    assert mode_row is not None and str(mode_row[0]).lower() == "delete"
     brain.memory.store.close()

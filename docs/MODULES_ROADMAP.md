@@ -125,16 +125,24 @@ ROXY is built **one cohesive module at a time**. Each module groups related subp
 
 ---
 
-## Module 12: Native Android Companion Wrapper (TWA) & Quick Triggers `[ ]`
-> Give ROXY native Android ergonomics on Samsung S26 Ultra and Galaxy Tab Ultra while keeping the UI powered by Module 10's PWA (`IDEA-008`).
-- [ ] **12.1** **Trusted Web Activity (TWA) / WebView Shell:** Package ROXY `/ui/` as an installable Android APK/app shell with Digital Asset Links (`/.well-known/assetlinks.json`)
-- [ ] **12.2** **Quick Settings Tile & Lock-Screen/Home Shortcuts:** Android Quick Tile / home-screen voice shortcut launching straight into listening mode
-- [ ] **12.3** **Tasker / MacroDroid OS Action Bridge:** Receiver intents for placing confirmed phone calls (`queued_phone_actions`), vibration/alarm alerts, and battery-friendly wake triggers + audit tests
+## Module 12: Idle Cost Watchdog & Inactivity Email Alerts `[ ]`
+> Prevent unused cloud charges automatically by tracking real user activity and sending an email reminder to shut down/clean up resources if ROXY goes unused for ~7 days (`IDEA-009`).
+- [ ] **12.1** **Activity Tracking (`last_user_activity_at`):** Persist last real chat/voice/UI/bridge turn timestamp in SQLite without letting `/health` or watchdog checks reset the idle clock
+- [ ] **12.2** **Inactivity Email Notifier:** Configurable threshold (`ROXY_INACTIVITY_ALERT_DAYS=7`) + lightweight SMTP/API email alert with direct shutdown steps and anti-spam cooldown deduplication
+- [ ] **12.3** **Zero-Cost External Trigger (`GET /v1/watchdog/check`):** Works even when Azure Container Apps is scaled to `0` replicas via an optional weekly/daily GitHub Actions check, plus post-module audit tests
 
 ---
 
-## Module 13: Optional Knowledge Bridges — Obsidian Markdown Vault Sync `[ ]`
+## Module 13: Native Android Companion Wrapper (TWA) & Quick Triggers `[ ]`
+> Give ROXY native Android ergonomics on Samsung S26 Ultra and Galaxy Tab Ultra while keeping the UI powered by Module 10's PWA (`IDEA-008`).
+- [ ] **13.1** **Trusted Web Activity (TWA) / WebView Shell:** Package ROXY `/ui/` as an installable Android APK/app shell with Digital Asset Links (`/.well-known/assetlinks.json`)
+- [ ] **13.2** **Quick Settings Tile & Lock-Screen/Home Shortcuts:** Android Quick Tile / home-screen voice shortcut launching straight into listening mode
+- [ ] **13.3** **Tasker / MacroDroid OS Action Bridge:** Receiver intents for placing confirmed phone calls (`queued_phone_actions`), vibration/alarm alerts, and battery-friendly wake triggers + audit tests
+
+---
+
+## Module 14: Optional Knowledge Bridges — Obsidian Markdown Vault Sync `[ ]`
 > Optional human-facing Markdown dashboard & note sync while keeping Modules 3–4 strictly database-native (`IDEA-005`).
-- [ ] **13.1** Obsidian-compatible Markdown Vault exporter/reader (YAML frontmatter + `[[wikilinks]]`)
-- [ ] **13.2** Cloud-safe Vault sync adapter (Git-backed or cloud-storage sync with conflict detection)
-- [ ] **13.3** Two-way note capture & search tools + post-module audit tests
+- [ ] **14.1** Obsidian-compatible Markdown Vault exporter/reader (YAML frontmatter + `[[wikilinks]]`)
+- [ ] **14.2** Cloud-safe Vault sync adapter (Git-backed or cloud-storage sync with conflict detection)
+- [ ] **14.3** Two-way note capture & search tools + post-module audit tests
