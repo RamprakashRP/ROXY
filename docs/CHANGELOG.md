@@ -4,6 +4,13 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Roadmap Update — Post-Module 10] — 2026-12-16
+### Added / Changed
+- Inserted **Module 11: Live Cloud Go-Live, Calendar OAuth & Fallback Providers** (`IDEA-007`) and **Module 12: Native Android Companion Wrapper (TWA) & Quick Triggers** (`IDEA-008`), shifting **Obsidian Markdown Vault Sync** (`IDEA-005`) to **Module 13 (Last)** in `docs/MODULES_ROADMAP.md`.
+- Logged `DEC-022` in `docs/ISSUES_AND_DECISIONS.md` covering Modules 11–13 ordering and existing-domain subdomain (`roxy.<domain>`) vs subpath hosting guidance.
+
+---
+
 ## [Module 10 — OLED Black Dominant & Pure Red Accent Theme] — 2026-12-16
 ### Added / Changed
 - Refined the UI palette (`src/roxy/ui/styles.css`, `index.html`, `manifest.webmanifest`, `icon.svg`, `sw.js` `v3`) so the interface is **OLED Black (`#000000`) / matte charcoal** dominant with crisp white/zinc contrast and **pure Red (`rgb(255, 0, 0)` / `#ff0000`)** reserved cleanly as the accent color (orb ring/core, active navigation indicator, primary CTA, equalizer waves, thinking pulse).

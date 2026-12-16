@@ -182,6 +182,16 @@ This document records:
   3. *Responsive Web App + Installable PWA served cleanly via Gateway (with existing Module 8.1 S26 Ultra bridge handling OS-level phone calls/Tasker)* — Zero laptop bloat, installs as a standalone app on Android phone/tablet and Windows Edge/Chrome from one URL, supports WebSockets + mic capture + MP3 TTS playback, and pairs immediately with Module 9's CORS and Docker deployment.
 - **Chosen Path & Why:** **Option 3 (PWA-first Web App as Module 10)**, designed with responsive Phone/Tablet/Laptop layouts so all three screen devices share one lightweight cloud-hosted interface (with room to wrap as an Android TWA later if native lock-screen widgets are wanted).
 
+### DEC-022 — Modules 11–13 Ordering & Existing-Domain Subdomain (`roxy.<domain>`) Hosting Strategy
+- **Date:** 2026-12-16 (Post-Module 10)
+- **Context:** User requested adding Live External Integrations (`IDEA-007`) and Native Android Companion/Widgets (`IDEA-008`), pushing Obsidian Vault Sync (`IDEA-005`) to last, and asked whether ROXY can share their existing personal portfolio domain (`domain.com/ROXY`) or needs a new/free domain.
+- **Roadmap Placement:** Inserted **Module 11 (Live Cloud Go-Live, Calendar OAuth & Fallback Providers)** -> **Module 12 (Native Android Companion Wrapper & Quick Triggers)** -> **Module 13 (Optional Obsidian Markdown Vault Sync, shifted last)**.
+- **Domain Strategy Options Considered:**
+  1. *Buy a second paid domain* — Unnecessary cost when an existing domain already allows unlimited subdomains.
+  2. *Subpath proxy (`portfolio.com/ROXY`)* — Requires reverse-proxy path rewriting on the portfolio host (often unsupported for WebSockets on static hosts like GitHub Pages) plus base-path adjustments across root-relative PWA/API paths (`/ui/`, `/v1/ws`, Service Worker scope).
+  3. *Free subdomain on existing domain (`roxy.<portfolio-domain>`) OR free cloud subdomain (`*.trycloudflare.com` / `*.up.railway.app`)* — Zero extra domain cost, isolates Service Worker/PWA scope cleanly, leaves the portfolio untouched, and supports full HTTPS + WSS WebSockets natively.
+- **Chosen Path & Why:** **Option 3 (`roxy.<existing-domain>` CNAME or free cloud subdomain)** with optional subpath support documented if ever needed.
+
 ---
 
 ## Part 2: Tracked Issues (Common Anticipated Issues & Live Bugs)

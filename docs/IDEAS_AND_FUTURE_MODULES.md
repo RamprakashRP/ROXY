@@ -48,10 +48,10 @@ Whenever a new idea, capability, or device integration comes up, we first review
 
 ### IDEA-005 — Optional Obsidian Markdown Vault Sync Bridge
 - **Logged:** 2026-12-16 (Pre-Module 3)
-- **Target Module:** **Shifted to Module 11** (Optional Knowledge Bridges — Obsidian Markdown Vault Sync; originally Module 10, shifted +1 when `IDEA-006` was inserted as Module 10 per `DEC-021`)
+- **Target Module:** **Shifted to Module 13 (Last)** (Optional Knowledge Bridges — Obsidian Markdown Vault Sync; shifted when `IDEA-007` and `IDEA-008` were inserted as Modules 11–12 per `DEC-022`)
 - **Description:** Provide an optional two-way Markdown Vault bridge so the user can view/edit notes and exported personal knowledge in Obsidian on Windows and Samsung S26 Ultra, while keeping Modules 3 & 4 strictly database-native for zero sync conflicts and fast cross-device access.
-- **Dependencies & Placement Rationale:** Placed after Modules 3 (Memory), 4 (Personal Customization), 7 (Notes/Daily Tasks), 9 (Cloud Deployment), and 10 (Cross-Device UI) so core cross-device memory, deployment, and the primary UI never block on local vault sync mechanics (`DEC-012`, `DEC-021`).
-- **Status:** Scheduled as Module 11.
+- **Dependencies & Placement Rationale:** Placed last (Module 13) after live deployment, Calendar/Fallback integrations (Module 11), and Android native companion triggers (Module 12) so core cross-device workflows are completely live first (`DEC-012`, `DEC-022`).
+- **Status:** Scheduled as Module 13.
 
 ### IDEA-006 — Cross-Device App / Web Interface (Replacing CLI for Phone, Tablet & Laptop)
 - **Logged:** 2026-12-16 (Post-Module 9)
@@ -60,8 +60,22 @@ Whenever a new idea, capability, or device integration comes up, we first review
   - **Samsung S26 Ultra (Phone):** Thumb-friendly portrait chat, bottom floating push-to-talk Voice Orb, clickable Tier 2 call/action confirmation cards, and live notification banners.
   - **Samsung Galaxy Tab S11/S12 Ultra (Tablet):** 2-pane split UI + optional bedside/desk "Jarvis HUD" mode with live clock, briefing, deal tracker, and bedroom TV remote quick controls.
   - **HP OMEN 16 (Windows Laptop):** 3-column Edge/Chrome PWA workstation with rich code/Markdown rendering, keyboard shortcuts, Memory/Profile editor, and Token Budget meter at zero heavy desktop bloat.
-- **Dependencies & Placement Rationale:** Directly consumes Modules 5 (REST + WebSocket Gateway), 6 (Voice streaming + Libby/Ava presets), 7 (Alarms/Calendar/Deals/TV controls), and 9 (Docker serving, CORS, Bearer rotation). Placing it immediately as **Module 10** ahead of optional Obsidian sync (`Module 11`) delivers immediate daily usability on all screens (`DEC-021`).
+- **Dependencies & Placement Rationale:** Directly consumes Modules 5 (REST + WebSocket Gateway), 6 (Voice streaming + Libby/Ava presets), 7 (Alarms/Calendar/Deals/TV controls), and 9 (Docker serving, CORS, Bearer rotation). Placing it immediately as **Module 10** ahead of optional Obsidian sync delivers immediate daily usability on all screens (`DEC-021`).
 - **Status:** Implemented in Module 10 (`/ui/` installable dark PWA + `src/roxy/gateway/ui_routes.py`).
+
+### IDEA-007 — Live Cloud Go-Live, Google Calendar OAuth & Free Fallback Providers
+- **Logged:** 2026-12-16 (Post-Module 10)
+- **Target Module:** **Inserted as Module 11** (ahead of Android TWA and Obsidian)
+- **Description:** Take ROXY live 24/7 on a cloud server (with `roxy.<existing-domain>` via free DNS CNAME / Cloudflare Tunnel), wire automatic Gateway background scheduler ticks for proactive alarm pushes, add live Google Calendar OAuth2 sync, and enable Groq/OpenRouter free fallback LLM providers.
+- **Dependencies & Placement Rationale:** Directly activates all capabilities built in Modules 5–10 (`DEC-022`).
+- **Status:** Planned as Module 11.
+
+### IDEA-008 — Dedicated Native Android Wrapper (TWA), Quick Tiles & OS Macro Triggers
+- **Logged:** 2026-12-16 (Post-Module 10)
+- **Target Module:** **Inserted as Module 12** (ahead of Obsidian Module 13)
+- **Description:** Wrap Module 10's `/ui/` PWA inside a clean Android Trusted Web Activity (TWA) / companion wrapper for Samsung S26 Ultra and Galaxy Tab Ultra, adding Android Quick Settings tiles, lock-screen voice shortcuts, and Tasker/MacroDroid intent receivers for confirmed phone calls and proactive alarms.
+- **Dependencies & Placement Rationale:** Depends on Module 10 (`/ui/` PWA) and Module 11 (live HTTPS domain for Digital Asset Links `assetlinks.json`), while remaining independent of optional Obsidian sync (`DEC-022`).
+- **Status:** Planned as Module 12.
 
 ---
 

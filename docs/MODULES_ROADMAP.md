@@ -116,8 +116,25 @@ ROXY is built **one cohesive module at a time**. Each module groups related subp
 
 ---
 
-## Module 11: Optional Knowledge Bridges — Obsidian Markdown Vault Sync `[ ]`
+## Module 11: Live Cloud Go-Live, Calendar OAuth & Fallback Providers `[ ]`
+> Take ROXY live 24/7 on a cloud host/domain, wire live Google Calendar OAuth, enable persistent proactive alarm ticking, and connect free/open-weight LLM fallback (`IDEA-007`).
+- [ ] **11.1** **Live Cloud Hosting & Domain Routing (`roxy.yourdomain.com`):** Configure live cloud deployment (Docker + Cloudflare Tunnel / VPS / Railway + subdomain TLS/WSS) and optional base-path support if proxied under a subpath
+- [ ] **11.2** **Background Proactive Scheduler Worker:** Run automatic periodic scheduler tick inside Gateway lifespan so due alarms/reminders/briefings push live via WebSocket without manual triggers
+- [ ] **11.3** **Live Google Calendar OAuth2 Sync:** Connect real Google Calendar (read upcoming events & create events with Tier 2 confirmation) feeding `build_daily_briefing` and UI calendar panel
+- [ ] **11.4** **Fallback Provider & Multi-Device Pairing Rollout:** Configure Groq/OpenRouter free fallback keys in `.env`, pair HP OMEN 16, S26 Ultra, Tab S11/S12 Ultra, Android TV ADB, Echo Dot, and Ray-Ban Meta, plus post-module tests
+
+---
+
+## Module 12: Native Android Companion Wrapper (TWA) & Quick Triggers `[ ]`
+> Give ROXY native Android ergonomics on Samsung S26 Ultra and Galaxy Tab Ultra while keeping the UI powered by Module 10's PWA (`IDEA-008`).
+- [ ] **12.1** **Trusted Web Activity (TWA) / WebView Shell:** Package ROXY `/ui/` as an installable Android APK/app shell with Digital Asset Links (`/.well-known/assetlinks.json`)
+- [ ] **12.2** **Quick Settings Tile & Lock-Screen/Home Shortcuts:** Android Quick Tile / home-screen voice shortcut launching straight into listening mode
+- [ ] **12.3** **Tasker / MacroDroid OS Action Bridge:** Receiver intents for placing confirmed phone calls (`queued_phone_actions`), vibration/alarm alerts, and battery-friendly wake triggers + audit tests
+
+---
+
+## Module 13: Optional Knowledge Bridges — Obsidian Markdown Vault Sync `[ ]`
 > Optional human-facing Markdown dashboard & note sync while keeping Modules 3–4 strictly database-native (`IDEA-005`).
-- [ ] **11.1** Obsidian-compatible Markdown Vault exporter/reader (YAML frontmatter + `[[wikilinks]]`)
-- [ ] **11.2** Cloud-safe Vault sync adapter (Git-backed or cloud-storage sync with conflict detection)
-- [ ] **11.3** Two-way note capture & search tools + post-module audit tests
+- [ ] **13.1** Obsidian-compatible Markdown Vault exporter/reader (YAML frontmatter + `[[wikilinks]]`)
+- [ ] **13.2** Cloud-safe Vault sync adapter (Git-backed or cloud-storage sync with conflict detection)
+- [ ] **13.3** Two-way note capture & search tools + post-module audit tests
