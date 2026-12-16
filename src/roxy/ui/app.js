@@ -727,6 +727,7 @@ async function refreshDashboardData() {
 
     renderReminders(data.reminders || []);
     renderEvents(data.events || []);
+    renderCalendarStatus(data.calendar || {});
     renderDeals(data.deals || []);
     renderDevices(data.devices || []);
 
@@ -825,6 +826,20 @@ function renderEvents(events) {
     row.textContent = `${e.title} — ${e.start_at.slice(0, 16).replace("T", " ")}`;
     list.appendChild(row);
   });
+}
+
+function renderCalendarStatus(cal) {
+  const pill = $("gcal-status-pill");
+  if (!pill) return;
+  pill.classList.remove("online", "offline");
+  if (cal.connected) {
+    pill.textContent = "Google Connected";
+    pill.classList.add("online");
+  } else if (cal.configured) {
+    pill.textContent = "OAuth Ready";
+  } else {
+    pill.textContent = "Local Only";
+  }
 }
 
 function renderDeals(deals) {
@@ -1109,6 +1124,23 @@ function wireEvents() {
 
   $("refresh-all-btn").addEventListener("click", refreshDashboardData);
   $("reload-memories-btn").addEventListener("click", refreshDashboardData);
+  $("gcal-connect-btn")?.addEventListener("click", async () => {
+    try {
+      const res = await apiFetch("/v1/calendar/oauth/start");
+      window.open(res.auth_url, "_blank", "noopener");
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+  $("gcal-sync-btn")?.addEventListener("click", async () => {
+    try {
+      const res = await apiFetch("/v1/calendar/sync", { method: "POST" });
+      showToast(`Synced ${res.synced_count} calendar event(s).`);
+      refreshDashboardData();
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
 
   $("reminder-form").addEventListener("submit", async (e) => {
     e.preventDefault();

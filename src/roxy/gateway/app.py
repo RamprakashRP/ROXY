@@ -4,9 +4,11 @@ import asyncio
 import base64
 import binascii
 import hmac
+import html
 import logging
 import secrets
-from contextlib import suppress
+from contextlib import asynccontextmanager, suppress
+from dataclasses import asdict
 from typing import Annotated, Any
 from uuid import uuid4
 
@@ -25,7 +27,7 @@ from fastapi import (
     status,
 )
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 
 from roxy import __version__
 from roxy.brain.engine import RoxyBrain
@@ -59,6 +61,7 @@ from roxy.gateway.schemas import (
     VoiceTranscribeResponse,
 )
 from roxy.gateway.ui_routes import register_ui_routes
+from roxy.tasks.google_calendar import GoogleCalendarSyncService
 from roxy.tasks.scheduler import ProactiveTaskScheduler
 from roxy.voice.pipeline import VoicePipeline, clean_for_speech
 from roxy.voice.stt import (
@@ -88,6 +91,7 @@ def create_app(
     arbitrator: DeviceContextArbitrator | None = None,
     voice_pipeline: VoicePipeline | None = None,
     transcriber: VoiceTranscriber | None = None,
+    calendar_service: GoogleCalendarSyncService | None = None,
 ) -> FastAPI:
     """Create the FastAPI Gateway application wrapping RoxyBrain."""
     cfg = settings or get_settings()
@@ -154,15 +158,73 @@ def create_app(
         max_requests_per_minute=cfg.roxy_rate_limit_per_minute
     )
 
+    async def _dispatch_due_reminder(item: Any) -> None:
+        targets = (
+            [item.target_device_id]
+            if item.target_device_id
+            else [d.device_id for d in registry_store.list_devices()]
+        )
+        for target_id in targets:
+            rec = registry_store.enqueue_notification(
+                target_device_id=target_id,
+                title=f"ROXY {item.kind.title()}",
+                message=f"{item.title}, {roxy_brain.persona.honorific}.",
+                urgency="high" if item.kind == "alarm" else "normal",
+            )
+            sent_live = await connections.send_json(
+                target_id,
+                {"type": "proactive_push", "payload": rec.model_dump(mode="json")},
+            )
+            if sent_live:
+                registry_store.mark_notification_delivered(rec.notification_id)
+
+    scheduler = ProactiveTaskScheduler(roxy_brain.tasks, on_trigger=_dispatch_due_reminder)
+    calendar_sync = calendar_service or GoogleCalendarSyncService(
+        roxy_brain.memory,
+        roxy_brain.tasks,
+        client_id=cfg.roxy_google_client_id,
+        client_secret=(
+            cfg.roxy_google_client_secret.get_secret_value()
+            if cfg.roxy_google_client_secret is not None
+            else None
+        ),
+        redirect_uri=cfg.resolved_google_redirect_uri,
+        calendar_id=cfg.roxy_google_calendar_id,
+    )
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):  # type: ignore[no-untyped-def]
+        scheduler_task: asyncio.Task[None] | None = None
+
+        async def _scheduler_loop() -> None:
+            while True:
+                await asyncio.sleep(cfg.roxy_scheduler_interval_seconds)
+                try:
+                    await scheduler.tick()
+                except Exception:
+                    logger.exception("Background scheduler tick error")
+
+        if cfg.roxy_scheduler_enabled:
+            scheduler_task = asyncio.create_task(_scheduler_loop())
+        try:
+            yield
+        finally:
+            if scheduler_task is not None:
+                scheduler_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await scheduler_task
+
     app = FastAPI(
         title="ROXY Central Device Gateway",
         version=__version__,
         description="Device-agnostic REST + WebSocket Hub for ROXY.",
+        lifespan=lifespan,
     )
-    if cfg.roxy_allowed_origins:
+    allowed_origins = cfg.effective_allowed_origins
+    if allowed_origins:
         app.add_middleware(
             CORSMiddleware,
-            allow_origins=cfg.roxy_allowed_origins,
+            allow_origins=allowed_origins,
             allow_credentials=True,
             allow_methods=["GET", "POST", "DELETE"],
             allow_headers=["Authorization", "Content-Type", "X-Admin-Key"],
@@ -192,29 +254,8 @@ def create_app(
     app.state.voice_pipeline = v_pipeline
     app.state.transcriber = v_transcriber
     app.state.admin_key = admin_key
-
-    async def _dispatch_due_reminder(item: Any) -> None:
-        targets = (
-            [item.target_device_id]
-            if item.target_device_id
-            else [d.device_id for d in registry_store.list_devices()]
-        )
-        for target_id in targets:
-            rec = registry_store.enqueue_notification(
-                target_device_id=target_id,
-                title=f"ROXY {item.kind.title()}",
-                message=f"{item.title}, {roxy_brain.persona.honorific}.",
-                urgency="high" if item.kind == "alarm" else "normal",
-            )
-            sent_live = await connections.send_json(
-                target_id,
-                {"type": "proactive_push", "payload": rec.model_dump(mode="json")},
-            )
-            if sent_live:
-                registry_store.mark_notification_delivered(rec.notification_id)
-
-    scheduler = ProactiveTaskScheduler(roxy_brain.tasks, on_trigger=_dispatch_due_reminder)
     app.state.scheduler = scheduler
+    app.state.calendar_sync = calendar_sync
 
     def require_admin(
         x_admin_key: Annotated[str | None, Header(alias="X-Admin-Key")] = None,
@@ -474,6 +515,56 @@ def create_app(
         return {
             "triggered_count": len(due),
             "triggered_ids": [item.id for item in due],
+        }
+
+    @app.get("/v1/calendar/status", dependencies=[Depends(require_admin_or_device)])
+    async def calendar_status() -> dict[str, Any]:
+        return calendar_sync.status_dict()
+
+    @app.get("/v1/calendar/oauth/start", dependencies=[Depends(require_admin_or_device)])
+    async def calendar_oauth_start() -> dict[str, str]:
+        try:
+            auth_url = calendar_sync.build_auth_url()
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"auth_url": auth_url, "redirect_uri": calendar_sync.redirect_uri}
+
+    @app.get("/v1/calendar/oauth/callback", response_class=HTMLResponse)
+    async def calendar_oauth_callback(
+        code: str | None = Query(default=None),
+        state: str | None = Query(default=None),
+        error: str | None = Query(default=None),
+    ) -> HTMLResponse:
+        if error:
+            safe_err = html.escape(error)
+            return HTMLResponse(
+                f"<html><body style='background:#000;color:#fff;font-family:sans-serif;padding:24px'>"
+                f"<h2 style='color:#ff0000'>Google Calendar Error</h2><p>{safe_err}</p>"
+                f"<a href='/ui/' style='color:#ff0000'>Return to ROXY</a></body></html>",
+                status_code=400,
+            )
+        if not code or not state:
+            raise HTTPException(status_code=400, detail="Missing OAuth code or state")
+        try:
+            calendar_sync.exchange_code(code=code, state=state)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return HTMLResponse(
+            "<html><body style='background:#000;color:#fff;font-family:sans-serif;padding:24px'>"
+            "<h2 style='color:#ff0000'>ROXY Google Calendar Connected</h2>"
+            "<p>Your Google Calendar is synced with ROXY.</p>"
+            "<a href='/ui/' style='color:#ff0000'>Open ROXY UI</a></body></html>"
+        )
+
+    @app.post("/v1/calendar/sync", dependencies=[Depends(require_admin_or_device)])
+    async def calendar_sync_now() -> dict[str, Any]:
+        try:
+            synced = calendar_sync.sync_upcoming_events()
+        except (ValueError, RuntimeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {
+            "synced_count": len(synced),
+            "events": [asdict(e) for e in synced],
         }
 
     @app.get("/v1/devices/{device_type}/actions", dependencies=[Depends(require_admin_or_device)])

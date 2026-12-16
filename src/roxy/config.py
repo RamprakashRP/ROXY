@@ -114,6 +114,35 @@ class RoxySettings(BaseSettings):
     roxy_fallback_llm_model: str | None = None
     roxy_prefer_fallback_for_fast: bool = False
 
+    # Live Cloud Domain, Background Scheduler & Google Calendar OAuth (Module 11)
+    roxy_public_url: str | None = Field(
+        default=None,
+        description="Public HTTPS origin (e.g., https://roxy.ramprakashraja.dev).",
+    )
+    roxy_scheduler_enabled: bool = True
+    roxy_scheduler_interval_seconds: float = Field(default=30.0, ge=0.05, le=3600.0)
+    roxy_google_client_id: str | None = None
+    roxy_google_client_secret: SecretStr | None = None
+    roxy_google_calendar_id: str = "primary"
+    roxy_google_redirect_uri: str | None = None
+
+    @property
+    def effective_allowed_origins(self) -> list[str]:
+        origins = [o.strip().rstrip("/") for o in self.roxy_allowed_origins if o.strip()]
+        if self.roxy_public_url and self.roxy_public_url.strip():
+            pub = self.roxy_public_url.strip().rstrip("/")
+            if pub not in origins:
+                origins.append(pub)
+        return origins
+
+    @property
+    def resolved_google_redirect_uri(self) -> str:
+        if self.roxy_google_redirect_uri and self.roxy_google_redirect_uri.strip():
+            return self.roxy_google_redirect_uri.strip()
+        if self.roxy_public_url and self.roxy_public_url.strip():
+            return f"{self.roxy_public_url.strip().rstrip('/')}/v1/calendar/oauth/callback"
+        return f"http://127.0.0.1:{self.roxy_gateway_port}/v1/calendar/oauth/callback"
+
     @field_validator("roxy_user_honorific")
     @classmethod
     def _validate_honorific(cls, value: str) -> str:

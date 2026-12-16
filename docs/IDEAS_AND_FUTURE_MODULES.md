@@ -66,9 +66,9 @@ Whenever a new idea, capability, or device integration comes up, we first review
 ### IDEA-007 — Live Cloud Go-Live, Google Calendar OAuth & Free Fallback Providers
 - **Logged:** 2026-12-16 (Post-Module 10)
 - **Target Module:** **Inserted as Module 11** (ahead of Android TWA and Obsidian)
-- **Description:** Take ROXY live 24/7 on a cloud server (with `roxy.<existing-domain>` via free DNS CNAME / Cloudflare Tunnel), wire automatic Gateway background scheduler ticks for proactive alarm pushes, add live Google Calendar OAuth2 sync, and enable Groq/OpenRouter free fallback LLM providers.
+- **Description:** Take ROXY live 24/7 on a cloud server (with `roxy.ramprakashraja.dev` via free DNS CNAME / Cloudflare Tunnel), wire automatic Gateway background scheduler ticks for proactive alarm pushes, add live Google Calendar OAuth2 sync, and enable Groq/OpenRouter free fallback LLM providers.
 - **Dependencies & Placement Rationale:** Directly activates all capabilities built in Modules 5–10 (`DEC-022`).
-- **Status:** Planned as Module 11.
+- **Status:** Implemented in Module 11.
 
 ### IDEA-008 — Dedicated Native Android Wrapper (TWA), Quick Tiles & OS Macro Triggers
 - **Logged:** 2026-12-16 (Post-Module 10)

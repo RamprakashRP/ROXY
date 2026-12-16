@@ -327,7 +327,25 @@ class DailyTaskStore:
         location: str | None = None,
         notes: str | None = None,
     ) -> CalendarEventRecord:
-        eid = f"evt-{uuid4().hex[:8]}"
+        return self.upsert_calendar_event(
+            event_id=f"evt-{uuid4().hex[:8]}",
+            title=title,
+            start_at=start_at,
+            end_at=end_at,
+            location=location,
+            notes=notes,
+        )
+
+    def upsert_calendar_event(
+        self,
+        *,
+        event_id: str,
+        title: str,
+        start_at: datetime,
+        end_at: datetime | None = None,
+        location: str | None = None,
+        notes: str | None = None,
+    ) -> CalendarEventRecord:
         now_iso = _utc_now().isoformat()
         start_iso = start_at.astimezone(UTC).isoformat()
         end_iso = end_at.astimezone(UTC).isoformat() if end_at else None
@@ -336,11 +354,17 @@ class DailyTaskStore:
                 """
                 INSERT INTO calendar_events (id, title, start_at, end_at, location, notes, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    title = excluded.title,
+                    start_at = excluded.start_at,
+                    end_at = excluded.end_at,
+                    location = excluded.location,
+                    notes = excluded.notes
                 """,
-                (eid, title, start_iso, end_iso, location, notes, now_iso),
+                (event_id, title, start_iso, end_iso, location, notes, now_iso),
             )
             self._conn.commit()
-        return CalendarEventRecord(eid, title, start_iso, end_iso, location, notes, now_iso)
+        return CalendarEventRecord(event_id, title, start_iso, end_iso, location, notes, now_iso)
 
     def list_upcoming_events(
         self,

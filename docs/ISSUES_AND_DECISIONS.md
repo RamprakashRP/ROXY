@@ -398,3 +398,12 @@ This document records:
   1. *Keep `"Who are you?"` on Gemini Flash-Lite* — Always pays network latency + tokens for static self-identity.
   2. *Add deterministic `_WHO_ARE_YOU_RE` & `_CAPABILITIES_RE` Tier 0 handlers in `src/roxy/brain/local_tier0.py` + overhaul UI to pure Red (`#ff0000` / `rgb(255, 0, 0)`) with reactive mic-amplitude orb, ambient grid/cursor glow, and animated in-chat thinking indicator (`showThinkingIndicator`).*
 - **Resolution:** Chose **Option 2**. `"Who are you?"` and `"What can you do?"` now respond in `<5ms` at `0` Gemini tokens while preserving `"who am i"` for `PersonalProfileService`; verified in `tests/test_module10_ui.py` (`test_tier0_instant_roxy_identity_and_pure_red_theme`).
+
+### ISSUE-031 — Post-Module 11 Audit: Missing Runtime `httpx` in Docker, Duplicate Synced Calendar Events, Reflected OAuth Error XSS & Scheduler Crash Safety
+- **Status:** `RESOLVED` (Post-Module 11 Audit — 2026-12-16)
+- **Context / Risks:**
+  1. `pyproject.toml` listed `httpx` only under `[project.optional-dependencies] dev` even though `web_deals.py` and `google_calendar.py` import `httpx` in production Docker installs.
+  2. Re-syncing Google Calendar via `add_calendar_event` would insert duplicate copies of the same remote event.
+  3. OAuth callback errors (`?error=...`) echoed into HTML could risk reflected XSS without escaping, and CSRF `state` must be validated on `/v1/calendar/oauth/callback`.
+  4. An unhandled exception inside a background `scheduler.tick()` could silently kill the periodic alarm loop.
+- **Resolution:** Promoted `"httpx>=0.27.0"` into main runtime `dependencies` in `pyproject.toml`, added deterministic `upsert_calendar_event` (`id=f"gcal-{id}"`) in `src/roxy/tasks/store.py`, enforced constant-time CSRF `state` check + `html.escape(error)` on `/v1/calendar/oauth/callback`, wrapped lifespan `_scheduler_loop` ticks safely in exception handling, and verified all scenarios in `tests/test_module11_golive.py`.

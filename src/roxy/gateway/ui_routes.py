@@ -132,6 +132,7 @@ def register_ui_routes(
             roxy_brain.personal,
             honorific=roxy_brain.persona.honorific,
         )
+        cal_sync = getattr(app.state, "calendar_sync", None)
         return {
             "device": {
                 "device_id": device.device_id,
@@ -168,6 +169,7 @@ def register_ui_routes(
             "deals": [asdict(d) for d in deals],
             "devices": [d.model_dump(mode="json") for d in devices],
             "pending_confirmation": roxy_brain.pending_confirmation,
+            "calendar": cal_sync.status_dict() if cal_sync is not None else {"configured": False, "connected": False},
         }
 
     @app.post("/v1/ui/persona")

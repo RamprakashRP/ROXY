@@ -4,6 +4,21 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Module 11] — 2026-12-16
+### Added / Changed
+- Implemented **Live Cloud Go-Live, Background Scheduler & Google Calendar OAuth2 Sync**:
+  - Added `roxy_public_url`, `effective_allowed_origins`, `resolved_google_redirect_uri`, `roxy_scheduler_enabled`, `roxy_scheduler_interval_seconds`, and `roxy_google_*` OAuth settings in `src/roxy/config.py` and `.env.example`.
+  - Wired FastAPI `lifespan` background proactive scheduler worker in `src/roxy/gateway/app.py` to automatically push due alarms/reminders to connected/queued devices.
+  - Built `GoogleCalendarSyncService` (`src/roxy/tasks/google_calendar.py`) + `upsert_calendar_event` (`src/roxy/tasks/store.py`) + Gateway `/v1/calendar/status`, `/v1/calendar/oauth/start`, `/v1/calendar/oauth/callback`, `/v1/calendar/sync`, and UI **Connect Google** / **Sync** controls (`src/roxy/ui/index.html`, `src/roxy/ui/app.js`, `src/roxy/gateway/ui_routes.py`).
+  - Promoted `httpx>=0.27.0` into runtime `dependencies` in `pyproject.toml`, expanded `docs/CLOUD_DEPLOYMENT_GUIDE.md` with Docker hosting comparison and **Name.com (`roxy.ramprakashraja.dev`)** CNAME setup, and logged Post-Module 11 Audit (`ISSUE-031`) in `docs/ISSUES_AND_DECISIONS.md`.
+- Added 4 Module 11 tests in `tests/test_module11_golive.py` (74 total tests).
+
+### Verification
+- `.\.venv\Scripts\python.exe -m pytest -v` — 74 passed.
+- `.\.venv\Scripts\ruff.exe check src tests` — 0 errors.
+
+---
+
 ## [Pre-Module 11 — Portfolio Ingestion & Live Domain Target] — 2026-12-16
 ### Added / Changed
 - Scraped public portfolio & project pages from `https://www.ramprakashraja.dev/` directly into gitignored local `data/roxy_memory.db` (`PersonalProfile` enrichment + 7 semantic `MemoryManager` entries covering Vector AI Scholar, Top 6 Google Student Ambassador, Best Outgoing Student at SRM IST, 10 featured/internship projects, and engineering services; zero private data committed to Git).

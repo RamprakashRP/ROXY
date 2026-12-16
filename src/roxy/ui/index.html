@@ -295,7 +295,14 @@
             </article>
 
             <article class="card glass full-span">
-              <h3>Upcoming Calendar Events</h3>
+              <div class="card-head">
+                <h3>Upcoming Calendar Events</h3>
+                <div style="display:flex;gap:8px;align-items:center">
+                  <span id="gcal-status-pill" class="status-pill">Local Only</span>
+                  <button id="gcal-connect-btn" type="button" class="btn chip">Connect Google</button>
+                  <button id="gcal-sync-btn" type="button" class="btn chip">Sync</button>
+                </div>
+              </div>
               <div id="events-list" class="item-list muted">No upcoming events.</div>
             </article>
           </div>
