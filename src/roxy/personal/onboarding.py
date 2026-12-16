@@ -40,12 +40,12 @@ def _parse_bullet_summary(raw_text: str) -> PersonalProfile:
         if not m:
             continue
         raw_key = m.group(1).strip().lower()
-        val = m.group(2).strip().strip("*")
+        val = m.group(2).strip().strip("*").strip()
         if not val or val.lower() in {"none", "n/a", "unknown", "not mentioned", "null", "-"}:
             continue
         matched_any = True
 
-        if "name" in raw_key and "nick" not in raw_key:
+        if "name" in raw_key and ("full" in raw_key or "nickname" not in raw_key or "/" in raw_key):
             profile.identity.full_name = val
             profile.identity.preferred_name = val.split()[0]
         elif "nick" in raw_key:
