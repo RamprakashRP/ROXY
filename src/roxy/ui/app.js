@@ -18,6 +18,8 @@ const state = {
   recordingSampleRate: 48000,
   deferredInstallPrompt: null,
   offlineQueue: [],
+  thinkingEl: null,
+  thinkingTimer: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -48,17 +50,111 @@ function setOrbState(mode) {
     if (!el) continue;
     el.classList.remove("idle", "listening", "thinking", "speaking");
     el.classList.add(mode);
+    if (mode !== "listening") {
+      el.style.removeProperty("--mic-level");
+    }
   }
+  const badge = $("core-state-badge");
+  if (badge) {
+    const badges = {
+      idle: "STANDBY",
+      listening: "LISTENING",
+      thinking: "PROCESSING",
+      speaking: "SPEAKING",
+    };
+    badge.textContent = badges[mode] || "STANDBY";
+  }
+  const telemetry = $("neural-telemetry");
+  if (telemetry) {
+    const statusMap = {
+      idle: "ROXY Core Online · Pure Crimson Matrix",
+      listening: "Voice Capture Active · Acoustic Lock",
+      thinking: "Neural Core Processing · Routing Request...",
+      speaking: "Voice Synthesis Active · Streaming Output",
+    };
+    telemetry.textContent = statusMap[mode] || "ROXY Core Online";
+  }
+  $("neural-dot")?.classList.toggle("active", mode !== "idle");
+  $("live-eq-bars")?.classList.toggle("animated", mode === "listening" || mode === "speaking" || mode === "thinking");
+  $("hud-eq")?.classList.toggle("animated", mode === "listening" || mode === "speaking" || mode === "thinking");
+
   const hudStatus = $("hud-status-text");
   if (hudStatus) {
     const labels = {
-      idle: "Ready for you",
-      listening: "Listening...",
-      thinking: "Thinking...",
+      idle: "Neural Core Standby",
+      listening: "Listening to your voice...",
+      thinking: "Processing your request...",
       speaking: "Speaking...",
     };
-    hudStatus.textContent = labels[mode] || "Ready for you";
+    hudStatus.textContent = labels[mode] || "Neural Core Standby";
   }
+}
+
+function clearThinkingIndicator() {
+  if (state.thinkingTimer) {
+    clearInterval(state.thinkingTimer);
+    state.thinkingTimer = null;
+  }
+  if (state.thinkingEl) {
+    state.thinkingEl.remove();
+    state.thinkingEl = null;
+  }
+}
+
+function showThinkingIndicator(initialLabel = "Routing query...") {
+  clearThinkingIndicator();
+  const list = $("chat-messages");
+  const welcome = list.querySelector(".welcome-card");
+  if (welcome) welcome.remove();
+
+  const row = document.createElement("div");
+  row.className = "msg-row assistant";
+
+  const bubble = document.createElement("div");
+  bubble.className = "thinking-bubble";
+
+  const spinner = document.createElement("div");
+  spinner.className = "think-spinner";
+
+  const waves = document.createElement("div");
+  waves.className = "think-waves";
+  for (let i = 0; i < 5; i += 1) {
+    waves.appendChild(document.createElement("span"));
+  }
+
+  const info = document.createElement("div");
+  info.className = "think-info";
+  const stage = document.createElement("div");
+  stage.className = "think-stage";
+  stage.textContent = initialLabel;
+  const timer = document.createElement("div");
+  timer.className = "think-timer";
+  timer.textContent = "ROXY Core · 0.0s";
+  info.append(stage, timer);
+
+  bubble.append(spinner, waves, info);
+  row.appendChild(bubble);
+  list.appendChild(row);
+  list.scrollTop = list.scrollHeight;
+  state.thinkingEl = row;
+
+  const stages = [
+    initialLabel,
+    "Scanning context & personal memory...",
+    "Synthesizing ROXY response...",
+    "Refining tone & clarity...",
+  ];
+  const startedAt = performance.now();
+  let stageIdx = 0;
+  state.thinkingTimer = setInterval(() => {
+    const elapsedSec = (performance.now() - startedAt) / 1000;
+    timer.textContent = `ROXY Core · ${elapsedSec.toFixed(1)}s`;
+    const nextIdx = Math.min(stages.length - 1, Math.floor(elapsedSec / 0.9));
+    if (nextIdx !== stageIdx) {
+      stageIdx = nextIdx;
+      stage.textContent = stages[stageIdx];
+    }
+  }, 120);
 }
 
 function setConnState(status, label) {
@@ -243,6 +339,7 @@ function appendChatMessage({ role, text, metaText = "", pendingConfirmation = nu
 }
 
 function handleTurnPayload(payload) {
+  clearThinkingIndicator();
   setOrbState("idle");
   const route = payload.route_tier || "fast";
   const tokens = payload.tokens_used ?? 0;
@@ -347,6 +444,7 @@ async function sendChatText(text, { speakReply = false } = {}) {
 
   appendChatMessage({ role: "user", text: clean });
   setOrbState("thinking");
+  showThinkingIndicator("Routing query...");
   const tier = $("tier-select").value || null;
   const reqPayload = { text: clean, force_tier: tier, modality: "text" };
 
@@ -365,6 +463,7 @@ async function sendChatText(text, { speakReply = false } = {}) {
       await speakTextRest(resp.reply_text);
     }
   } catch (err) {
+    clearThinkingIndicator();
     setOrbState("idle");
     if (String(err.message) !== "Unauthorized") {
       state.offlineQueue.push(reqPayload);
@@ -457,7 +556,17 @@ async function startMicRecording() {
 
     proc.onaudioprocess = (ev) => {
       if (!state.isRecording) return;
-      state.recordingChunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
+      const buf = ev.inputBuffer.getChannelData(0);
+      state.recordingChunks.push(new Float32Array(buf));
+      let sum = 0;
+      for (let i = 0; i < buf.length; i += 8) {
+        sum += buf[i] * buf[i];
+      }
+      const rms = Math.sqrt(sum / Math.max(1, buf.length / 8));
+      const level = Math.min(1, rms * 6.5);
+      for (const id of ["mic-orb-btn", "hud-voice-btn"]) {
+        $(id)?.style.setProperty("--mic-level", level.toFixed(3));
+      }
     };
     src.connect(proc);
     proc.connect(ctx.destination);
@@ -471,6 +580,7 @@ async function startMicRecording() {
 async function stopMicRecording() {
   state.isRecording = false;
   setOrbState("thinking");
+  showThinkingIndicator("Transcribing & routing voice...");
   if (state.recordingStream) {
     state.recordingStream.getTracks().forEach((t) => t.stop());
     state.recordingStream = null;
@@ -502,12 +612,14 @@ async function stopMicRecording() {
       body: JSON.stringify({ audio_base64: audioBase64, mime_type: "audio/wav", sample_rate: 16000 }),
     });
     if (trans.filtered_as_silence || !trans.text) {
+      clearThinkingIndicator();
       setOrbState("idle");
       showToast("No speech detected.");
       return;
     }
     await sendChatText(trans.text, { speakReply: true });
   } catch (err) {
+    clearThinkingIndicator();
     setOrbState("idle");
     showToast(`Voice error: ${err.message}`);
   }
@@ -546,6 +658,7 @@ function connectWebSocket() {
       }
       handleTurnPayload(msg.payload);
     } else if (msg.type === "silence_filtered") {
+      clearThinkingIndicator();
       setOrbState("idle");
       showToast("No speech detected.");
     } else if (msg.type === "audio_chunk" && msg.audio_base64) {
@@ -556,6 +669,7 @@ function connectWebSocket() {
       appendChatMessage({ role: "assistant", text: `**${p.title}:** ${p.message}`, metaText: "proactive" });
       refreshDashboardData();
     } else if (msg.type === "error") {
+      clearThinkingIndicator();
       setOrbState("idle");
       showToast(msg.detail || "Gateway error");
     }
@@ -962,6 +1076,16 @@ function wireEvents() {
   $("hud-voice-btn").addEventListener("click", toggleMicRecording);
   $("barge-in-btn").addEventListener("click", stopAllAudioAndBargeIn);
   $("settings-btn").addEventListener("click", () => openAuthModal());
+  $("usage-mini-btn")?.addEventListener("click", () => {
+    document.querySelector('.nav-item[data-view="persona"]')?.click();
+  });
+
+  window.addEventListener("pointermove", (e) => {
+    const glow = $("cursor-glow");
+    if (!glow) return;
+    glow.style.setProperty("--mouse-x", `${e.clientX}px`);
+    glow.style.setProperty("--mouse-y", `${e.clientY}px`);
+  });
 
   $("tts-toggle-btn").addEventListener("click", () => {
     state.ttsEnabled = !state.ttsEnabled;

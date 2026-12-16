@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#080b14" />
+  <meta name="theme-color" content="#0a0204" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>ROXY — Personal AI</title>
@@ -12,6 +12,8 @@
   <link rel="stylesheet" href="/ui/styles.css" />
 </head>
 <body>
+  <div class="ambient-grid" aria-hidden="true"></div>
+  <div id="cursor-glow" class="cursor-glow" aria-hidden="true"></div>
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <!-- Device Pairing / Auth Modal -->
@@ -82,19 +84,26 @@
     </div>
   </div>
 
-  <!-- Tablet / Nightstand Jarvis HUD Mode Overlay -->
+  <!-- Tablet / Nightstand Crimson Jarvis HUD Overlay -->
   <div id="hud-overlay" class="hud-overlay hidden" aria-hidden="true">
     <div class="hud-top">
-      <div class="hud-badge">ROXY JARVIS HUD</div>
+      <div class="hud-badge">ROXY CRIMSON HUD · LIVE CORE</div>
       <button id="exit-hud-btn" type="button" class="btn ghost">Exit HUD</button>
     </div>
     <div class="hud-center">
       <div id="hud-clock" class="hud-clock">--:--</div>
       <div id="hud-date" class="hud-date">---</div>
-      <button id="hud-voice-btn" type="button" class="orb orb-xl idle" aria-label="Speak to ROXY">
-        <span class="orb-label">ROXY</span>
-      </button>
-      <p id="hud-status-text" class="hud-status">Ready for you</p>
+      <div class="hud-orb-stage">
+        <div class="hud-ring hud-ring-outer" aria-hidden="true"></div>
+        <div class="hud-ring hud-ring-inner" aria-hidden="true"></div>
+        <button id="hud-voice-btn" type="button" class="orb orb-xl idle" aria-label="Speak to ROXY">
+          <span class="orb-label">ROXY</span>
+        </button>
+      </div>
+      <div class="hud-eq" id="hud-eq" aria-hidden="true">
+        <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+      </div>
+      <p id="hud-status-text" class="hud-status">Neural Core Standby</p>
       <div id="hud-reply-box" class="hud-reply glass hidden"></div>
     </div>
     <div class="hud-bottom glass">
@@ -115,11 +124,15 @@
   <div class="app-shell">
     <header class="topbar glass">
       <div class="brand-group">
-        <div id="top-orb" class="orb orb-xs idle" aria-hidden="true"><span>R</span></div>
+        <div class="orb-wrap">
+          <div id="top-orb" class="orb orb-xs idle" aria-hidden="true"><span>R</span></div>
+          <span class="orb-halo" aria-hidden="true"></span>
+        </div>
         <div>
           <div class="brand-row">
             <span class="brand-name">ROXY</span>
             <span id="conn-pill" class="status-pill offline">Offline</span>
+            <span id="core-state-badge" class="core-state-badge">STANDBY</span>
           </div>
           <div id="device-subtitle" class="subtitle muted">Not connected</div>
         </div>
@@ -132,10 +145,10 @@
         <button id="tts-toggle-btn" type="button" class="btn chip active" title="Auto-play ROXY voice replies">
           Audio: <strong id="tts-toggle-label">On</strong>
         </button>
-        <button id="barge-in-btn" type="button" class="btn chip danger hidden" title="Interrupt speaking">
+        <button id="barge-in-btn" type="button" class="btn chip primary hidden" title="Interrupt speaking">
           Stop Speaking
         </button>
-        <button id="hud-mode-btn" type="button" class="btn chip" title="Full-screen Jarvis HUD (great for Tablet)">
+        <button id="hud-mode-btn" type="button" class="btn chip" title="Full-screen Crimson Jarvis HUD">
           HUD
         </button>
         <button id="install-pwa-btn" type="button" class="btn chip hidden">Install App</button>
@@ -171,7 +184,9 @@
 
         <div class="rail-footer muted">
           <div>Shortcut: <kbd>Alt</kbd>+<kbd>R</kbd> mic</div>
-          <div id="usage-mini">Tokens: 0</div>
+          <button id="usage-mini-btn" type="button" class="usage-mini-btn">
+            <span id="usage-mini">Tokens: 0</span>
+          </button>
         </div>
       </nav>
 
@@ -183,21 +198,44 @@
             Connection interrupted — reconnecting automatically...
           </div>
 
+          <!-- Compact Neural Status Strip -->
+          <div class="neural-strip glass">
+            <div class="neural-strip-left">
+              <span class="pulse-dot" id="neural-dot"></span>
+              <span id="neural-telemetry">ROXY Core Online · Pure Crimson Matrix</span>
+            </div>
+            <div class="eq-bars" id="live-eq-bars" aria-hidden="true">
+              <span></span><span></span><span></span><span></span><span></span><span></span>
+            </div>
+          </div>
+
           <div id="chat-messages" class="chat-messages">
             <div class="welcome-card glass">
-              <div class="orb orb-md idle" aria-hidden="true"><span>R</span></div>
-              <h2>Good to see you, <span id="welcome-honorific">Sir</span>.</h2>
-              <p class="muted">Talk via voice, ask coding or course questions, set alarms, control the bedroom TV, or track deals.</p>
+              <div class="welcome-orb-stage">
+                <div class="hud-ring hud-ring-sm" aria-hidden="true"></div>
+                <div class="orb orb-md idle" aria-hidden="true"><span>R</span></div>
+              </div>
+              <h2>At your command, <span id="welcome-honorific" class="crimson-text">Sir</span>.</h2>
+              <p class="muted">Voice-first Jarvis core connected across your S26 Ultra, Tab Ultra, OMEN 16, TV, Echo &amp; Ray-Ban Meta.</p>
               <div class="quick-prompts">
+                <button type="button" class="btn chip quick-prompt" data-prompt="Who are you?">Who are you?</button>
                 <button type="button" class="btn chip quick-prompt" data-prompt="Give me my daily briefing">Daily Briefing</button>
-                <button type="button" class="btn chip quick-prompt" data-prompt="Set a reminder for 8:00 AM to check messages">Set 8 AM Reminder</button>
                 <button type="button" class="btn chip quick-prompt" data-prompt="Turn off TV">Turn Off TV</button>
                 <button type="button" class="btn chip quick-prompt" data-prompt="What are my goals?">My Goals</button>
               </div>
             </div>
           </div>
 
-          <!-- Composer + Floating Voice Orb (thumb-friendly on phone) -->
+          <!-- Always-accessible compact suggestion chips -->
+          <div class="quick-bar" aria-label="Quick actions">
+            <button type="button" class="btn chip quick-prompt" data-prompt="Who are you?">Identity</button>
+            <button type="button" class="btn chip quick-prompt" data-prompt="What can you do?">Capabilities</button>
+            <button type="button" class="btn chip quick-prompt" data-prompt="Give me my daily briefing">Briefing</button>
+            <button type="button" class="btn chip quick-prompt" data-prompt="List my alarms">Alarms</button>
+            <button type="button" class="btn chip quick-prompt" data-prompt="Turn on TV">TV On</button>
+          </div>
+
+          <!-- Composer + Reactive Voice Orb -->
           <div class="composer-dock glass">
             <button id="mic-orb-btn" type="button" class="orb orb-mic idle" aria-label="Tap to speak to ROXY" title="Tap to record / stop (Alt+R)">
               <span class="mic-glyph">🎙</span>
@@ -206,7 +244,7 @@
               <textarea
                 id="chat-input"
                 rows="1"
-                placeholder="Message ROXY..."
+                placeholder="Ask ROXY anything..."
                 aria-label="Message ROXY"
               ></textarea>
               <select id="tier-select" class="tier-select" title="Routing tier">
@@ -386,7 +424,7 @@
         <div class="drawer-block">
           <div class="card-head">
             <h4>Live Briefing</h4>
-            <span id="drawer-clock" class="muted small">--:--</span>
+            <span id="drawer-clock" class="crimson-text small">--:--</span>
           </div>
           <p id="drawer-briefing" class="small muted">Waiting for connection...</p>
         </div>

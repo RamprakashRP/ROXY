@@ -4,6 +4,19 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Module 10 — Crimson Red Reactive Overhaul & Tier 0 Identity] — 2026-12-16
+### Added / Changed
+- Re-themed the entire ROXY Web UI & PWA (`src/roxy/ui/styles.css`, `index.html`, `icon.svg`, `manifest.webmanifest`, `sw.js` `v2`) around **pure Red (`rgb(255, 0, 0)` / `#ff0000`)** with ambient cyber-grid, cursor spotlight glow, holographic orbital rings, and live equalizer bars.
+- Added interactive thinking & voice reactivity in `src/roxy/ui/app.js`: engaging in-chat `thinking-bubble` with spinner, animated neural wave bars, cycling stage labels, and elapsed timer; plus real-time microphone RMS reactivity (`--mic-level`) on the voice orb.
+- Added zero-cost Tier 0 local identity (`_WHO_ARE_YOU_RE`) and capability (`_CAPABILITIES_RE`) handlers in `src/roxy/brain/local_tier0.py` so questions like *"Who are you?"* and *"What can you do?"* answer in `<5ms` and `0` Gemini tokens without affecting `"who am i"`.
+- Added `test_tier0_instant_roxy_identity_and_pure_red_theme` in `tests/test_module10_ui.py` (70 total tests) and logged `ISSUE-030` in `docs/ISSUES_AND_DECISIONS.md`.
+
+### Verification
+- `.\.venv\Scripts\python.exe -m pytest -v` — 70 passed.
+- `.\.venv\Scripts\ruff.exe check src tests` — 0 errors.
+
+---
+
 ## [Module 10] — 2026-12-16
 ### Added / Changed
 - Built the dark, responsive **Cross-Device Web UI & Installable PWA** (`src/roxy/ui/`: `index.html`, `styles.css`, `app.js`, `manifest.webmanifest`, `sw.js`, `icon.svg`) adapting cleanly across **Samsung S26 Ultra** (bottom-thumb mobile view), **Galaxy Tab S11/S12 Ultra** (2-pane + Nightstand/Desk **Jarvis HUD** overlay), and **HP OMEN 16** (3-column workstation layout with `Alt+R` voice shortcut).

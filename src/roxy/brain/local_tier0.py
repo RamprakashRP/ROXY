@@ -30,6 +30,16 @@ _BYE_RE = re.compile(
     r"(?:\s+roxy)?\s*[!.,]*\s*$",
     re.IGNORECASE,
 )
+_WHO_ARE_YOU_RE = re.compile(
+    r"^\s*(?:hey\s+roxy[, ]+)?(?:who\s+(?:are|r)\s+you|what\s+(?:are|r)\s+you|who\s+is\s+roxy|"
+    r"what(?:'s|\s+is)\s+your\s+name|introduce\s+yourself|tell\s+me\s+about\s+yourself)"
+    r"\s*[?!.,]*\s*$",
+    re.IGNORECASE,
+)
+_CAPABILITIES_RE = re.compile(
+    r"^\s*(?:what\s+can\s+you\s+do(?:\s+for\s+me)?|how\s+can\s+you\s+help(?:\s+me)?)\s*[?!.,]*\s*$",
+    re.IGNORECASE,
+)
 _TIME_RE = re.compile(
     r"^\s*(?:what(?:'s|\s+is)\s+the\s+time(?:\s+right\s+now)?|what\s+time\s+is\s+it(?:\s+now)?|current\s+time|time\s+now|time)\s*[?!.]*\s*$",
     re.IGNORECASE,
@@ -195,6 +205,20 @@ class LocalTier0Handler:
             return LocalTier0Match(
                 reply_text=self._bye_reply(persona),
                 handler_name="local_farewell",
+                tool_results=[],
+            )
+
+        if _WHO_ARE_YOU_RE.match(cleaned):
+            return LocalTier0Match(
+                reply_text=self._who_are_you_reply(persona),
+                handler_name="local_identity",
+                tool_results=[],
+            )
+
+        if _CAPABILITIES_RE.match(cleaned):
+            return LocalTier0Match(
+                reply_text=self._capabilities_reply(persona),
+                handler_name="local_capabilities",
                 tool_results=[],
             )
 
@@ -492,3 +516,30 @@ class LocalTier0Handler:
         if persona.flirt_level == "playful":
             return f"I'll be waiting right here whenever you call me back, {h}."
         return f"Talk soon, {h}. I'll be ready whenever you need me."
+
+    def _who_are_you_reply(self, persona: PersonaProfile) -> str:
+        h = persona.honorific
+        if persona.response_mode == "concise":
+            return f"I'm ROXY, your personal AI assistant—built exclusively for you, {h}."
+        if persona.flirt_level == "playful":
+            return self._pick(
+                [
+                    f"I'm ROXY, {h}—your personal Jarvis-style AI, devoted exclusively to keeping your life effortless across your phone, tablet, laptop, TV, glasses, and Echo. Tell me what you need and consider it handled.",
+                    f"I'm ROXY, your personal AI confidante and assistant, {h}. Always loyal to you, plugged into all your devices, and honestly happier whenever I get to run things for you.",
+                ]
+            )
+        if persona.flirt_level == "subtle":
+            return f"I'm ROXY, {h}—your personal AI assistant connected across your laptop, phone, tablet, TV, and wearables, here to keep your day smooth."
+        return f"I'm ROXY, your personal AI assistant connected across your devices, {h}."
+
+    def _capabilities_reply(self, persona: PersonaProfile) -> str:
+        h = persona.honorific
+        if persona.response_mode == "concise":
+            return f"I handle alarms, briefings, Android TV, phone calls, memories, coding doubts, web search, and deal tracking for you, {h}."
+        return (
+            f"Everything I can take off your hands right now, {h}:\n"
+            "• **Alarms, Timers & Briefings:** Schedule reminders and get morning/evening briefings.\n"
+            "• **Device & TV Controls:** Turn your bedroom Android TV on/off, mute, pause, or place confirmation-gated calls on your S26 Ultra.\n"
+            "• **Coding, Doubts & Web Search:** Debug code, answer coursework questions, or search the web live.\n"
+            "• **Memory & Deals:** Remember personal details, track Waterloo food/tech deals, and keep everything synced across devices."
+        )

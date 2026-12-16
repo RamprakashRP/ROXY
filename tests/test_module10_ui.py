@@ -16,6 +16,9 @@ from roxy.personal.schema import BoundaryRule, PersonalProfile, PersonContact
 
 
 class UIFakeLLM:
+    def __init__(self) -> None:
+        self.calls = 0
+
     def generate(
         self,
         *,
@@ -26,6 +29,7 @@ class UIFakeLLM:
         tool_declarations: list[dict[str, Any]] | None = None,
         max_output_tokens: int | None = None,
     ) -> LLMResponse:
+        self.calls += 1
         return LLMResponse(
             text="Ready when you are, Sir.",
             model_name=model_name,
@@ -241,5 +245,34 @@ def test_websocket_voice_turn_includes_transcript_for_ui() -> None:
             evt = ws.receive_json()
             if evt["type"] == "audio_end":
                 break
+
+    brain.memory.store.close()
+
+
+def test_tier0_instant_roxy_identity_and_pure_red_theme() -> None:
+    s = _settings()
+    fake_llm = UIFakeLLM()
+    brain = RoxyBrain(settings=s, llm_client=fake_llm)
+    client = TestClient(create_app(settings=s, brain=brain))
+
+    for query in ["Who are you?", "What's your name?", "What can you do?"]:
+        res = brain.process_turn(query)
+        assert res.route.tier.value == "local"
+        assert res.usage.total_tokens == 0
+        assert "ROXY" in res.reply_text or "Alarms" in res.reply_text
+    assert fake_llm.calls == 0
+
+    # Personal "who am i" must NOT be swallowed by ROXY self-identity handler
+    me_res = brain.process_turn("who am i")
+    assert me_res.route.tier.value == "local"
+    assert "don't have your profile" in me_res.reply_text.lower() or "sir" in me_res.reply_text.lower()
+
+    css = client.get("/ui/styles.css").text
+    icon = client.get("/ui/icon.svg").text
+    js = client.get("/ui/app.js").text
+    assert "rgb(255, 0, 0)" in css
+    assert "#ff0000" in icon
+    assert "thinking-bubble" in css
+    assert "showThinkingIndicator" in js
 
     brain.memory.store.close()

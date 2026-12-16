@@ -380,3 +380,11 @@ This document records:
   3. WebSocket `voice_turn` needed to echo the recognized `transcript` for the UI without breaking Module 6 `turn_response` event ordering, and `/v1/ui/profile` must strictly redact `local_only` and `private_local_notes` fields.
   4. User/assistant Markdown must render safely with zero unescaped `innerHTML`.
 - **Resolution:** Exempted `/` and `/ui*` static routes in `rate_limit_middleware` (`src/roxy/gateway/app.py`), encoded 16kHz PCM16 RIFF/WAV directly in the browser (`encodeWav16k` in `src/roxy/ui/app.js`) with safe DOM/XSS-proof Markdown rendering, added top-level `"transcript"` on `voice_turn` `"turn_response"` events, enforced `local_only`/`private_local_notes` redaction in `_safe_profile_view` (`src/roxy/gateway/ui_routes.py`), and verified all paths in `tests/test_module10_ui.py`.
+
+### ISSUE-030 — Self-Identity Query ("Who are you?") Taking 3–4s via Cloud LLM & Passive Waiting UI
+- **Status:** `RESOLVED` (Module 10 Follow-up — 2026-12-16)
+- **Context:** Asking `"Who are you?"` bypassed `LocalTier0Handler` and hit Gemini Cloud (~3–4s), while waiting for cloud replies lacked engaging visual feedback and the initial cyan/violet UI did not reflect ROXY's pure Red (`rgb(255, 0, 0)`) primary identity.
+- **Options Considered:**
+  1. *Keep `"Who are you?"` on Gemini Flash-Lite* — Always pays network latency + tokens for static self-identity.
+  2. *Add deterministic `_WHO_ARE_YOU_RE` & `_CAPABILITIES_RE` Tier 0 handlers in `src/roxy/brain/local_tier0.py` + overhaul UI to pure Red (`#ff0000` / `rgb(255, 0, 0)`) with reactive mic-amplitude orb, ambient grid/cursor glow, and animated in-chat thinking indicator (`showThinkingIndicator`).*
+- **Resolution:** Chose **Option 2**. `"Who are you?"` and `"What can you do?"` now respond in `<5ms` at `0` Gemini tokens while preserving `"who am i"` for `PersonalProfileService`; verified in `tests/test_module10_ui.py` (`test_tier0_instant_roxy_identity_and_pure_red_theme`).

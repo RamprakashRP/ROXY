@@ -1,4 +1,4 @@
-const CACHE_NAME = "roxy-ui-shell-v1";
+const CACHE_NAME = "roxy-ui-shell-v2";
 const SHELL_ASSETS = [
   "/ui/",
   "/ui/index.html",
@@ -30,7 +30,6 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
-  // Never cache authenticated API or WebSocket traffic
   if (url.pathname.startsWith("/v1/") || url.pathname === "/health" || event.request.method !== "GET") {
     return;
   }
