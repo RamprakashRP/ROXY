@@ -4,74 +4,90 @@ import json
 import re
 from typing import Any
 
-from roxy.personal.schema import PersonalProfile
+from roxy.personal.schema import DeviceRoomEntry, GoalEntry, PersonalProfile, PersonContact
 
 _CODE_FENCE_RE = re.compile(r"```(?:json)?\s*(\{.*\})\s*```", re.DOTALL | re.IGNORECASE)
 
 
 def build_gemini_export_prompt() -> str:
-    """Return a single copy-paste prompt for the user's current Gemini chat."""
-    return """I am setting up my personal AI assistant (ROXY) and want to export what you already know about me cleanly.
+    """Return a friendly plain-English prompt that Gemini answers without refusal."""
+    return """Hey! Based on our chats and what you remember about me, could you give me a quick summary about myself using simple bullet points?
 
-Rules:
-1. Return ONLY valid JSON matching the exact schema below (no extra commentary).
-2. Only fill in facts you genuinely know about me from our past chats/memory.
-3. For anything you do NOT know, leave it as null (for strings) or [] (for lists) or {} (for objects). Do NOT guess or invent details.
+Please include only things you actually know (skip anything you aren't sure about):
+- Name / Nickname:
+- City & Timezone:
+- Work / Study / What I do:
+- Languages:
+- Typical Schedule (wake/sleep/work hours/routines):
+- Favorite Drinks & Foods:
+- Music, Movies/Shows & Hobbies:
+- Dislikes:
+- Current Goals:
+- Key People I've mentioned:
+- Devices I use:"""
 
-{
-  "identity": {
-    "full_name": null,
-    "preferred_name": null,
-    "nicknames": [],
-    "age_or_birthday": null,
-    "location": null,
-    "timezone": null,
-    "occupation_or_role": null,
-    "languages": ["English"],
-    "bio_summary": null
-  },
-  "schedule": {
-    "wake_time": null,
-    "sleep_time": null,
-    "work_or_study_hours": null,
-    "morning_routine": null,
-    "evening_routine": null,
-    "preferred_briefing_time": null
-  },
-  "people": [
-    {
-      "name": "Example Name",
-      "relationship": "friend / family / colleague / partner",
-      "nickname": null,
-      "notes": null
-    }
-  ],
-  "preferences": {
-    "favorite_drinks": [],
-    "favorite_foods": [],
-    "music_and_artists": [],
-    "shows_and_movies": [],
-    "hobbies_and_interests": [],
-    "dislikes": [],
-    "communication_style": null
-  },
-  "goals": [
-    {
-      "title": "Example Goal",
-      "category": "health / career / learning / finance / personal",
-      "details": null
-    }
-  ],
-  "devices": [
-    {
-      "device_name": "Samsung S26 Ultra",
-      "device_type": "samsung-s26-ultra",
-      "room": null,
-      "notes": null
-    }
-  ],
-  "extra_notes": {}
-}"""
+
+_BULLET_LINE_RE = re.compile(r"^\s*(?:[-*•]+|\d+\.)?\s*\*{0,2}([^:\n]{2,45}?)\*{0,2}\s*:\s*(.+?)\s*$")
+
+
+def _parse_bullet_summary(raw_text: str) -> PersonalProfile:
+    """Deterministically parse Gemini's bullet-point summary into PersonalProfile (0 tokens)."""
+    profile = PersonalProfile()
+    matched_any = False
+
+    for line in raw_text.splitlines():
+        m = _BULLET_LINE_RE.match(line)
+        if not m:
+            continue
+        raw_key = m.group(1).strip().lower()
+        val = m.group(2).strip().strip("*")
+        if not val or val.lower() in {"none", "n/a", "unknown", "not mentioned", "null", "-"}:
+            continue
+        matched_any = True
+
+        if "name" in raw_key and "nick" not in raw_key:
+            profile.identity.full_name = val
+            profile.identity.preferred_name = val.split()[0]
+        elif "nick" in raw_key:
+            profile.identity.nicknames = _coerce_str_list(val)
+        elif "city" in raw_key or "location" in raw_key:
+            if "timezone" in raw_key and "," in val:
+                parts = [p.strip() for p in val.rsplit(",", maxsplit=1)]
+                profile.identity.location = parts[0]
+                profile.identity.timezone = parts[1]
+            else:
+                profile.identity.location = val
+        elif "timezone" in raw_key or "tz" == raw_key:
+            profile.identity.timezone = val
+        elif "work" in raw_key or "study" in raw_key or "occupation" in raw_key or "role" in raw_key or "what i do" in raw_key:
+            profile.identity.occupation_or_role = val
+        elif "language" in raw_key:
+            profile.identity.languages = _coerce_str_list(val)
+        elif "schedule" in raw_key or "routine" in raw_key or "wake" in raw_key or "sleep" in raw_key:
+            profile.schedule.work_or_study_hours = val
+        elif "drink" in raw_key and "food" in raw_key or "drink" in raw_key:
+            profile.preferences.favorite_drinks = _coerce_str_list(val)
+        elif "food" in raw_key:
+            profile.preferences.favorite_foods = _coerce_str_list(val)
+        elif "music" in raw_key or "movie" in raw_key or "show" in raw_key or "hobb" in raw_key:
+            profile.preferences.hobbies_and_interests = _coerce_str_list(val)
+        elif "dislike" in raw_key:
+            profile.preferences.dislikes = _coerce_str_list(val)
+        elif "goal" in raw_key:
+            for g in _coerce_str_list(val):
+                profile.goals.append(GoalEntry(title=g, category="personal"))
+        elif "people" in raw_key or "person" in raw_key or "contact" in raw_key:
+            for p in _coerce_str_list(val):
+                profile.people.append(PersonContact(name=p, relationship="contact"))
+        elif "device" in raw_key:
+            for d in _coerce_str_list(val):
+                profile.devices.append(DeviceRoomEntry(device_name=d, device_type="device"))
+        else:
+            profile.extra_notes[raw_key] = val
+
+    if not matched_any:
+        raise ValueError("Could not find JSON or structured Key: Value bullet points in input")
+    return profile
 
 
 def _coerce_str_list(value: Any) -> list[str]:
@@ -143,30 +159,32 @@ def _sanitize_profile_dict(raw: dict[str, Any]) -> dict[str, Any]:
 
 
 def extract_json_payload(raw_text: str) -> PersonalProfile:
-    """Parse raw JSON or markdown-fenced JSON from Gemini into a validated PersonalProfile."""
+    """Parse JSON, markdown-fenced JSON, or bulleted summary text into PersonalProfile."""
     text = raw_text.strip()
     if not text:
         raise ValueError("Import text cannot be empty")
 
-    json_str = text
+    json_str: str | None = None
     fence_match = _CODE_FENCE_RE.search(text)
     if fence_match:
         json_str = fence_match.group(1)
-    elif not text.startswith("{"):
+    elif "{" in text and "}" in text:
         start = text.find("{")
         end = text.rfind("}")
         if start != -1 and end > start:
             json_str = text[start : end + 1]
 
-    try:
-        parsed = json.loads(json_str)
-    except json.JSONDecodeError as exc:
-        raise ValueError(f"Could not parse valid JSON from input: {exc}") from exc
+    if json_str is not None:
+        try:
+            parsed = json.loads(json_str)
+            if not isinstance(parsed, dict):
+                raise TypeError("Imported JSON root must be an object")
+            return PersonalProfile.model_validate(_sanitize_profile_dict(parsed))
+        except json.JSONDecodeError:
+            # Fall back to bullet parser if braces weren't valid JSON
+            pass
 
-    if not isinstance(parsed, dict):
-        raise TypeError("Imported JSON root must be an object")
-
-    return PersonalProfile.model_validate(_sanitize_profile_dict(parsed))
+    return _parse_bullet_summary(text)
 
 
 def _merge_str_lists(existing: list[str], incoming: list[str]) -> list[str]:

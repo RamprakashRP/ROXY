@@ -4,6 +4,14 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Module 4 — Prompt & Bullet-Import Fix] — 2026-12-16
+### Fixed
+- Replaced strict JSON-export Gemini prompt with a conversational plain-English bullet-summary prompt (`build_gemini_export_prompt`) after consumer Gemini refused JSON data-export phrasing (`ISSUE-023`).
+- Added deterministic 0-token bulleted-summary parser (`_parse_bullet_summary`) in `src/roxy/personal/onboarding.py` so both plain-English Gemini replies and JSON import seamlessly.
+- Added `test_plain_english_bullet_summary_imports_cleanly_at_zero_cost` (43 total tests).
+
+---
+
 ## [Module 4] — 2026-12-16
 ### Added / Changed
 - Built `src/roxy/personal/` package (`schema.py`, `onboarding.py`, `context.py`, `service.py`):

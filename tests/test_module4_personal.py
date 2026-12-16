@@ -207,4 +207,31 @@ def test_invalid_profile_import_and_field_errors_fail_cleanly() -> None:
         extract_json_payload("not json at all")
     with pytest.raises((ValueError, TypeError)):
         extract_json_payload("[1, 2, 3]")
-    assert "ONLY valid JSON" in build_gemini_export_prompt()
+    assert "bullet points" in build_gemini_export_prompt()
+
+
+def test_plain_english_bullet_summary_imports_cleanly_at_zero_cost() -> None:
+    llm = CapturingFakeLLM()
+    brain = RoxyBrain(settings=_settings(), llm_client=llm)
+
+    gemini_bullets = """Sure! Here is what I remember about you:
+- **Name / Nickname:** Ramprakash Raja
+- **City & Timezone:** Austin, CST
+- **Work / Study / What I do:** Software Engineer
+- **Favorite Drinks & Foods:** Iced Matcha, Black Coffee
+- **Current Goals:** Build ROXY, Morning workouts
+- **Devices I use:** Samsung S26 Ultra, Google Android TV
+- **Dislikes:** None"""
+
+    summary = brain.personal.import_from_text(gemini_bullets)
+    prof = brain.personal.get_profile()
+    assert prof.identity.full_name == "Ramprakash Raja"
+    assert prof.identity.preferred_name == "Ramprakash"
+    assert prof.identity.location == "Austin"
+    assert prof.identity.timezone == "CST"
+    assert prof.identity.occupation_or_role == "Software Engineer"
+    assert "Iced Matcha" in prof.preferences.favorite_drinks
+    assert summary.goals_count == 2
+    assert summary.devices_count == 2
+    assert len(llm.calls) == 0
+    brain.memory.store.close()

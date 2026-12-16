@@ -292,3 +292,11 @@ This document records:
   1. Gemini outputs frequently include markdown ```json fences, prose wrappers, `null` lists, comma-separated scalar strings, or template placeholder items (`"Example Name"`, `"Example Goal"`).
   2. Sensitive fields (`sensitivity == "local_only"` or `private_local_notes`) must never leak into cloud Gemini prompts or global `ResponseCache`.
 - **Resolution:** Hardened `extract_json_payload` + `_sanitize_profile_dict` + `merge_personal_profiles`, enforced strict cloud filtering in `PersonalContextSelector`, bypassed `ResponseCache` whenever `personal_ctx` is active, and verified all cases in `tests/test_module4_personal.py`.
+
+### ISSUE-023 — Consumer Gemini App Refusing Strict JSON "Export" Prompt
+- **Status:** `RESOLVED` (Module 4 Follow-up — 2026-12-16)
+- **Context / Error:** Pasting the initial `"export what you already know about me... Return ONLY valid JSON..."` prompt into the Gemini consumer app triggered a refusal (`"I'm having a hard time fulfilling your request"`).
+- **Options Considered:**
+  1. Tell the user to fill everything manually.
+  2. Replace the prompt with a natural plain-English bulleted-summary request and add a zero-token deterministic bullet parser (`_parse_bullet_summary`) alongside JSON parsing in `src/roxy/personal/onboarding.py`.
+- **Resolution:** Chose **Option 2**. Verified plain-English bullet import in `test_plain_english_bullet_summary_imports_cleanly_at_zero_cost`.
