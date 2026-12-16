@@ -4,6 +4,12 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Module 10 — OLED Black Dominant & Pure Red Accent Theme] — 2026-12-16
+### Added / Changed
+- Refined the UI palette (`src/roxy/ui/styles.css`, `index.html`, `manifest.webmanifest`, `icon.svg`, `sw.js` `v3`) so the interface is **OLED Black (`#000000`) / matte charcoal** dominant with crisp white/zinc contrast and **pure Red (`rgb(255, 0, 0)` / `#ff0000`)** reserved cleanly as the accent color (orb ring/core, active navigation indicator, primary CTA, equalizer waves, thinking pulse).
+
+---
+
 ## [Module 10 — Crimson Red Reactive Overhaul & Tier 0 Identity] — 2026-12-16
 ### Added / Changed
 - Re-themed the entire ROXY Web UI & PWA (`src/roxy/ui/styles.css`, `index.html`, `icon.svg`, `manifest.webmanifest`, `sw.js` `v2`) around **pure Red (`rgb(255, 0, 0)` / `#ff0000`)** with ambient cyber-grid, cursor spotlight glow, holographic orbital rings, and live equalizer bars.
