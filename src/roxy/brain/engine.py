@@ -10,6 +10,7 @@ from roxy.brain.llm_client import (
     ConversationMessage,
     GeminiLLMClient,
     LLMClientProtocol,
+    LLMResponse,
     TokenUsage,
 )
 from roxy.brain.persona import (
@@ -37,6 +38,7 @@ _REJECT_RE = re.compile(
     r"(\s*[,!.]?\s*(thanks|thank you|cancel|stop|abort|do it|roxy|it|that))*\s*[!.]*\s*$",
     re.IGNORECASE,
 )
+_HAS_CONTENT_RE = re.compile(r"[A-Za-z0-9]")
 
 
 @dataclass(frozen=True)
@@ -49,6 +51,7 @@ class BrainTurnResult:
     usage: TokenUsage
     tool_results: list[ToolExecutionResult] = field(default_factory=list)
     pending_confirmation: PendingConfirmation | None = None
+    error: str | None = None
 
 
 class RoxyBrain:
@@ -116,14 +119,16 @@ class RoxyBrain:
     ) -> BrainTurnResult:
         """Process one user turn through routing, LLM generation, and tool safety."""
         cleaned = user_text.strip()
-        if not cleaned:
-            raise ValueError("User message cannot be empty")
+        if not cleaned or not _HAS_CONTENT_RE.search(cleaned):
+            raise ValueError("User message must contain meaningful text")
 
         route = self.router.route(
             cleaned,
             force_tier=force_tier,
             has_pending_confirmation=self.pending_confirmation is not None,
         )
+
+        discarded_note: str | None = None
 
         # Handle pending Tier 2 confirmation first before treating input as a new request
         if self.pending_confirmation is not None:
@@ -160,10 +165,52 @@ class RoxyBrain:
                     pending_confirmation=None,
                 )
 
-            # User moved to a different topic; safely discard unconfirmed action
+            # User moved on or revised their request; cancel the stale unconfirmed action explicitly
             self.pending_confirmation = None
+            discarded_note = (
+                f"[System Note: Previous unconfirmed Tier 2 action "
+                f"({pending.summary}) was NOT executed.]"
+            )
 
-        return self._run_llm_turn(cleaned, route)
+        return self._run_llm_turn(cleaned, route, discarded_note=discarded_note)
+
+    def _generate_with_fallback(
+        self,
+        *,
+        route: RouteDecision,
+        system_instruction: str,
+        messages: list[ConversationMessage],
+        tool_declarations: list[dict[str, object]] | None,
+    ) -> tuple[LLMResponse | None, RouteDecision, str | None]:
+        """Call LLM client with automatic reasoning->fast fallback and graceful error handling."""
+        try:
+            response = self.llm_client.generate(
+                model_name=route.model_name,
+                system_instruction=system_instruction,
+                messages=messages,
+                temperature=self._temperature_for(route.tier),
+                tool_declarations=tool_declarations,
+            )
+            return response, route, None
+        except Exception as primary_exc:  # noqa: BLE001
+            if route.tier == RouteTier.REASONING and not route.forced:
+                fallback_route = RouteDecision(
+                    tier=RouteTier.FAST,
+                    model_name=self.settings.roxy_fast_model,
+                    reason=f"Fallback to fast tier after reasoning error: {type(primary_exc).__name__}",
+                )
+                try:
+                    response = self.llm_client.generate(
+                        model_name=fallback_route.model_name,
+                        system_instruction=system_instruction,
+                        messages=messages,
+                        temperature=self._temperature_for(RouteTier.FAST),
+                        tool_declarations=tool_declarations,
+                    )
+                    return response, fallback_route, None
+                except Exception as fallback_exc:  # noqa: BLE001
+                    return None, fallback_route, str(fallback_exc)
+            return None, route, str(primary_exc)
 
     def _finalize_confirmed_tool(
         self,
@@ -177,48 +224,67 @@ class RoxyBrain:
             device_type=self.context.device_type,
             room=self.context.room,
         )
-        temperature = self._temperature_for(route.tier)
+        merged_turn = (
+            f"{user_text}\n"
+            f"[System: User confirmed pending Tier 2 action '{pending.tool_name}'. "
+            f"Verified execution result: {json.dumps(exec_result.output)}]"
+        )
         followup_messages = list(self.history) + [
-            ConversationMessage(role="user", text=user_text),
-            ConversationMessage(
-                role="user",
-                text=(
-                    f"[System: User confirmed pending Tier 2 action '{pending.tool_name}'. "
-                    f"Verified execution result: {json.dumps(exec_result.output)}]"
-                ),
-            ),
+            ConversationMessage(role="user", text=merged_turn)
         ]
-        response = self.llm_client.generate(
-            model_name=route.model_name,
+        response, active_route, err = self._generate_with_fallback(
+            route=route,
             system_instruction=system_prompt,
             messages=followup_messages,
-            temperature=temperature,
             tool_declarations=None,
         )
+        if response is None:
+            reply = (
+                f"Done, {self.persona.honorific}—I executed '{pending.summary}'. "
+                f"(Cloud phrasing had a brief hiccup, so I'm confirming directly.)"
+            )
+            self._append_history(user_text, reply)
+            return BrainTurnResult(
+                reply_text=reply,
+                route=active_route,
+                total_latency_ms=0.0,
+                usage=TokenUsage(),
+                tool_results=[exec_result],
+                pending_confirmation=None,
+                error=err,
+            )
+
         reply = response.text or f"Done, {self.persona.honorific}. Completed: {pending.summary}."
         self._append_history(user_text, reply)
         return BrainTurnResult(
             reply_text=reply,
-            route=route,
+            route=active_route,
             total_latency_ms=response.latency_ms,
             usage=response.usage,
             tool_results=[exec_result],
             pending_confirmation=None,
         )
 
-    def _run_llm_turn(self, user_text: str, route: RouteDecision) -> BrainTurnResult:
+    def _run_llm_turn(
+        self,
+        user_text: str,
+        route: RouteDecision,
+        *,
+        discarded_note: str | None = None,
+    ) -> BrainTurnResult:
         system_prompt = build_system_prompt(
             self.persona,
             device_type=self.context.device_type,
             room=self.context.room,
         )
-        temperature = self._temperature_for(route.tier)
         declarations = self.registry.to_gemini_declarations()
 
+        prompt_text = f"{discarded_note}\n{user_text}" if discarded_note else user_text
         working_messages = list(self.history) + [
-            ConversationMessage(role="user", text=user_text)
+            ConversationMessage(role="user", text=prompt_text)
         ]
 
+        active_route = route
         total_latency = 0.0
         total_in = 0
         total_out = 0
@@ -228,13 +294,30 @@ class RoxyBrain:
         final_text = ""
 
         for _ in range(3):
-            response = self.llm_client.generate(
-                model_name=route.model_name,
+            response, active_route, err = self._generate_with_fallback(
+                route=active_route,
                 system_instruction=system_prompt,
                 messages=working_messages,
-                temperature=temperature,
                 tool_declarations=declarations,
             )
+            if response is None:
+                return BrainTurnResult(
+                    reply_text=(
+                        f"I hit a brief connection snag reaching the cloud, "
+                        f"{self.persona.honorific}. Please try again in a moment."
+                    ),
+                    route=active_route,
+                    total_latency_ms=round(total_latency, 1),
+                    usage=TokenUsage(
+                        input_tokens=total_in,
+                        output_tokens=total_out,
+                        total_tokens=total_tokens,
+                    ),
+                    tool_results=all_tool_results,
+                    pending_confirmation=None,
+                    error=err,
+                )
+
             total_latency += response.latency_ms
             total_in += response.usage.input_tokens
             total_out += response.usage.output_tokens
@@ -245,7 +328,9 @@ class RoxyBrain:
                 break
 
             round_results: list[dict[str, object]] = []
+            requested_names: list[str] = []
             for call in response.tool_calls:
+                requested_names.append(call.name)
                 exec_res = self.registry.invoke(
                     call.name,
                     call.arguments,
@@ -277,13 +362,24 @@ class RoxyBrain:
                 )
 
             if pending_out is not None:
+                prefix = ""
+                if round_results:
+                    completed = ", ".join(str(item["tool"]) for item in round_results)
+                    prefix = f"I already handled {completed} for you. "
                 final_text = (
-                    f"Before I do that, {self.persona.honorific}, please confirm:\n"
+                    f"{prefix}Before I proceed, {self.persona.honorific}, please confirm:\n"
                     f"• {pending_out.summary}\n"
                     "Should I go ahead?"
                 )
                 break
 
+            # Preserve strict alternating model/user turn structure
+            working_messages.append(
+                ConversationMessage(
+                    role="model",
+                    text=f"[Requested tools: {', '.join(requested_names)}]",
+                )
+            )
             working_messages.append(
                 ConversationMessage(
                     role="user",
@@ -291,13 +387,28 @@ class RoxyBrain:
                 )
             )
 
+        # If max tool rounds exhausted without final text, synthesize without tools
+        if not final_text and all_tool_results and pending_out is None:
+            synth_resp, active_route, _ = self._generate_with_fallback(
+                route=active_route,
+                system_instruction=system_prompt,
+                messages=working_messages,
+                tool_declarations=None,
+            )
+            if synth_resp is not None:
+                total_latency += synth_resp.latency_ms
+                total_in += synth_resp.usage.input_tokens
+                total_out += synth_resp.usage.output_tokens
+                total_tokens += synth_resp.usage.total_tokens
+                final_text = synth_resp.text
+
         if not final_text:
             final_text = f"I'm ready whenever you are, {self.persona.honorific}."
 
         self._append_history(user_text, final_text)
         return BrainTurnResult(
             reply_text=final_text,
-            route=route,
+            route=active_route,
             total_latency_ms=round(total_latency, 1),
             usage=TokenUsage(
                 input_tokens=total_in,

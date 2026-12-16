@@ -25,9 +25,10 @@ class RouteDecision:
 _REASONING_KEYWORDS = re.compile(
     r"\b("
     r"architect|architecture|analyze|analysis|compare|comparison|debug|diagnose|"
-    r"design|evaluate|explain why|implement|optimize|plan|refactor|review|"
-    r"roadmap|strategy|tradeoff|trade-offs|troubleshoot|write code|build a|"
-    r"step by step|deep dive"
+    r"evaluate|explain why|implement|optimize|refactor|review|"
+    r"roadmap|strategy|tradeoff|trade-offs|troubleshoot|write code|"
+    r"step by step|deep dive|"
+    r"(?:design|plan)\s+(?:a|an|the|how|out)\s+(?:system|architecture|api|app|database|schema|module|gateway|workflow|migration)"
     r")\b",
     re.IGNORECASE,
 )

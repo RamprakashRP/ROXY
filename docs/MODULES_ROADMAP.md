@@ -78,5 +78,5 @@ ROXY is built **one cohesive module at a time**. Each module groups related subp
 > Deploy ROXY to the cloud so the Windows laptop stays unloaded, secure remote access, and audit every open issue.
 - [ ] **7.1** Containerization (`Dockerfile` / `docker-compose`) & cloud hosting deployment (VPS / Cloud Run / Railway / Fly.io)
 - [ ] **7.2** Secure remote networking (HTTPS/WSS, Tailscale or Cloudflare Tunnel, secret rotation)
-- [ ] **7.3** Cost & quota guardrails (token budgets, STT/TTS silence filtering, rate limits)
+- [ ] **7.3** Cost & inference optimization cascade (Tier 0 zero-API deterministic handlers, free/ultra-cheap model routing before frontier Gemini, token budgets, silence filtering, rate limits) — `IDEA-003`
 - [ ] **7.4** Full audit & resolution of every remaining `OPEN` issue in `docs/ISSUES_AND_DECISIONS.md`

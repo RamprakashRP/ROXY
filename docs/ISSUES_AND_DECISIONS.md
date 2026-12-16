@@ -121,14 +121,15 @@ This document records:
   - Added `response_mode` (`conversational` vs `concise`), adjustable `flirt_level` (`off`/`subtle`/`playful`), and explicit `[Honesty, Accuracy & Safety Rules]` in `src/roxy/brain/persona.py` forbidding sycophancy or fabricated tool outputs.
 - **Remaining Check:** Validate spoken cadence/brevity with real voice output in Module 4.
 
-### ISSUE-005 — Cloud API Cost Creep & Always-On Audio Streaming Waste
-- **Status:** `OPEN` (Logged in Module 0; target resolution in Module 4 & Module 7)
-- **Description:** Streaming continuous background audio to cloud STT or calling expensive TTS/LLM models for noise/silence/trivial phrases can spike API bills.
+### ISSUE-005 — Cloud API Cost Creep & Inference Credit Conservation
+- **Status:** `OPEN` (Logged in Module 0; expanded per user request in Module 1 — `IDEA-003`)
+- **Description:** Using frontier Gemini API credits on every trivial turn or continuous background audio can drain credits quickly; Gemini should only be called when normal/free/deterministic resources are not enough.
 - **Planned Mitigation / Options to Evaluate:**
-  - Local/client-side VAD before streaming audio to STT.
-  - Hybrid router using cheap/fast Gemini Flash for routing and simple commands.
-  - Per-day/month token and character usage tracking & alerts.
-- **Resolution:** *Pending.*
+  - Tier 0 deterministic local handlers (zero API cost for exact commands, time, status, cached lookups, math, timers).
+  - Tier 1 free/ultra-cheap models (e.g., Gemma / flash-lite with tight token caps) before escalating to frontier Gemini reasoning.
+  - Local/client-side VAD before streaming audio to STT (Module 4).
+  - Per-day/month token and character usage tracking & budget alerts (Module 7).
+- **Resolution:** *In progress (Router cost-tightening started in Module 1; full cascade scheduled in Module 7 / `IDEA-003`).*
 
 ### ISSUE-006 — Cross-Device Auth & Secure Remote Access
 - **Status:** `OPEN` (Logged in Module 0; target resolution in Module 3 & Module 7)
@@ -160,3 +161,43 @@ This document records:
   1. Disable or alter Windows App Control policy (rejected: violates system security).
   2. Invoke pytest as a Python module via `.\.venv\Scripts\python.exe -m pytest`.
 - **Resolution:** Chose **Option 2** (`python -m pytest`). Documented in `README.md` so tests always run cleanly without touching Windows security policies.
+
+### ISSUE-010 — Unhandled Cloud API / Network Failures Crashing Brain Turns
+- **Status:** `RESOLVED` (Post-Module 1 Audit — 2026-12-16)
+- **Context / Risk:** If Gemini returned `429 RESOURCE_EXHAUSTED`, `504 DEADLINE_EXCEEDED`, or a network drop, `RoxyBrain.process_turn()` raised an uncaught exception and crashed the CLI/turn instead of falling back or responding gracefully.
+- **Options Considered:**
+  1. Let callers catch raw exceptions.
+  2. Add `_generate_with_fallback()` in `src/roxy/brain/engine.py` to auto-fallback from `REASONING` -> `FAST` on transient failures and return a clean `BrainTurnResult(error=...)` without polluting conversation history.
+- **Resolution:** Chose **Option 2**. Verified via `test_reasoning_error_falls_back_gracefully_to_fast_tier` and `test_total_cloud_failure_returns_graceful_reply_without_polluting_history`.
+
+### ISSUE-011 — Consecutive `"user"` Turns & Unsynthesized Max-Tool-Round Exits
+- **Status:** `RESOLVED` (Post-Module 1 Audit — 2026-12-16)
+- **Context / Risk:** Appending `[Verified Tool Outputs]` directly after a `"user"` message created consecutive `"user"` roles in Gemini history, and exhausting 3 tool rounds without text fell back to a generic placeholder instead of summarizing the gathered tool outputs.
+- **Options Considered:**
+  1. Leave raw consecutive user turns.
+  2. Insert a `[Requested tools: ...]` `model` turn before `[Verified Tool Outputs]`, merge confirmation follow-ups into one `user` turn, and run a final `tool_declarations=None` synthesis pass when max tool rounds are reached.
+- **Resolution:** Chose **Option 2**. Verified via `test_tool_loop_preserves_alternating_user_model_turns_and_synthesizes`.
+
+### ISSUE-012 — Mixed Tier 1 + Tier 2 Tool Batches in One Model Turn
+- **Status:** `RESOLVED` (Post-Module 1 Audit — 2026-12-16)
+- **Context / Risk:** If an LLM requested both a Tier 1 tool (auto-run) and a Tier 2 tool (needs confirmation) in one batch, the Tier 1 action executed silently while only the Tier 2 confirmation prompt was shown.
+- **Options Considered:**
+  1. Block the whole batch until confirmed.
+  2. Execute Tier 1 safe tools immediately, gate the Tier 2 tool, and explicitly report both in the reply prefix and `tool_results`.
+- **Resolution:** Chose **Option 2**. Verified via `test_mixed_tier1_and_tier2_tool_batch_reports_completed_and_gates_sensitive`.
+
+### ISSUE-013 — Silent Stale Pending Confirmation on Topic Switch
+- **Status:** `RESOLVED` (Post-Module 1 Audit — 2026-12-16)
+- **Context / Risk:** Switching topics after a Tier 2 confirmation prompt discarded `pending_confirmation` silently without informing the LLM that the prior action was not executed.
+- **Options Considered:**
+  1. Keep blocking until explicit yes/no.
+  2. Discard the stale pending action and prepend `[System Note: Previous unconfirmed Tier 2 action (...) was NOT executed.]` to the new turn.
+- **Resolution:** Chose **Option 2**. Verified via `test_topic_switch_cancels_stale_pending_confirmation_explicitly`.
+
+### ISSUE-014 — Over-Eager Reasoning Escalation & Punctuation-Only Inputs Wasting Credits
+- **Status:** `RESOLVED` (Post-Module 1 Audit — 2026-12-16)
+- **Context / Risk:** Casual phrases containing `"plan"` or `"design"` (*"plan for dinner"*) unnecessarily escalated to the more expensive Reasoning tier, and punctuation-only strings (*"..."*, *"??!"*) could still trigger API calls.
+- **Options Considered:**
+  1. Keep broad single-word regexes.
+  2. Require technical/multi-step context for `design`/`plan` escalation in `HybridRouter` and reject inputs without alphanumeric characters in `RoxyBrain.process_turn()` before any API call.
+- **Resolution:** Chose **Option 2**. Verified via `test_casual_plan_or_design_does_not_waste_reasoning_credits` and `test_punctuation_only_and_blank_inputs_are_rejected_before_api_call`.

@@ -4,6 +4,6 @@ This repository is the central brain and documentation hub for **ROXY**, a Jarvi
 
 All long-term operational rules live in `.agents/rules/`. Follow them strictly on every task:
 - `.agents/rules/01-project-and-architecture.md` — System architecture, hardware constraints, hybrid cloud-first design, and ROXY persona guidelines.
-- `.agents/rules/02-workflow-and-modules.md` — Module-by-module execution, subparts, and Git commit/push discipline.
+- `.agents/rules/02-workflow-and-modules.md` — Module-by-module execution, subparts, mandatory post-module issue audit & testing, and Git commit/push discipline.
 - `.agents/rules/03-documentation-and-logging.md` — Mandatory updates to Changelog, Issues & Decisions Log, and Ideas/Future Modules Log.
 - `.agents/rules/04-security-and-secrets.md` — API key protection, `.env` hygiene, and action confirmation tiers.

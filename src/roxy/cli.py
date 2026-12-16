@@ -85,12 +85,18 @@ def main() -> None:
             console.print("[red]Unknown or invalid command. Type /help.[/red]")
             continue
 
-        result = brain.process_turn(user_input, force_tier=forced_tier)
+        try:
+            result = brain.process_turn(user_input, force_tier=forced_tier)
+        except ValueError as exc:
+            console.print(f"[yellow]{exc}[/yellow]")
+            continue
+
         console.print(f"\n[bold magenta]ROXY:[/bold magenta] {result.reply_text}")
+        status_note = f" | error={result.error}" if result.error else ""
         console.print(
             f"[dim]route={result.route.tier.value} ({result.route.model_name}) | "
             f"{result.total_latency_ms}ms | tokens={result.usage.total_tokens} | "
-            f"reason={result.route.reason}[/dim]"
+            f"reason={result.route.reason}{status_note}[/dim]"
         )
 
 
