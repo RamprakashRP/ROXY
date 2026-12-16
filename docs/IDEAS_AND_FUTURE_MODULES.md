@@ -1,6 +1,6 @@
 # ROXY — Ideas & Future Modules Backlog
 
-Whenever a new idea, capability, or device integration comes up, log it here so it isn't forgotten and can be scheduled cleanly into future modules without derailing current work.
+Whenever a new idea, capability, or device integration comes up, we first review `docs/MODULES_ROADMAP.md` to decide the optimal dependency order (insert inside an existing module or add a new module at the right position), log it here, and update the roadmap immediately.
 
 ---
 
@@ -8,32 +8,41 @@ Whenever a new idea, capability, or device integration comes up, log it here so 
 
 ### IDEA-001 — User's Daily Everyday Tasks List (Pending Input)
 - **Logged:** 2026-12-16 (Module 0)
-- **Target Module:** Module 6 (Everyday Tasks & Daily Automation Suite)
+- **Target Module:** Module 7 (Everyday Tasks & Daily Automation Suite)
 - **Description:** User will provide their custom list of everyday tasks/features once the foundational modules are ready or as we prioritize them one by one.
 - **Status:** Waiting on user's feature list.
 
-### IDEA-002 — ROXY Voice Options Menu for Module 5 Selection
+### IDEA-002 — ROXY Voice Options Menu for Module 6 Selection
 - **Logged:** 2026-12-16 (Module 1)
-- **Target Module:** Module 5 (Voice Pipeline — STT, Custom ROXY TTS & Streaming)
-- **Description:** User wants a soft, devoted, slightly submissive, subtly flirty English-speaking female voice for ROXY and requested clear options to choose from when we reach Module 5 (voice timbre, accent—e.g. soft British/Neutral/warm American, speaking pace, TTS provider tradeoffs like ElevenLabs vs Cartesia vs Gemini Live/local options, and wake-word/barge-in behavior).
-- **Status:** Scheduled for Module 5 decision gate.
+- **Target Module:** Module 6 (Voice Pipeline — STT, Custom ROXY TTS & Streaming)
+- **Description:** User wants a soft, devoted, slightly submissive, subtly flirty English-speaking female voice for ROXY and requested clear options to choose from when we reach Module 6 (voice timbre, accent—e.g. soft British/Neutral/warm American, speaking pace, TTS provider tradeoffs like ElevenLabs vs Cartesia vs Gemini Live/local options, and wake-word/barge-in behavior).
+- **Status:** Scheduled for Module 6 decision gate.
 
 ### IDEA-003 — Cost-Optimized Inference Cascade (Minimize Gemini API Credit Usage)
 - **Logged:** 2026-12-16 (Post-Module 1 Audit)
-- **Target Module:** **Completed in Module 2** (with optional free/open-weight cloud provider plug-in scheduled in Module 8.3)
+- **Target Module:** **Completed in Module 2** (with optional free/open-weight cloud provider plug-in scheduled in Module 9.3)
 - **Description:** Minimize Gemini API credit spending by using frontier Gemini models **only** when deterministic/free/lightweight resources are not enough:
   - **Tier 0 (Zero API Cost):** Deterministic local handlers for greetings, time/date, status, honorific updates, safe math, and TTL response cache — **0 Gemini tokens spent**.
   - **Tier 1 (Token-Diet Fast Tier):** Compact system prompt, conditional tool injection, and `max_output_tokens` caps on `gemini-3.5-flash-lite`.
   - **Tier 2 (Frontier Reasoning — Last Resort):** Escalate to `gemini-3.6-flash` only when Tier 0/1 cannot handle complex planning, coding, or deep synthesis.
   - **Budget Guardrail:** Track daily spend vs. savings and enforce configurable `ROXY_DAILY_TOKEN_BUDGET`.
-- **Status:** Implemented in Module 2 (optional open-weight cloud provider plug-in queued in Module 8.3).
+- **Status:** Implemented in Module 2 (optional open-weight cloud provider plug-in queued in Module 9.3).
+
+### IDEA-004 — Personal Customization & User Identity ("Know Everything About Me")
+- **Logged:** 2026-12-16 (Post-Module 2)
+- **Target Module:** **Inserted as Module 4** (Personal Customization & User Identity Onboarding, right after Module 3 Unified Memory and before Module 5 Device Gateway)
+- **Description:** Right now ROXY doesn't know who the user is, their personal life, contacts, routines, tastes, or goals. Build a comprehensive personal knowledge model exclusively for the user:
+  - Structured domains (identity, schedule/routines, important people/relationships, likes/dislikes, goals/habits, home rooms/devices, personal boundaries).
+  - Guided onboarding interview + easy profile import + live conversational updates (*"remember that my..."*).
+  - Token-efficient selective context injection (paired with Module 2's token diet) + zero-cost Tier 0 local lookups for personal facts.
+  - Privacy sensitivity flags so private details stay protected.
+- **Dependencies & Placement Rationale:** Requires Module 3's persistent profile & semantic memory storage first, and should be ready *before* Module 5–8 connect devices and run personalized daily automations (see `DEC-011`).
+- **Status:** Scheduled as Module 4.
 
 ---
 
 ## How New Ideas Are Added
-When you share a new idea in chat, we will log it here with:
-- **ID:** `IDEA-XXX`
-- **Logged Date & Context**
-- **Suggested Target Module** (or proposed new Module)
-- **Description & Notes**
-- **Status:** `Backlog` / `Scheduled in Module X` / `Implemented`
+When you share a new idea in chat, we will:
+1. Inspect `docs/MODULES_ROADMAP.md` first to check every module's title and dependency order.
+2. Decide whether it belongs inside an existing module or as a new module inserted at the optimal position (shifting later modules down).
+3. Log it here with **ID**, **Logged Date**, **Target Module**, **Description**, **Dependencies & Placement Rationale**, and **Status**.

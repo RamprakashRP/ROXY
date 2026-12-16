@@ -90,7 +90,16 @@ This document records:
   1. *Run a local LLM (Ollama) on the Windows laptop* — Avoids API credits, but loads the user's laptop CPU/RAM/battery (violating laptop-relief rule).
   2. *Rely on Gemma 4 on AI Studio* — Currently unstable (`503`/`504`).
   3. *Deterministic Tier 0 Local Handlers + Normalized TTL Cache + Prompt/Tool Diet + Daily Budget* — Zero laptop load, <1ms latency, 0 tokens for common turns, and ~65% token reduction on pure Q&A cloud calls.
-- **Chosen Path & Why:** **Option 3** now in Module 2, with optional open-weight/free cloud fallback (e.g., Groq/Gemma when stable) reserved for Module 8.3.
+- **Chosen Path & Why:** **Option 3** now in Module 2, with optional open-weight/free cloud fallback (e.g., Groq/Gemma when stable) reserved for Module 9.3.
+
+### DEC-011 — Inserting Personal Customization as Module 4 (Post-Memory, Pre-Gateway)
+- **Date:** 2026-12-16 (Post-Module 2)
+- **Context:** User requested a Personal Customization capability (`IDEA-004`) so ROXY knows everything about them (identity, routines, contacts, tastes, goals, boundaries) instead of acting generic, and added the rule to evaluate roadmap order before logging any new feature.
+- **Options Considered:**
+  1. *Append at the end (Module 9)* — Delays personalization until after devices, voice, and daily tasks are already built without knowing the user.
+  2. *Merge into Module 3 (Memory)* — Overloads Module 3 (which builds the underlying storage/embedding engine) with interactive onboarding, personal schema design, and privacy controls.
+  3. *Insert as Module 4 right after Module 3 (Unified Memory) and before Module 5 (Device Gateway), pushing Gateway/Voice/Tasks/Clients/Deployment down by 1 (Modules 5–9).*
+- **Chosen Path & Why:** **Option 3 (Insert as Module 4).** Personal Customization directly depends on Module 3's persistent profile & semantic memory database, and completing it *before* Modules 5–8 ensures that when devices, voice, and daily tasks come online, ROXY already knows who the user is.
 
 ---
 
@@ -99,7 +108,7 @@ This document records:
 > All common architectural risks identified during Module 0 planning are logged below as `OPEN` so we systematically verify and resolve every one of them as modules are completed.
 
 ### ISSUE-001 — End-to-End Voice Latency ("Jarvis Lag")
-- **Status:** `OPEN` (Logged in Module 0; target resolution in Module 4 & Module 7)
+- **Status:** `OPEN` (Logged in Module 0; target resolution in Module 6 & Module 9)
 - **Description:** Sequential STT → LLM → TTS without streaming can easily take 3–6 seconds, breaking natural conversation.
 - **Planned Mitigation / Options to Evaluate:**
   - Sentence-level streaming from LLM into TTS.
@@ -108,40 +117,40 @@ This document records:
 - **Resolution:** *Pending.*
 
 ### ISSUE-002 — Audio Collisions, Echo Cancellation & Barge-In
-- **Status:** `OPEN` (Logged in Module 0; target resolution in Module 4 & Module 6)
+- **Status:** `OPEN` (Logged in Module 0; target resolution in Module 6 & Module 8)
 - **Description:** Multiple mics in the same room (Samsung S26 Ultra, Echo Dot, Laptop, Ray-Ban Meta) can trigger simultaneously, or ROXY's mic may pick up her own TTS voice output.
 - **Planned Mitigation / Options to Evaluate:**
   - Client-side AEC (Acoustic Echo Cancellation) / pause-mic-during-TTS or hardware barge-in detection.
-  - Device proximity/active-session arbitration in the Gateway (Module 3).
+  - Device proximity/active-session arbitration in the Gateway (Module 5).
 - **Resolution:** *Pending.*
 
 ### ISSUE-003 — Multi-Device Context & Target Routing Ambiguity
-- **Status:** `OPEN` (Logged in Module 0; target resolution in Module 3 & Module 6)
+- **Status:** `OPEN` (Logged in Module 0; target resolution in Module 5 & Module 8)
 - **Description:** Ambiguous commands like *"pause it"* or *"turn up the volume"* depend on which device/room the user is currently interacting with (Android TV vs. Phone vs. Laptop).
 - **Planned Mitigation / Options to Evaluate:**
   - Mandatory `device_id`, `device_type`, and `room` metadata on every Gateway request.
-  - Active-context tracking in short-term memory (Module 2).
+  - Active-context tracking in short-term memory (Module 3).
 - **Resolution:** *Pending.*
 
 ### ISSUE-004 — Persona Fatigue & Sycophancy Bias
-- **Status:** `OPEN (Mitigated in Module 1 — final check in Module 4)`
+- **Status:** `OPEN (Mitigated in Module 1 — final check in Module 6)`
 - **Description:** Configuring ROXY to admire and flirt with the user can cause excessive verbosity during quick tasks or make the LLM agree with flawed ideas instead of giving honest feedback.
 - **Mitigation Implemented (Module 1):**
   - Added `response_mode` (`conversational` vs `concise`), adjustable `flirt_level` (`off`/`subtle`/`playful`), and explicit `[Honesty, Accuracy & Safety Rules]` in `src/roxy/brain/persona.py` forbidding sycophancy or fabricated tool outputs.
-- **Remaining Check:** Validate spoken cadence/brevity with real voice output in Module 4.
+- **Remaining Check:** Validate spoken cadence/brevity with real voice output in Module 6.
 
 ### ISSUE-005 — Cloud API Cost Creep & Inference Credit Conservation
-- **Status:** `OPEN (Substantially mitigated in Module 2; final voice VAD & cloud rate limits in Modules 5 & 8)`
+- **Status:** `OPEN (Substantially mitigated in Module 2; final voice VAD & cloud rate limits in Modules 6 & 9)`
 - **Description:** Using frontier Gemini API credits on every trivial turn or continuous background audio can drain credits quickly; Gemini should only be called when normal/free/deterministic resources are not enough.
 - **Mitigation Implemented (Module 2):**
   - Tier 0 deterministic handlers (`local_tier0.py`) eliminate Gemini calls for greetings, pleasantries, time/date, status, honorific switches, and safe math (0 tokens).
   - Normalized TTL+LRU cache (`cache.py`) eliminates repeat pure-Q&A calls.
   - Compact fast prompt + conditional tool-schema pruning (`HybridRouter.needs_tools`) + `max_output_tokens` cut pure Q&A cloud spend from ~652 tokens to ~211 tokens.
   - Daily token budget cap + `/usage` telemetry (`usage.py`).
-- **Remaining Check:** Client-side VAD silence filtering in Module 5 and optional free/open-weight cloud fallback in Module 8.3.
+- **Remaining Check:** Client-side VAD silence filtering in Module 6 and optional free/open-weight cloud fallback in Module 9.3.
 
 ### ISSUE-006 — Cross-Device Auth & Secure Remote Access
-- **Status:** `OPEN` (Logged in Module 0; target resolution in Module 3 & Module 7)
+- **Status:** `OPEN` (Logged in Module 0; target resolution in Module 5 & Module 9)
 - **Description:** Exposing a personal assistant capable of accessing private data and device controls over the internet carries high security risk if endpoints are weak.
 - **Planned Mitigation / Options to Evaluate:**
   - HTTPS/WSS + per-device Bearer tokens + optional Tailscale/Cloudflare Access.
@@ -149,7 +158,7 @@ This document records:
 - **Resolution:** *Pending.*
 
 ### ISSUE-007 — Platform Constraints on Smart TV, Echo Dot & Ray-Ban Meta Bridges
-- **Status:** `OPEN` (Logged in Module 0; target resolution in Module 6)
+- **Status:** `OPEN` (Logged in Module 0; target resolution in Module 8)
 - **Description:** Google Android TV, Echo Dot, and Ray-Ban Meta have different payload formats, timeout limits, and media restrictions compared to a custom Android/Windows app.
 - **Planned Mitigation / Options to Evaluate:**
   - Keep ROXY's Gateway protocol clean and build lightweight per-device adapters so platform quirks stay isolated from the core brain.
@@ -212,9 +221,9 @@ This document records:
 - **Resolution:** Chose **Option 2**. Verified via `test_casual_plan_or_design_does_not_waste_reasoning_credits` and `test_punctuation_only_and_blank_inputs_are_rejected_before_api_call`.
 
 ### ISSUE-015 — Gemma 4 Models Unavailable/Slow on Google AI Studio (`503`/`504`)
-- **Status:** `OPEN (Deferred to Module 8.3)`
+- **Status:** `OPEN (Deferred to Module 9.3)`
 - **Context:** Live probing of `gemma-4-26b-a4b-it` (`503 UNAVAILABLE`) and `gemma-4-31b-it` (`504 DEADLINE_EXCEEDED`) showed AI Studio capacity spikes make Gemma unreliable as the primary fast cloud tier today.
-- **Mitigation:** Tier 0 + Cache + Token Diet handle ~70-80% of common turns at 0 tokens while keeping `gemini-3.5-flash-lite` reliable; optional open-weight/free provider plug-in scheduled for Module 8.3.
+- **Mitigation:** Tier 0 + Cache + Token Diet handle ~70-80% of common turns at 0 tokens while keeping `gemini-3.5-flash-lite` reliable; optional open-weight/free provider plug-in scheduled for Module 9.3.
 
 ### ISSUE-016 — Empty `ResponseCache` Truthiness Bug Discarding Injected Cache
 - **Status:** `RESOLVED` (Post-Module 2 Audit — 2026-12-16)

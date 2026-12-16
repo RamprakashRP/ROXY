@@ -45,48 +45,57 @@ ROXY is built **one cohesive module at a time**. Each module groups related subp
 
 ---
 
-## Module 4: Central Device Gateway & Communication Protocol `[ ]`
+## Module 4: Personal Customization & User Identity Onboarding `[ ]`
+> Make ROXY truly know *everything* about the user—their life, people, routines, tastes, goals, and boundaries—using Module 3's memory layer before devices and daily automations go live (`IDEA-004`).
+- [ ] **4.1** **Personal Knowledge Schema:** Structured domains for identity/bio, daily schedule & routines, key people/relationships, preferences/likes/dislikes, health/goals, home rooms & devices, and personal boundaries
+- [ ] **4.2** **Interactive Onboarding Interview & Profile Import:** Conversational Q&A / YAML-JSON import so the user can teach ROXY about themselves once (and update any detail anytime via chat)
+- [ ] **4.3** **Token-Efficient Personal Context Injection:** Retrieve only relevant personal facts per turn (respecting Module 2's token diet) + Tier 0 local answers for simple personal profile lookups (*"what's my favorite..."*)
+- [ ] **4.4** **Privacy Controls & Post-Module 4 Audit:** Sensitivity flags (what stays local/never sent to cloud unless needed), edit/export/delete personal data, and audit tests
+
+---
+
+## Module 5: Central Device Gateway & Communication Protocol `[ ]`
 > Create the device-agnostic Hub API so all external device projects and clients talk to ROXY seamlessly.
-- [ ] **4.1** Unified message & event schema (`device_id`, `device_type`, `room`, `modality`, `session_id`)
-- [ ] **4.2** FastAPI REST + bidirectional WebSocket Gateway for real-time text/audio/status events
-- [ ] **4.3** Device registry & per-device Bearer token authentication
-- [ ] **4.4** Context-aware device routing (knowing which device/room the user spoke from and where to reply)
-- [ ] **4.5** Proactive push/notification channel & post-module audit tests
+- [ ] **5.1** Unified message & event schema (`device_id`, `device_type`, `room`, `modality`, `session_id`)
+- [ ] **5.2** FastAPI REST + bidirectional WebSocket Gateway for real-time text/audio/status events
+- [ ] **5.3** Device registry & per-device Bearer token authentication
+- [ ] **5.4** Context-aware device routing (knowing which device/room the user spoke from and where to reply)
+- [ ] **5.5** Proactive push/notification channel & post-module audit tests
 
 ---
 
-## Module 5: Voice Pipeline (STT, Custom ROXY TTS & Streaming) `[ ]`
+## Module 6: Voice Pipeline (STT, Custom ROXY TTS & Streaming) `[ ]`
 > Give ROXY her signature voice, low-latency streaming audio, and smooth conversation flow (`IDEA-002`).
-- [ ] **5.1** Voice Activity Detection (VAD) & low-latency Speech-to-Text (STT) integration
-- [ ] **5.2** Custom ROXY female TTS integration (warm, admiring, subtle flirty accent/cadence, tunable speed/emotion)
-- [ ] **5.3** Sentence-by-sentence LLM → TTS streaming pipeline to minimize response latency (<1.5s target)
-- [ ] **5.4** Barge-in / interruption handling, audio format negotiation, and post-module audit tests
+- [ ] **6.1** Voice Activity Detection (VAD) & low-latency Speech-to-Text (STT) integration
+- [ ] **6.2** Custom ROXY female TTS integration (warm, admiring, subtle flirty accent/cadence, tunable speed/emotion)
+- [ ] **6.3** Sentence-by-sentence LLM → TTS streaming pipeline to minimize response latency (<1.5s target)
+- [ ] **6.4** Barge-in / interruption handling, audio format negotiation, and post-module audit tests
 
 ---
 
-## Module 6: Everyday Tasks & Daily Automation Suite `[ ]`
+## Module 7: Everyday Tasks & Daily Automation Suite `[ ]`
 > Populate and build the user's daily-life capabilities one cohesive batch at a time (`IDEA-001`).
-- [ ] **6.1** Core daily essentials (Reminders, timers, alarms, daily briefings, quick notes)
-- [ ] **6.2** Personal productivity integrations (Google Calendar, Gmail/Email triage, To-do/Task management)
-- [ ] **6.3** Web search, real-time info, and research assistant tools
-- [ ] **6.4** Windows Laptop lightweight companion actions (app launch, media, clipboard/files with Tier 2 confirmations)
-- [ ] **6.5** Scheduled proactive routines & post-module audit tests
+- [ ] **7.1** Core daily essentials (Reminders, timers, alarms, daily briefings, quick notes)
+- [ ] **7.2** Personal productivity integrations (Google Calendar, Gmail/Email triage, To-do/Task management)
+- [ ] **7.3** Web search, real-time info, and research assistant tools
+- [ ] **7.4** Windows Laptop lightweight companion actions (app launch, media, clipboard/files with Tier 2 confirmations)
+- [ ] **7.5** Scheduled proactive routines & post-module audit tests
 
 ---
 
-## Module 7: Device Clients & External Bridge Connectors `[ ]`
+## Module 8: Device Clients & External Bridge Connectors `[ ]`
 > Connect each target device cleanly to the ROXY Gateway.
-- [ ] **7.1** **Samsung S26 Ultra (Android):** Mobile companion app / background voice & notification bridge
-- [ ] **7.2** **Google Android TV:** TV control adapter (ADB / Cast / Android TV Remote / media & app control)
-- [ ] **7.3** **Amazon Echo Dot Connector:** Standardized webhook/adapter contract for the user's Echo Dot setup
-- [ ] **7.4** **Ray-Ban Meta Glasses Connector:** Standardized audio/event contract for the user's existing Ray-Ban Meta project
-- [ ] **7.5** **Windows Laptop Client:** Lightweight tray/hotkey client & post-module audit tests
+- [ ] **8.1** **Samsung S26 Ultra (Android):** Mobile companion app / background voice & notification bridge
+- [ ] **8.2** **Google Android TV:** TV control adapter (ADB / Cast / Android TV Remote / media & app control)
+- [ ] **8.3** **Amazon Echo Dot Connector:** Standardized webhook/adapter contract for the user's Echo Dot setup
+- [ ] **8.4** **Ray-Ban Meta Glasses Connector:** Standardized audio/event contract for the user's existing Ray-Ban Meta project
+- [ ] **8.5** **Windows Laptop Client:** Lightweight tray/hotkey client & post-module audit tests
 
 ---
 
-## Module 8: Cloud Deployment, Hardening & Full Issue Audit `[ ]`
+## Module 9: Cloud Deployment, Hardening & Full Issue Audit `[ ]`
 > Deploy ROXY to the cloud so the Windows laptop stays unloaded, secure remote access, add optional free/open-weight cloud fallback, and audit every open issue.
-- [ ] **8.1** Containerization (`Dockerfile` / `docker-compose`) & cloud hosting deployment (VPS / Cloud Run / Railway / Fly.io)
-- [ ] **8.2** Secure remote networking (HTTPS/WSS, Tailscale or Cloudflare Tunnel, secret rotation)
-- [ ] **8.3** Optional free/open-weight cloud provider plug-in (e.g., OpenAI-compatible Groq/Gemma fallback when Google AI Studio capacity permits) & rate limiting
-- [ ] **8.4** Full audit & resolution of every remaining `OPEN` issue in `docs/ISSUES_AND_DECISIONS.md`
+- [ ] **9.1** Containerization (`Dockerfile` / `docker-compose`) & cloud hosting deployment (VPS / Cloud Run / Railway / Fly.io)
+- [ ] **9.2** Secure remote networking (HTTPS/WSS, Tailscale or Cloudflare Tunnel, secret rotation)
+- [ ] **9.3** Optional free/open-weight cloud provider plug-in (e.g., OpenAI-compatible Groq/Gemma fallback when Google AI Studio capacity permits) & rate limiting (`IDEA-003`)
+- [ ] **9.4** Full audit & resolution of every remaining `OPEN` issue in `docs/ISSUES_AND_DECISIONS.md`

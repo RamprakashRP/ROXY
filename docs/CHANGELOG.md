@@ -4,6 +4,14 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Roadmap & Rules Update] — 2026-12-16
+### Added / Changed
+- Added mandatory **Smart Roadmap Placement** rule to `.agents/rules/03-documentation-and-logging.md` requiring a full review of `docs/MODULES_ROADMAP.md` titles and dependencies before logging any new feature/idea, inserting or nesting it in the optimal order.
+- Logged `IDEA-004` (**Personal Customization & User Identity Onboarding**) in `docs/IDEAS_AND_FUTURE_MODULES.md` and inserted it as **Module 4** in `docs/MODULES_ROADMAP.md` (after Module 3 Unified Memory and before Module 5 Device Gateway), shifting Gateway -> Module 5, Voice -> Module 6, Everyday Tasks -> Module 7, Device Clients -> Module 8, and Cloud Deployment -> Module 9.
+- Documented placement rationale in `docs/ISSUES_AND_DECISIONS.md` (`DEC-011`) and aligned cross-references across `IDEA-001`..`IDEA-004`.
+
+---
+
 ## [Module 2] — 2026-12-16
 ### Added / Changed
 - Reordered roadmap per user priority to promote Inference Optimization to **Module 2** (`docs/MODULES_ROADMAP.md`), shifting Memory -> Module 3, Gateway -> Module 4, Voice -> Module 5, Everyday Tasks -> Module 6, Device Clients -> Module 7, Cloud Deployment & Final Audit -> Module 8.
