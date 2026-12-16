@@ -29,6 +29,15 @@ from roxy.brain.engine import RoxyBrain
 from roxy.brain.router import RouteTier
 from roxy.config import RoxySettings, get_settings
 from roxy.gateway.arbitrator import DeviceContextArbitrator
+from roxy.gateway.bridges import (
+    EchoDotBridgeRequest,
+    RayBanMetaBridgeRequest,
+    RayBanMetaBridgeResponse,
+    S26UltraBridgeRequest,
+    S26UltraBridgeResponse,
+    build_alexa_response,
+    extract_echo_utterance,
+)
 from roxy.gateway.connections import ConnectionManager
 from roxy.gateway.registry import AuthenticatedDevice, DeviceRegistryStore
 from roxy.gateway.schemas import (
@@ -46,7 +55,7 @@ from roxy.gateway.schemas import (
     VoiceTranscribeResponse,
 )
 from roxy.tasks.scheduler import ProactiveTaskScheduler
-from roxy.voice.pipeline import VoicePipeline
+from roxy.voice.pipeline import VoicePipeline, clean_for_speech
 from roxy.voice.stt import (
     GeminiAudioSTT,
     GroqWhisperSTT,
@@ -431,6 +440,242 @@ def create_app(
             }
             for a in actions
         ]
+
+    @app.get("/v1/bridges/contracts", dependencies=[Depends(require_admin_or_device)])
+    async def bridge_contracts() -> dict[str, Any]:
+        """Machine-readable integration contract for external device projects."""
+        return {
+            "auth_header": "Authorization: Bearer <device_token>",
+            "bridges": {
+                "echo_dot": {
+                    "endpoint": "POST /v1/bridges/echo-dot",
+                    "accepts": ["Alexa Skills Kit JSON", "{'utterance': '...'}"],
+                    "returns": "Alexa v1.0 PlainText response envelope",
+                },
+                "rayban_meta": {
+                    "endpoint": "POST /v1/bridges/rayban-meta",
+                    "accepts": ["text or audio_base64 (WAV/PCM16)", "include_audio (bool)"],
+                    "returns": "reply_text + speakable_text + optional MP3 audio_base64",
+                },
+                "s26_ultra": {
+                    "endpoint": "POST /v1/bridges/s26-ultra",
+                    "accepts": ["text or audio_base64", "include_audio (bool)"],
+                    "returns": "reply_text + pending_notifications + queued_phone_actions",
+                },
+                "android_tv": {
+                    "endpoint": "GET /v1/devices/google-android-tv/actions",
+                    "adapter": "roxy.clients.android_tv.AndroidTVAdapter",
+                },
+                "windows_laptop": {
+                    "sdk": "roxy.clients.windows_laptop.WindowsLaptopClient",
+                },
+            },
+        }
+
+    @app.post("/v1/bridges/echo-dot")
+    async def echo_dot_bridge(
+        req: EchoDotBridgeRequest,
+        device: Annotated[AuthenticatedDevice, Depends(require_device)],
+    ) -> dict[str, Any]:
+        kind, utterance = extract_echo_utterance(req)
+        if kind == "launch":
+            return build_alexa_response(
+                f"Roxy is listening, {roxy_brain.persona.honorific}. What do you need?",
+                should_end_session=False,
+                meta={"route_tier": "local"},
+            )
+        if kind == "session_end":
+            return build_alexa_response(
+                f"Anytime, {roxy_brain.persona.honorific}.",
+                should_end_session=True,
+                meta={"route_tier": "local"},
+            )
+        if not utterance:
+            raise HTTPException(status_code=400, detail="Missing Echo Dot utterance or Alexa slot")
+
+        # Pin to fast tier on Echo Dot to respect Alexa's ~8s response timeout
+        gw_req = GatewayMessageRequest(
+            text=utterance,
+            device_id=device.device_id,
+            device_type="echo-dot",
+            room=req.room if req.room is not None else device.room,
+            modality="voice_transcript",
+            force_tier="fast",
+        )
+        resp = await _execute_turn(device, gw_req)
+        spoken = clean_for_speech(resp.reply_text)
+        return build_alexa_response(
+            spoken,
+            should_end_session=False,
+            meta={
+                "route_tier": resp.route_tier,
+                "tokens_used": resp.tokens_used,
+                "deduplicated": resp.deduplicated,
+            },
+        )
+
+    async def _resolve_bridge_text(
+        *,
+        text: str | None,
+        audio_b64: str | None,
+        mime_type: str,
+        sample_rate: int,
+    ) -> tuple[str | None, bool]:
+        cleaned = (text or "").strip()
+        if cleaned:
+            return cleaned, False
+        if not audio_b64:
+            raise HTTPException(status_code=400, detail="Provide either text or audio_base64")
+        try:
+            raw_audio = base64.b64decode(audio_b64, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise HTTPException(status_code=400, detail="Invalid base64 audio payload") from exc
+        trans = await v_transcriber.transcribe_audio(
+            raw_audio,
+            mime_type=mime_type,
+            sample_rate=sample_rate,
+        )
+        if trans.filtered_as_silence or not trans.text:
+            return None, True
+        return trans.text, False
+
+    @app.post("/v1/bridges/rayban-meta", response_model=RayBanMetaBridgeResponse)
+    async def rayban_meta_bridge(
+        req: RayBanMetaBridgeRequest,
+        device: Annotated[AuthenticatedDevice, Depends(require_device)],
+    ) -> RayBanMetaBridgeResponse:
+        utterance, silenced = await _resolve_bridge_text(
+            text=req.text,
+            audio_b64=req.audio_base64,
+            mime_type=req.mime_type,
+            sample_rate=req.sample_rate,
+        )
+        if silenced or utterance is None:
+            return RayBanMetaBridgeResponse(
+                reply_text="",
+                speakable_text="",
+                route_tier="vad_filtered",
+                tokens_used=0,
+                silence_filtered=True,
+            )
+
+        gw_req = GatewayMessageRequest(
+            text=utterance,
+            device_id=device.device_id,
+            device_type="rayban-meta",
+            room=req.room if req.room is not None else device.room,
+            modality="voice_transcript",
+        )
+        resp = await _execute_turn(device, gw_req)
+        spoken = clean_for_speech(resp.reply_text)
+        audio_b64_out: str | None = None
+        mime_out: str | None = None
+        active_preset: str | None = None
+
+        if req.include_audio and not resp.deduplicated and spoken:
+            try:
+                audio_bytes, _ = await v_pipeline.synthesize_text(
+                    spoken,
+                    preset_id=req.preset_id,
+                )
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            audio_b64_out = base64.b64encode(audio_bytes).decode("ascii")
+            mime_out = "audio/mpeg"
+            active_preset = req.preset_id or v_pipeline.default_preset_id
+
+        return RayBanMetaBridgeResponse(
+            reply_text=resp.reply_text,
+            speakable_text=spoken,
+            route_tier=resp.route_tier,
+            tokens_used=resp.tokens_used,
+            deduplicated=resp.deduplicated,
+            silence_filtered=False,
+            audio_base64=audio_b64_out,
+            mime_type=mime_out,
+            preset_id=active_preset,
+        )
+
+    @app.post("/v1/bridges/s26-ultra", response_model=S26UltraBridgeResponse)
+    async def s26_ultra_bridge(
+        req: S26UltraBridgeRequest,
+        device: Annotated[AuthenticatedDevice, Depends(require_device)],
+    ) -> S26UltraBridgeResponse:
+        utterance, silenced = await _resolve_bridge_text(
+            text=req.text,
+            audio_b64=req.audio_base64,
+            mime_type=req.mime_type,
+            sample_rate=req.sample_rate,
+        )
+        pending_notifs = [
+            n.model_dump(mode="json")
+            for n in registry_store.pop_pending_notifications(device.device_id)
+        ]
+        queued_calls = [
+            {
+                "action_id": a.action_id,
+                "action_type": a.action_type,
+                "payload": a.payload,
+                "created_at": a.created_at,
+            }
+            for a in roxy_brain.tasks.pop_queued_device_actions("samsung-s26-ultra")
+        ]
+
+        if silenced or utterance is None:
+            return S26UltraBridgeResponse(
+                reply_text="",
+                route_tier="vad_filtered",
+                tokens_used=0,
+                silence_filtered=True,
+                pending_notifications=pending_notifs,
+                queued_phone_actions=queued_calls,
+            )
+
+        gw_req = GatewayMessageRequest(
+            text=utterance,
+            device_id=device.device_id,
+            device_type="samsung-s26-ultra",
+            room=req.room if req.room is not None else device.room,
+            modality="voice_transcript" if req.audio_base64 else "text",
+        )
+        resp = await _execute_turn(device, gw_req)
+
+        # Pop any newly queued phone calls if this turn confirmed one
+        queued_calls.extend(
+            {
+                "action_id": a.action_id,
+                "action_type": a.action_type,
+                "payload": a.payload,
+                "created_at": a.created_at,
+            }
+            for a in roxy_brain.tasks.pop_queued_device_actions("samsung-s26-ultra")
+        )
+
+        audio_b64_out: str | None = None
+        mime_out: str | None = None
+        if req.include_audio and not resp.deduplicated:
+            try:
+                audio_bytes, _ = await v_pipeline.synthesize_text(
+                    resp.reply_text,
+                    preset_id=req.preset_id,
+                )
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            audio_b64_out = base64.b64encode(audio_bytes).decode("ascii")
+            mime_out = "audio/mpeg"
+
+        return S26UltraBridgeResponse(
+            reply_text=resp.reply_text,
+            route_tier=resp.route_tier,
+            tokens_used=resp.tokens_used,
+            deduplicated=resp.deduplicated,
+            silence_filtered=False,
+            pending_confirmation=resp.pending_confirmation,
+            audio_base64=audio_b64_out,
+            mime_type=mime_out,
+            pending_notifications=pending_notifs,
+            queued_phone_actions=queued_calls,
+        )
 
     @app.get("/v1/voice/presets", dependencies=[Depends(require_admin_or_device)])
     async def list_voice_presets() -> dict[str, Any]:

@@ -23,6 +23,7 @@
 - **Changelog:** [docs/CHANGELOG.md](docs/CHANGELOG.md)
 - **Issues & Decisions Log:** [docs/ISSUES_AND_DECISIONS.md](docs/ISSUES_AND_DECISIONS.md)
 - **Ideas & Future Modules:** [docs/IDEAS_AND_FUTURE_MODULES.md](docs/IDEAS_AND_FUTURE_MODULES.md)
+- **Device Integration Guide:** [docs/DEVICE_INTEGRATION_GUIDE.md](docs/DEVICE_INTEGRATION_GUIDE.md)
 
 ---
 

@@ -4,6 +4,25 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Module 8] — 2026-12-16
+### Added / Changed
+- Built `src/roxy/clients/` package:
+  - `sdk.py`: Reusable lightweight `RoxyDeviceClient` HTTP client SDK for device bridges.
+  - `android_tv.py`: `AndroidTVAdapter` mapping ROXY TV intents (`on`/`off`/`play`/`pause`/`mute`/`volume_up`/`volume_down`) to allowlisted `adb shell input keyevent` commands without `shell=True`.
+  - `windows_laptop.py`: Minimal-footprint `WindowsLaptopClient` for HP OMEN 16 with `safe_open_url` scheme validation.
+- Built `src/roxy/gateway/bridges.py` and wired 4 bridge endpoints into `src/roxy/gateway/app.py`:
+  - `POST /v1/bridges/echo-dot` (Alexa Skills Kit v1.0 `LaunchRequest`/`IntentRequest`/`SessionEndedRequest` + simple utterance webhook, fast-tier pinned for Alexa's 8s timeout).
+  - `POST /v1/bridges/rayban-meta` (text/WAV audio -> VAD -> Brain -> MP3 `audio_base64` with priority `100` bedroom arbitration).
+  - `POST /v1/bridges/s26-ultra` (single-round-trip mobile companion returning reply, optional MP3 audio, pending proactive notifications, and confirmed phone call actions).
+  - `GET /v1/bridges/contracts` + `docs/DEVICE_INTEGRATION_GUIDE.md`.
+- Added 4 comprehensive device bridge, dedup, ADB safety, and SDK tests in `tests/test_module8_clients.py` (61 total tests).
+
+### Verification
+- `.\.venv\Scripts\python.exe -m pytest -v` — 61 passed.
+- `.\.venv\Scripts\ruff.exe check src tests` — 0 errors.
+
+---
+
 ## [Module 7] — 2026-12-16
 ### Added / Changed
 - Built `src/roxy/tasks/` package (`store.py`, `scheduler.py`, `web_deals.py`):

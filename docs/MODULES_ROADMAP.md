@@ -84,13 +84,13 @@ ROXY is built **one cohesive module at a time**. Each module groups related subp
 
 ---
 
-## Module 8: Device Clients & External Bridge Connectors `[ ]`
+## Module 8: Device Clients & External Bridge Connectors `[x]`
 > Connect each target device cleanly to the ROXY Gateway.
-- [ ] **8.1** **Samsung S26 Ultra (Android):** Mobile companion app / background voice & notification bridge
-- [ ] **8.2** **Google Android TV:** TV control adapter (ADB / Cast / Android TV Remote / media & app control)
-- [ ] **8.3** **Amazon Echo Dot Connector:** Standardized webhook/adapter contract for the user's Echo Dot setup
-- [ ] **8.4** **Ray-Ban Meta Glasses Connector:** Standardized audio/event contract for the user's existing Ray-Ban Meta project
-- [ ] **8.5** **Windows Laptop Client:** Lightweight tray/hotkey client & post-module audit tests
+- [x] **8.1** **Samsung S26 Ultra (Android):** Mobile companion bridge endpoint (`POST /v1/bridges/s26-ultra`) & Android/Tasker contract
+- [x] **8.2** **Google Android TV:** TV control adapter (`AndroidTVAdapter` ADB keyevents + queue worker)
+- [x] **8.3** **Amazon Echo Dot Connector:** Standardized Alexa Skills Kit + webhook adapter (`POST /v1/bridges/echo-dot`)
+- [x] **8.4** **Ray-Ban Meta Glasses Connector:** Standardized audio/text bridge (`POST /v1/bridges/rayban-meta`) for the user's existing glasses project
+- [x] **8.5** **Windows Laptop Client:** Lightweight HP OMEN 16 client (`WindowsLaptopClient`), `RoxyDeviceClient` SDK, integration guide & post-module audit tests
 
 ---
 

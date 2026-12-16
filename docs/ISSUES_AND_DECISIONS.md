@@ -156,6 +156,14 @@ This document records:
   2. *SQLite-backed tasks/calendar/deals + zero-key DuckDuckGo search + Gateway device action queue (`google-android-tv`, `samsung-s26-ultra`) ready for Module 8 hardware adapters.*
 - **Chosen Path & Why:** **Option 2.** Works immediately out of the box at \$0 extra API cost, supports offline/queued device actions, and cleanly separates brain intents (Module 7) from device drivers (Module 8).
 
+### DEC-019 — Device Bridge Endpoints + Lightweight Client SDK + Allowlisted ADB for Module 8
+- **Date:** 2026-12-16 (Module 8)
+- **Context:** User already maintains separate external device setups for Echo Dot and Ray-Ban Meta and needs clean, safe integration for Samsung S26 Ultra, Google Android TV, and HP OMEN 16 without heavy laptop apps.
+- **Options Considered:**
+  1. *Embed Android/Alexa/Meta repositories directly inside this repo* — Bloats the central brain repo and duplicates existing user projects.
+  2. *Expose dedicated Gateway bridge endpoints (`/v1/bridges/echo-dot`, `/v1/bridges/rayban-meta`, `/v1/bridges/s26-ultra`, `/v1/bridges/contracts`) + lightweight `roxy.clients` SDK, `AndroidTVAdapter`, and `WindowsLaptopClient`.*
+- **Chosen Path & Why:** **Option 2.** Clean separation of concerns, zero laptop overhead, and immediate plug-in compatibility for every external device project.
+
 ---
 
 ## Part 2: Tracked Issues (Common Anticipated Issues & Live Bugs)
@@ -177,11 +185,9 @@ This document records:
 - **Remaining Check:** Client-side AEC and TTS barge-in handling in Module 6 & Module 8.
 
 ### ISSUE-003 — Multi-Device Context & Target Routing Ambiguity
-- **Status:** `OPEN (Device arbitration & target routing added in Module 5; device adapters in Module 8)`
-- **Description:** Ambiguous commands like *"pause it"* or *"turn up the volume"* depend on which device/room the user is currently interacting with (Android TV vs. Phone vs. Laptop).
-- **Mitigation Implemented (Modules 3 & 5):**
-  - Added `session_state` tracking `last_device_id`, `last_device_type`, and `last_room` across restarts, plus `reply_target_device_id` cross-device response routing in the Gateway.
-- **Remaining Check:** Wire media-target actions in Modules 7 & 8.
+- **Status:** `RESOLVED` (Modules 3, 5, 7 & 8 — 2026-12-16)
+- **Context:** Ambiguous commands like *"pause it"* or *"turn up the volume"* depend on which device is targeted when multiple devices share `bedroom`.
+- **Resolution:** Implemented `session_state` device tracking, `reply_target_device_id` WebSocket routing, typed `device_action_queue` (`google-android-tv` vs `samsung-s26-ultra`), and dedicated per-device bridge endpoints verified in `tests/test_module7_tasks.py` and `tests/test_module8_clients.py`.
 
 ### ISSUE-004 — Persona Fatigue & Sycophancy Bias
 - **Status:** `OPEN (Mitigated in Module 1 — final check in Module 6)`
@@ -206,11 +212,9 @@ This document records:
 - **Remaining Check:** TLS/WSS termination and Tailscale/Cloudflare Tunnel deployment in Module 9.
 
 ### ISSUE-007 — Platform Constraints on Smart TV, Echo Dot & Ray-Ban Meta Bridges
-- **Status:** `OPEN` (Logged in Module 0; target resolution in Module 8)
-- **Description:** Google Android TV, Echo Dot, and Ray-Ban Meta have different payload formats, timeout limits, and media restrictions compared to a custom Android/Windows app.
-- **Planned Mitigation / Options to Evaluate:**
-  - Keep ROXY's Gateway protocol clean and build lightweight per-device adapters so platform quirks stay isolated from the core brain.
-- **Resolution:** *Pending.*
+- **Status:** `RESOLVED` (Module 8 — 2026-12-16)
+- **Context:** Google Android TV, Echo Dot (8s Alexa timeout + ASK JSON envelope), and Ray-Ban Meta have distinct payload and media needs.
+- **Resolution:** Built isolated Gateway bridges (`POST /v1/bridges/echo-dot` pinning fast tier + ASK v1.0 envelope, `POST /v1/bridges/rayban-meta` returning speakable text + MP3 `audio_base64`, `POST /v1/bridges/s26-ultra` returning notifications + confirmed phone call actions) and `AndroidTVAdapter` (`adb` keyevents), all documented in `docs/DEVICE_INTEGRATION_GUIDE.md` and verified in `tests/test_module8_clients.py`.
 
 ### ISSUE-008 — Deprecated Gemini 2.5 / Quota-Limited Gemini 4 Models on AI Studio Key
 - **Status:** `RESOLVED` (Module 1 — 2026-12-16)
@@ -353,3 +357,10 @@ This document records:
   2. Misheard voice commands must never dial contacts without confirmation.
   3. DuckDuckGo search timeouts or network drops must not crash brain turns.
 - **Resolution:** Auto-rolled past clock times to tomorrow in `parse_natural_trigger_time`, added `daily`/`weekdays` auto-advancement in `pop_due_reminders`, gated `place_phone_call` behind `TIER_2_CONFIRM` with `PersonalProfile` contact resolution, wrapped HTTP search calls in timeout + safe empty fallback, and verified all in `tests/test_module7_tasks.py`.
+
+### ISSUE-028 — Post-Module 8 Audit: Bridge Auth Isolation, ADB Injection & Unsafe Browser Schemes
+- **Status:** `RESOLVED` (Post-Module 8 Audit — 2026-12-16)
+- **Context / Risks:**
+  1. Device bridge endpoints could allow unauthenticated calls if missed by `require_device`.
+  2. Passing unvalidated command strings to `adb shell` or `webbrowser.open` could create command/URL-scheme injection risks.
+- **Resolution:** Enforced Bearer token auth on all `/v1/bridges/*` routes, strictly allowlisted ADB keyevents (`ADB_KEYEVENTS`) with `subprocess.run(..., shell=False)`, enforced `http`/`https`-only validation in `safe_open_url`, and verified all cases in `tests/test_module8_clients.py`.
