@@ -75,7 +75,7 @@ Whenever a new idea, capability, or device integration comes up, we first review
 - **Target Module:** **Shifted to Module 13** (ahead of Obsidian Module 14; shifted +1 when `IDEA-009` was inserted as Module 12 per `DEC-023`)
 - **Description:** Wrap Module 10's `/ui/` PWA inside a clean Android Trusted Web Activity (TWA) / companion wrapper for Samsung S26 Ultra and Galaxy Tab Ultra, adding Android Quick Settings tiles, lock-screen voice shortcuts, and Tasker/MacroDroid intent receivers for confirmed phone calls and proactive alarms.
 - **Dependencies & Placement Rationale:** Depends on Module 10 (`/ui/` PWA) and Module 11 (live HTTPS domain for Digital Asset Links `assetlinks.json`), while remaining independent of optional Obsidian sync (`DEC-022`, `DEC-023`).
-- **Status:** Planned as Module 13.
+- **Status:** Implemented in Module 13 (`/.well-known/assetlinks.json`, `/v1/bridges/s26-ultra/poll`, `android/twa/twa-manifest.json`, PWA shortcuts).
 
 ### IDEA-009 — Cloud Cost Guard & Inactivity Email Watchdog (~7 Days Idle Alert)
 - **Logged:** 2026-12-16 (Post-Module 11 Azure Go-Live)

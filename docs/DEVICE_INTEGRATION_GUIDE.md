@@ -25,7 +25,8 @@ Save the returned `bearer_token` securely on that device (`Authorization: Bearer
 - **Single-Round-Trip Bridge:** `POST /v1/bridges/s26-ultra`
   - Send `{"text": "...", "include_audio": true}` or `{"audio_base64": "...", "mime_type": "audio/wav"}`.
   - Returns `reply_text`, optional `audio_base64` (MP3), `pending_confirmation`, `pending_notifications`, and `queued_phone_actions` (confirmed `place_phone_call` commands ready for Android `ACTION_CALL` / `Intent.ACTION_DIAL`).
-- **Real-Time Socket:** `WS /v1/ws?token=<token>` for instant proactive alarms/briefings and streaming voice.
+- **Zero-LLM Background Poll:** `GET /v1/bridges/s26-ultra/poll` returns `pending_notifications` + `queued_phone_actions` cleanly for Tasker/MacroDroid without waking the LLM or resetting the Module 12 inactivity watchdog.
+- **Real-Time Socket & TWA Wrapper:** `WS /v1/ws?token=<token>` + TWA/Quick-Trigger setup in [docs/ANDROID_COMPANION_GUIDE.md](ANDROID_COMPANION_GUIDE.md).
 
 ---
 

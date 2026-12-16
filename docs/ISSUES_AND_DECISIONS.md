@@ -421,3 +421,11 @@ This document records:
   2. Running `evaluate_and_notify` every 30s once idle could spam dozens of emails unless cooldown deduplication is persisted.
   3. Blocking `smtplib.SMTP_SSL` / `httpx` network calls directly inside `async def _scheduler_loop()` would stall FastAPI WebSockets.
 - **Resolution:** Restricted `watchdog.record_activity(...)` strictly to authenticated (`status < 400`) user routes and `_execute_turn` (explicitly excluding `/health`, `401` errors, pollers, and `/v1/watchdog/*`), enforced `roxy_inactivity_cooldown_hours` (`72h` default) resetting cleanly on new user turns, wrapped email evaluation in `anyio.to_thread.run_sync(...)`, and verified all scenarios in `tests/test_module12_watchdog.py`.
+
+### ISSUE-033 — Post-Module 13 Audit: Asset Links Rate Limiting, Background S26 Poll Resetting Watchdog & URL Cleanup
+- **Status:** `RESOLVED` (Post-Module 13 Audit — 2026-12-16)
+- **Context / Risks:**
+  1. Android TWA verification checks `/.well-known/assetlinks.json`, which could hit tight API rate limits if not exempted alongside `/ui*`.
+  2. Background Tasker/MacroDroid polling on `GET /v1/bridges/s26-ultra/poll` would reset `InactivityWatchdog` unless explicitly excluded.
+  3. Launching `/ui/?action=listen` or `?action=hud` could re-trigger on browser reload if query params stay in the address bar.
+- **Resolution:** Exempted `/.well-known/assetlinks.json` from `rate_limit_middleware`, excluded `/v1/bridges/s26-ultra/poll` from `watchdog.record_activity`, cleaned launch query params via `window.history.replaceState` inside `handleLaunchAction`, and verified all cases in `tests/test_module13_android.py`.

@@ -4,6 +4,21 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Module 13] — 2026-12-16
+### Added / Changed
+- Implemented **Native Android Companion Wrapper (TWA) & Quick Triggers**:
+  - Added Digital Asset Links route `GET /.well-known/assetlinks.json` (exempt from rate limits) and `GET /v1/android/companion-config` (`src/roxy/gateway/app.py`, `src/roxy/config.py`, `.env.example`).
+  - Added Bubblewrap-ready `android/twa/twa-manifest.json` for `dev.ramprakashraja.roxy` at `roxy.ramprakashraja.dev`.
+  - Added native Android PWA `shortcuts` (`Voice Command`, `Crimson HUD`, `Daily Briefing`) in `src/roxy/ui/manifest.webmanifest`, `?action=` deep-link launcher (`handleLaunchAction`) in `src/roxy/ui/app.js`, and `sw.js` `v4`.
+  - Added zero-LLM background poll endpoint `GET /v1/bridges/s26-ultra/poll` (sharing `_pop_s26_pending_payload` without resetting Module 12's inactivity watchdog) and documented setup in `docs/ANDROID_COMPANION_GUIDE.md` & `docs/DEVICE_INTEGRATION_GUIDE.md`.
+- Logged Post-Module 13 Audit (`ISSUE-033`) in `docs/ISSUES_AND_DECISIONS.md` and added 3 tests in `tests/test_module13_android.py` (81 total tests).
+
+### Verification
+- `.\.venv\Scripts\python.exe -m pytest -v` — 81 passed.
+- `.\.venv\Scripts\ruff.exe check src tests` — 0 errors.
+
+---
+
 ## [Module 12] — 2026-12-16
 ### Added / Changed
 - Implemented **Cloud Cost Guard & Inactivity Email Watchdog** (`src/roxy/tasks/watchdog.py`):

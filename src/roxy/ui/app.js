@@ -1253,6 +1253,32 @@ function wireEvents() {
   });
 }
 
+function handleLaunchAction() {
+  const params = new URLSearchParams(window.location.search);
+  const action = (params.get("action") || "").trim().toLowerCase();
+  if (!action) return;
+
+  if (action === "hud") {
+    $("hud-overlay")?.classList.remove("hidden");
+  } else if (action === "briefing") {
+    document.querySelector('.nav-item[data-view="tasks"]')?.click();
+  } else if (action === "listen") {
+    document.querySelector('.nav-item[data-view="chat"]')?.click();
+    setTimeout(() => {
+      if (!state.isRecording) {
+        toggleMicRecording();
+      }
+    }, 150);
+  }
+
+  try {
+    const cleanUrl = `${window.location.pathname}${window.location.hash || ""}`;
+    window.history.replaceState({}, document.title, cleanUrl);
+  } catch (_) {
+    // ignore URL cleanup error
+  }
+}
+
 async function init() {
   updateClocks();
   setInterval(updateClocks, 15000);
@@ -1265,6 +1291,7 @@ async function init() {
   if (loadCredentials()) {
     await refreshDashboardData();
     connectWebSocket();
+    handleLaunchAction();
   } else {
     openAuthModal();
   }

@@ -141,6 +141,10 @@ class RoxySettings(BaseSettings):
     roxy_smtp_from: str | None = None
     roxy_resend_api_key: SecretStr | None = None
 
+    # Native Android Companion (TWA / Digital Asset Links) (Module 13)
+    roxy_android_package_name: str = "dev.ramprakashraja.roxy"
+    roxy_android_sha256_fingerprints: list[str] = Field(default_factory=list)
+
     @property
     def effective_allowed_origins(self) -> list[str]:
         origins = [o.strip().rstrip("/") for o in self.roxy_allowed_origins if o.strip()]

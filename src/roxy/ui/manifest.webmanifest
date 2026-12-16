@@ -15,5 +15,28 @@
       "type": "image/svg+xml",
       "purpose": "any maskable"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "Voice Command",
+      "short_name": "Speak",
+      "description": "Open ROXY straight into listening mode",
+      "url": "/ui/?action=listen",
+      "icons": [{ "src": "/ui/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+    },
+    {
+      "name": "Crimson HUD",
+      "short_name": "HUD",
+      "description": "Launch ROXY full-screen Jarvis HUD",
+      "url": "/ui/?action=hud",
+      "icons": [{ "src": "/ui/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+    },
+    {
+      "name": "Daily Briefing",
+      "short_name": "Briefing",
+      "description": "View today's briefing, alarms, and calendar",
+      "url": "/ui/?action=briefing",
+      "icons": [{ "src": "/ui/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+    }
   ]
 }

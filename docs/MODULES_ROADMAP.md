@@ -133,11 +133,11 @@ ROXY is built **one cohesive module at a time**. Each module groups related subp
 
 ---
 
-## Module 13: Native Android Companion Wrapper (TWA) & Quick Triggers `[ ]`
+## Module 13: Native Android Companion Wrapper (TWA) & Quick Triggers `[x]`
 > Give ROXY native Android ergonomics on Samsung S26 Ultra and Galaxy Tab Ultra while keeping the UI powered by Module 10's PWA (`IDEA-008`).
-- [ ] **13.1** **Trusted Web Activity (TWA) / WebView Shell:** Package ROXY `/ui/` as an installable Android APK/app shell with Digital Asset Links (`/.well-known/assetlinks.json`)
-- [ ] **13.2** **Quick Settings Tile & Lock-Screen/Home Shortcuts:** Android Quick Tile / home-screen voice shortcut launching straight into listening mode
-- [ ] **13.3** **Tasker / MacroDroid OS Action Bridge:** Receiver intents for placing confirmed phone calls (`queued_phone_actions`), vibration/alarm alerts, and battery-friendly wake triggers + audit tests
+- [x] **13.1** **Trusted Web Activity (TWA) / WebView Shell:** Package ROXY `/ui/` as an installable Android APK/app shell (`android/twa/twa-manifest.json`) with Digital Asset Links (`/.well-known/assetlinks.json`) & `GET /v1/android/companion-config`
+- [x] **13.2** **Quick Settings Tile & Lock-Screen/Home Shortcuts:** Android PWA shortcuts (`Voice Command`, `Crimson HUD`, `Daily Briefing` in `manifest.webmanifest`) + `?action=` deep-link launcher (`handleLaunchAction` in `app.js`)
+- [x] **13.3** **Tasker / MacroDroid OS Action Bridge:** Zero-LLM background poll endpoint (`GET /v1/bridges/s26-ultra/poll`) for confirmed phone calls & alarms, `docs/ANDROID_COMPANION_GUIDE.md` + audit tests (`tests/test_module13_android.py`)
 
 ---
 

@@ -272,7 +272,7 @@ def create_app(
     @app.middleware("http")
     async def rate_limit_middleware(request: Request, call_next: Any) -> Any:
         path = request.url.path
-        is_exempt = path in {"/", "/health"} or path.startswith("/ui")
+        is_exempt = path in {"/", "/health", "/.well-known/assetlinks.json"} or path.startswith("/ui")
         if not is_exempt and cfg.roxy_rate_limit_per_minute > 0:
             auth = request.headers.get("authorization", "")
             client_host = request.client.host if request.client else "unknown"
@@ -289,7 +289,7 @@ def create_app(
             response.status_code < 400
             and path.startswith("/v1/")
             and not path.startswith("/v1/watchdog")
-            and path not in {"/v1/scheduler/tick", "/v1/notifications/pending"}
+            and path not in {"/v1/scheduler/tick", "/v1/notifications/pending", "/v1/bridges/s26-ultra/poll"}
             and not path.endswith("/actions")
         ):
             watchdog.record_activity(path)
@@ -795,6 +795,69 @@ def create_app(
             preset_id=active_preset,
         )
 
+    def _pop_s26_pending_payload(device_id: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        pending_notifs = [
+            n.model_dump(mode="json")
+            for n in registry_store.pop_pending_notifications(device_id)
+        ]
+        queued_calls = [
+            {
+                "action_id": a.action_id,
+                "action_type": a.action_type,
+                "payload": a.payload,
+                "created_at": a.created_at,
+            }
+            for a in roxy_brain.tasks.pop_queued_device_actions("samsung-s26-ultra")
+        ]
+        return pending_notifs, queued_calls
+
+    @app.get("/.well-known/assetlinks.json", include_in_schema=False)
+    async def android_asset_links() -> list[dict[str, Any]]:
+        """Google Digital Asset Links manifest verifying Trusted Web Activity ownership."""
+        fps = [fp.strip().upper() for fp in cfg.roxy_android_sha256_fingerprints if fp.strip()]
+        if not fps:
+            return []
+        return [
+            {
+                "relation": ["delegate_permission/common.handle_all_urls"],
+                "target": {
+                    "namespace": "android_app",
+                    "package_name": cfg.roxy_android_package_name,
+                    "sha256_cert_fingerprints": fps,
+                },
+            }
+        ]
+
+    @app.get("/v1/android/companion-config", dependencies=[Depends(require_admin_or_device)])
+    async def android_companion_config() -> dict[str, Any]:
+        """Return TWA package info and Android Quick Trigger / deep-link endpoints."""
+        base = (cfg.roxy_public_url or f"http://127.0.0.1:{cfg.roxy_gateway_port}").rstrip("/")
+        return {
+            "package_name": cfg.roxy_android_package_name,
+            "sha256_configured": bool(cfg.roxy_android_sha256_fingerprints),
+            "assetlinks_url": f"{base}/.well-known/assetlinks.json",
+            "twa_start_url": f"{base}/ui/",
+            "deep_links": {
+                "voice_listen": f"{base}/ui/?action=listen",
+                "crimson_hud": f"{base}/ui/?action=hud",
+                "daily_briefing": f"{base}/ui/?action=briefing",
+            },
+            "poll_endpoint": f"{base}/v1/bridges/s26-ultra/poll",
+            "turn_endpoint": f"{base}/v1/bridges/s26-ultra",
+        }
+
+    @app.get("/v1/bridges/s26-ultra/poll")
+    async def s26_ultra_poll(
+        device: Annotated[AuthenticatedDevice, Depends(require_device)],
+    ) -> dict[str, Any]:
+        """Zero-LLM background poll endpoint for Tasker/MacroDroid/Android Quick Actions."""
+        pending_notifs, queued_calls = _pop_s26_pending_payload(device.device_id)
+        return {
+            "device_id": device.device_id,
+            "pending_notifications": pending_notifs,
+            "queued_phone_actions": queued_calls,
+        }
+
     @app.post("/v1/bridges/s26-ultra", response_model=S26UltraBridgeResponse)
     async def s26_ultra_bridge(
         req: S26UltraBridgeRequest,
@@ -806,19 +869,7 @@ def create_app(
             mime_type=req.mime_type,
             sample_rate=req.sample_rate,
         )
-        pending_notifs = [
-            n.model_dump(mode="json")
-            for n in registry_store.pop_pending_notifications(device.device_id)
-        ]
-        queued_calls = [
-            {
-                "action_id": a.action_id,
-                "action_type": a.action_type,
-                "payload": a.payload,
-                "created_at": a.created_at,
-            }
-            for a in roxy_brain.tasks.pop_queued_device_actions("samsung-s26-ultra")
-        ]
+        pending_notifs, queued_calls = _pop_s26_pending_payload(device.device_id)
 
         if silenced or utterance is None:
             return S26UltraBridgeResponse(
