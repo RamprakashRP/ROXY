@@ -58,6 +58,7 @@ from roxy.gateway.schemas import (
     VoiceTranscribeRequest,
     VoiceTranscribeResponse,
 )
+from roxy.gateway.ui_routes import register_ui_routes
 from roxy.tasks.scheduler import ProactiveTaskScheduler
 from roxy.voice.pipeline import VoicePipeline, clean_for_speech
 from roxy.voice.stt import (
@@ -169,7 +170,9 @@ def create_app(
 
     @app.middleware("http")
     async def rate_limit_middleware(request: Request, call_next: Any) -> Any:
-        if request.url.path != "/health" and cfg.roxy_rate_limit_per_minute > 0:
+        path = request.url.path
+        is_exempt = path in {"/", "/health"} or path.startswith("/ui")
+        if not is_exempt and cfg.roxy_rate_limit_per_minute > 0:
             auth = request.headers.get("authorization", "")
             client_host = request.client.host if request.client else "unknown"
             key = auth[:32] if auth.lower().startswith("bearer ") else client_host
@@ -951,7 +954,11 @@ def create_app(
                         req = GatewayMessageRequest.model_validate(req_data)
                         resp = await _execute_turn(device, req)
                         await websocket.send_json(
-                            {"type": "turn_response", "payload": resp.model_dump(mode="json")}
+                            {
+                                "type": "turn_response",
+                                "payload": resp.model_dump(mode="json"),
+                                "transcript": utterance,
+                            }
                         )
                         if not resp.deduplicated:
                             turn_id = f"vturn-{uuid4().hex[:8]}"
@@ -980,6 +987,15 @@ def create_app(
             if active_audio_task and not active_audio_task.done():
                 active_audio_task.cancel()
             connections.disconnect(device.device_id, websocket)
+
+    register_ui_routes(
+        app,
+        roxy_brain=roxy_brain,
+        registry_store=registry_store,
+        connections=connections,
+        v_pipeline=v_pipeline,
+        require_device=require_device,
+    )
 
     return app
 

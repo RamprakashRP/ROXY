@@ -4,6 +4,20 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Module 10] — 2026-12-16
+### Added / Changed
+- Built the dark, responsive **Cross-Device Web UI & Installable PWA** (`src/roxy/ui/`: `index.html`, `styles.css`, `app.js`, `manifest.webmanifest`, `sw.js`, `icon.svg`) adapting cleanly across **Samsung S26 Ultra** (bottom-thumb mobile view), **Galaxy Tab S11/S12 Ultra** (2-pane + Nightstand/Desk **Jarvis HUD** overlay), and **HP OMEN 16** (3-column workstation layout with `Alt+R` voice shortcut).
+- Added `src/roxy/gateway/ui_routes.py` (`register_ui_routes`) and wired into `src/roxy/gateway/app.py`: `/ui/` static serving (redirecting `/` -> `/ui/`), `/v1/ui/bootstrap`, `/v1/ui/persona`, `/v1/ui/reminders`, `/v1/ui/deals`, `/v1/ui/tv`, `/v1/ui/memories`, `/v1/ui/profile` (strict `local_only` & `private_local_notes` redaction), and `/v1/ui/history/clear`.
+- Added pure-JS 16kHz PCM16 WAV mic capture, XSS-safe Markdown/code renderer, WebSocket reconnect queue, clickable Tier 2 confirmation cards, Libby ↔ Ava quick toggle, Barge-In stop control, and WS `voice_turn` transcript echo (`src/roxy/gateway/app.py`).
+- Updated `pyproject.toml` `[tool.setuptools.package-data]` to package `roxy/ui/*` and documented Post-Module 10 Audit (`ISSUE-029`) in `docs/ISSUES_AND_DECISIONS.md`.
+- Added 4 UI, PWA, auth, privacy, and WebSocket transcript tests in `tests/test_module10_ui.py` (69 total tests).
+
+### Verification
+- `.\.venv\Scripts\python.exe -m pytest -v` — 69 passed.
+- `.\.venv\Scripts\ruff.exe check src tests` — 0 errors.
+
+---
+
 ## [Roadmap Update — Post-Module 9] — 2026-12-16
 ### Added / Changed
 - Reviewed `docs/MODULES_ROADMAP.md` and inserted **Module 10: Cross-Device Interactive UI & Installable PWA** (`IDEA-006`) for Phone (S26 Ultra), Tablet (Galaxy Tab Ultra), and Laptop (HP OMEN 16), shifting **Obsidian Markdown Vault Sync** (`IDEA-005`) to **Module 11**.

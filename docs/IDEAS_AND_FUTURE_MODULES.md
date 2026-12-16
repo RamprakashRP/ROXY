@@ -61,7 +61,7 @@ Whenever a new idea, capability, or device integration comes up, we first review
   - **Samsung Galaxy Tab S11/S12 Ultra (Tablet):** 2-pane split UI + optional bedside/desk "Jarvis HUD" mode with live clock, briefing, deal tracker, and bedroom TV remote quick controls.
   - **HP OMEN 16 (Windows Laptop):** 3-column Edge/Chrome PWA workstation with rich code/Markdown rendering, keyboard shortcuts, Memory/Profile editor, and Token Budget meter at zero heavy desktop bloat.
 - **Dependencies & Placement Rationale:** Directly consumes Modules 5 (REST + WebSocket Gateway), 6 (Voice streaming + Libby/Ava presets), 7 (Alarms/Calendar/Deals/TV controls), and 9 (Docker serving, CORS, Bearer rotation). Placing it immediately as **Module 10** ahead of optional Obsidian sync (`Module 11`) delivers immediate daily usability on all screens (`DEC-021`).
-- **Status:** Planned as Module 10 (awaiting user green light / UI preferences to begin).
+- **Status:** Implemented in Module 10 (`/ui/` installable dark PWA + `src/roxy/gateway/ui_routes.py`).
 
 ---
 

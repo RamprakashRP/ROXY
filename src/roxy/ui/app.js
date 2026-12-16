@@ -1,0 +1,1117 @@
+const CREDS_KEY = "roxy_ui_creds_v1";
+
+const state = {
+  serverUrl: "",
+  token: "",
+  deviceId: "",
+  ws: null,
+  wsRetries: 0,
+  reconnectTimer: null,
+  ttsEnabled: true,
+  isRecording: false,
+  audioQueue: [],
+  playingAudio: null,
+  activePreset: "british_playful",
+  recordingCtx: null,
+  recordingStream: null,
+  recordingChunks: [],
+  recordingSampleRate: 48000,
+  deferredInstallPrompt: null,
+  offlineQueue: [],
+};
+
+const $ = (id) => document.getElementById(id);
+
+function getBaseUrl() {
+  return (state.serverUrl || window.location.origin).replace(/\/+$/, "");
+}
+
+function getWsUrl() {
+  const base = getBaseUrl();
+  const wsProto = base.startsWith("https://") ? "wss://" : "ws://";
+  const hostPart = base.replace(/^https?:\/\//, "");
+  return `${wsProto}${hostPart}/v1/ws?token=${encodeURIComponent(state.token)}`;
+}
+
+function showToast(msg, durationMs = 4000) {
+  const box = $("toast-container");
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.textContent = msg;
+  box.appendChild(el);
+  setTimeout(() => el.remove(), durationMs);
+}
+
+function setOrbState(mode) {
+  for (const id of ["top-orb", "mic-orb-btn", "hud-voice-btn"]) {
+    const el = $(id);
+    if (!el) continue;
+    el.classList.remove("idle", "listening", "thinking", "speaking");
+    el.classList.add(mode);
+  }
+  const hudStatus = $("hud-status-text");
+  if (hudStatus) {
+    const labels = {
+      idle: "Ready for you",
+      listening: "Listening...",
+      thinking: "Thinking...",
+      speaking: "Speaking...",
+    };
+    hudStatus.textContent = labels[mode] || "Ready for you";
+  }
+}
+
+function setConnState(status, label) {
+  const pill = $("conn-pill");
+  pill.classList.remove("online", "reconnecting", "offline");
+  pill.classList.add(status);
+  pill.textContent = label;
+  const banner = $("offline-banner");
+  if (status === "online") {
+    banner.classList.add("hidden");
+  } else if (state.token) {
+    banner.classList.remove("hidden");
+  }
+}
+
+async function apiFetch(path, options = {}) {
+  const headers = new Headers(options.headers || {});
+  if (state.token && !headers.has("Authorization")) {
+    headers.set("Authorization", `Bearer ${state.token}`);
+  }
+  if (options.body && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  const res = await fetch(`${getBaseUrl()}${path}`, { ...options, headers });
+  if (res.status === 401) {
+    openAuthModal("Session token rejected or expired. Please reconnect.");
+    throw new Error("Unauthorized");
+  }
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
+    try {
+      const errJson = await res.json();
+      detail = errJson.detail || detail;
+    } catch (_) {
+      // ignore non-JSON error
+    }
+    throw new Error(detail);
+  }
+  const ct = res.headers.get("content-type") || "";
+  return ct.includes("application/json") ? res.json() : res;
+}
+
+// --- Safe XSS-Free Rich Text & Code Renderer ---
+
+function appendInlineFormatted(parent, text) {
+  const tokenRe = /(`[^`]+`|\*\*[^*]+\*\*)/g;
+  let lastIdx = 0;
+  for (const match of text.matchAll(tokenRe)) {
+    const idx = match.index ?? 0;
+    if (idx > lastIdx) {
+      parent.appendChild(document.createTextNode(text.slice(lastIdx, idx)));
+    }
+    const token = match[0];
+    if (token.startsWith("`")) {
+      const code = document.createElement("code");
+      code.className = "inline-code";
+      code.textContent = token.slice(1, -1);
+      parent.appendChild(code);
+    } else {
+      const strong = document.createElement("strong");
+      strong.textContent = token.slice(2, -2);
+      parent.appendChild(strong);
+    }
+    lastIdx = idx + token.length;
+  }
+  if (lastIdx < text.length) {
+    parent.appendChild(document.createTextNode(text.slice(lastIdx)));
+  }
+}
+
+function renderRichText(container, rawText) {
+  const text = String(rawText || "");
+  const fenceRe = /```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g;
+  let lastIdx = 0;
+
+  for (const match of text.matchAll(fenceRe)) {
+    const idx = match.index ?? 0;
+    if (idx > lastIdx) {
+      renderParagraphLines(container, text.slice(lastIdx, idx));
+    }
+    const codeText = match[2].replace(/\n$/, "");
+    const wrapper = document.createElement("div");
+    wrapper.className = "code-block";
+
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.className = "copy-code-btn";
+    copyBtn.textContent = "Copy";
+    copyBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(codeText);
+        copyBtn.textContent = "Copied";
+        setTimeout(() => (copyBtn.textContent = "Copy"), 1400);
+      } catch (_) {
+        showToast("Clipboard permission unavailable.");
+      }
+    });
+
+    const pre = document.createElement("pre");
+    const code = document.createElement("code");
+    code.textContent = codeText;
+    pre.appendChild(code);
+    wrapper.append(copyBtn, pre);
+    container.appendChild(wrapper);
+    lastIdx = idx + match[0].length;
+  }
+
+  if (lastIdx < text.length) {
+    renderParagraphLines(container, text.slice(lastIdx));
+  }
+}
+
+function renderParagraphLines(container, chunk) {
+  const lines = chunk.split("\n");
+  lines.forEach((line, i) => {
+    appendInlineFormatted(container, line);
+    if (i < lines.length - 1) {
+      container.appendChild(document.createElement("br"));
+    }
+  });
+}
+
+// --- Chat Rendering & Interaction ---
+
+function appendChatMessage({ role, text, metaText = "", pendingConfirmation = null }) {
+  const list = $("chat-messages");
+  const welcome = list.querySelector(".welcome-card");
+  if (welcome) welcome.remove();
+
+  const row = document.createElement("div");
+  row.className = `msg-row ${role === "user" ? "user" : "assistant"}`;
+
+  const bubble = document.createElement("div");
+  bubble.className = "msg-bubble";
+  renderRichText(bubble, text);
+
+  if (pendingConfirmation && role !== "user") {
+    const card = document.createElement("div");
+    card.className = "confirm-card";
+
+    const title = document.createElement("div");
+    title.textContent = `Confirm action: ${pendingConfirmation.tool_name || "Tier 2 Action"}`;
+    card.appendChild(title);
+
+    const btns = document.createElement("div");
+    btns.className = "confirm-actions";
+
+    const approveBtn = document.createElement("button");
+    approveBtn.type = "button";
+    approveBtn.className = "btn primary chip";
+    approveBtn.textContent = "Approve";
+    approveBtn.addEventListener("click", () => {
+      card.remove();
+      sendChatText("yes");
+    });
+
+    const cancelBtn = document.createElement("button");
+    cancelBtn.type = "button";
+    cancelBtn.className = "btn danger chip";
+    cancelBtn.textContent = "Cancel";
+    cancelBtn.addEventListener("click", () => {
+      card.remove();
+      sendChatText("no");
+    });
+
+    btns.append(approveBtn, cancelBtn);
+    card.appendChild(btns);
+    bubble.appendChild(card);
+  }
+
+  row.appendChild(bubble);
+
+  if (metaText) {
+    const meta = document.createElement("div");
+    meta.className = "msg-meta";
+    meta.textContent = metaText;
+    row.appendChild(meta);
+  }
+
+  list.appendChild(row);
+  list.scrollTop = list.scrollHeight;
+}
+
+function handleTurnPayload(payload) {
+  setOrbState("idle");
+  const route = payload.route_tier || "fast";
+  const tokens = payload.tokens_used ?? 0;
+  const lat = payload.latency_ms ? `${Math.round(payload.latency_ms)}ms` : "";
+  const meta = `${route} · ${tokens} tok${lat ? " · " + lat : ""}`;
+
+  appendChatMessage({
+    role: "assistant",
+    text: payload.reply_text || "",
+    metaText: meta,
+    pendingConfirmation: payload.pending_confirmation || null,
+  });
+
+  const hudReply = $("hud-reply-box");
+  if (hudReply && !$("hud-overlay").classList.contains("hidden")) {
+    hudReply.textContent = payload.reply_text || "";
+    hudReply.classList.remove("hidden");
+  }
+
+  // Refresh lightweight counters after turns
+  refreshUsageOnly();
+}
+
+async function speakTextRest(text) {
+  if (!state.ttsEnabled || !text) return;
+  try {
+    setOrbState("speaking");
+    $("barge-in-btn").classList.remove("hidden");
+    const res = await apiFetch("/v1/voice/speak", {
+      method: "POST",
+      body: JSON.stringify({ text }),
+    });
+    const blob = await res.blob();
+    enqueueAudioBlob(blob);
+  } catch (_) {
+    setOrbState("idle");
+    $("barge-in-btn").classList.add("hidden");
+  }
+}
+
+function enqueueAudioBase64(b64, mimeType = "audio/mpeg") {
+  if (!state.ttsEnabled || !b64) return;
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  enqueueAudioBlob(new Blob([bytes], { type: mimeType }));
+}
+
+function enqueueAudioBlob(blob) {
+  state.audioQueue.push(blob);
+  if (!state.playingAudio) {
+    playNextAudio();
+  }
+}
+
+function playNextAudio() {
+  if (state.audioQueue.length === 0) {
+    state.playingAudio = null;
+    setOrbState("idle");
+    $("barge-in-btn").classList.add("hidden");
+    return;
+  }
+  const blob = state.audioQueue.shift();
+  const url = URL.createObjectURL(blob);
+  const audio = new Audio(url);
+  state.playingAudio = audio;
+  setOrbState("speaking");
+  $("barge-in-btn").classList.remove("hidden");
+
+  const finish = () => {
+    URL.revokeObjectURL(url);
+    state.playingAudio = null;
+    playNextAudio();
+  };
+  audio.addEventListener("ended", finish, { once: true });
+  audio.addEventListener("error", finish, { once: true });
+  audio.play().catch(finish);
+}
+
+function stopAllAudioAndBargeIn() {
+  state.audioQueue = [];
+  if (state.playingAudio) {
+    state.playingAudio.pause();
+    state.playingAudio = null;
+  }
+  $("barge-in-btn").classList.add("hidden");
+  setOrbState("idle");
+  if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+    state.ws.send(JSON.stringify({ type: "barge_in" }));
+  }
+}
+
+async function sendChatText(text, { speakReply = false } = {}) {
+  const clean = text.trim();
+  if (!clean) return;
+  if (!state.token) {
+    openAuthModal("Connect a device first.");
+    return;
+  }
+
+  appendChatMessage({ role: "user", text: clean });
+  setOrbState("thinking");
+  const tier = $("tier-select").value || null;
+  const reqPayload = { text: clean, force_tier: tier, modality: "text" };
+
+  if (state.ws && state.ws.readyState === WebSocket.OPEN && !speakReply) {
+    state.ws.send(JSON.stringify({ type: "turn_request", ...reqPayload }));
+    return;
+  }
+
+  try {
+    const resp = await apiFetch("/v1/chat", {
+      method: "POST",
+      body: JSON.stringify(reqPayload),
+    });
+    handleTurnPayload(resp);
+    if (speakReply || (state.ttsEnabled && (!state.ws || state.ws.readyState !== WebSocket.OPEN))) {
+      await speakTextRest(resp.reply_text);
+    }
+  } catch (err) {
+    setOrbState("idle");
+    if (String(err.message) !== "Unauthorized") {
+      state.offlineQueue.push(reqPayload);
+      showToast(`Queued message offline (${err.message})`);
+    }
+  }
+}
+
+// --- Browser 16kHz PCM16 WAV Recorder ---
+
+function encodeWav16k(floatChunks, inputRate) {
+  let totalLen = 0;
+  for (const c of floatChunks) totalLen += c.length;
+  const merged = new Float32Array(totalLen);
+  let offset = 0;
+  for (const c of floatChunks) {
+    merged.set(c, offset);
+    offset += c.length;
+  }
+
+  const targetRate = 16000;
+  const ratio = inputRate / targetRate;
+  const outLen = Math.max(1, Math.floor(merged.length / ratio));
+  const pcm = new Int16Array(outLen);
+  for (let i = 0; i < outLen; i += 1) {
+    const sample = Math.max(-1, Math.min(1, merged[Math.floor(i * ratio)] || 0));
+    pcm[i] = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
+  }
+
+  const buf = new ArrayBuffer(44 + pcm.length * 2);
+  const view = new DataView(buf);
+  const writeStr = (off, s) => {
+    for (let i = 0; i < s.length; i += 1) view.setUint8(off + i, s.charCodeAt(i));
+  };
+  writeStr(0, "RIFF");
+  view.setUint32(4, 36 + pcm.length * 2, true);
+  writeStr(8, "WAVE");
+  writeStr(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, targetRate, true);
+  view.setUint32(28, targetRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, "data");
+  view.setUint32(40, pcm.length * 2, true);
+  let byteOffset = 44;
+  for (let i = 0; i < pcm.length; i += 1) {
+    view.setInt16(byteOffset, pcm[i], true);
+    byteOffset += 2;
+  }
+  return new Uint8Array(buf);
+}
+
+function uint8ToBase64(bytes) {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+async function toggleMicRecording() {
+  if (state.isRecording) {
+    await stopMicRecording();
+  } else {
+    await startMicRecording();
+  }
+}
+
+async function startMicRecording() {
+  stopAllAudioAndBargeIn();
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    showToast("Microphone requires HTTPS or localhost.");
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AudioCtx();
+    const src = ctx.createMediaStreamSource(stream);
+    const proc = ctx.createScriptProcessor(4096, 1, 1);
+
+    state.recordingChunks = [];
+    state.recordingSampleRate = ctx.sampleRate || 48000;
+    state.recordingCtx = ctx;
+    state.recordingStream = stream;
+
+    proc.onaudioprocess = (ev) => {
+      if (!state.isRecording) return;
+      state.recordingChunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
+    };
+    src.connect(proc);
+    proc.connect(ctx.destination);
+    state.isRecording = true;
+    setOrbState("listening");
+  } catch (err) {
+    showToast(`Microphone error: ${err.message}`);
+  }
+}
+
+async function stopMicRecording() {
+  state.isRecording = false;
+  setOrbState("thinking");
+  if (state.recordingStream) {
+    state.recordingStream.getTracks().forEach((t) => t.stop());
+    state.recordingStream = null;
+  }
+  if (state.recordingCtx) {
+    await state.recordingCtx.close();
+    state.recordingCtx = null;
+  }
+
+  const wavBytes = encodeWav16k(state.recordingChunks, state.recordingSampleRate);
+  state.recordingChunks = [];
+  const audioBase64 = uint8ToBase64(wavBytes);
+
+  if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+    state.ws.send(
+      JSON.stringify({
+        type: "voice_turn",
+        audio_base64: audioBase64,
+        mime_type: "audio/wav",
+        sample_rate: 16000,
+      })
+    );
+    return;
+  }
+
+  try {
+    const trans = await apiFetch("/v1/voice/transcribe", {
+      method: "POST",
+      body: JSON.stringify({ audio_base64: audioBase64, mime_type: "audio/wav", sample_rate: 16000 }),
+    });
+    if (trans.filtered_as_silence || !trans.text) {
+      setOrbState("idle");
+      showToast("No speech detected.");
+      return;
+    }
+    await sendChatText(trans.text, { speakReply: true });
+  } catch (err) {
+    setOrbState("idle");
+    showToast(`Voice error: ${err.message}`);
+  }
+}
+
+// --- WebSocket Connection & Proactive Alerts ---
+
+function connectWebSocket() {
+  if (!state.token) return;
+  if (state.ws && state.ws.readyState === WebSocket.OPEN) return;
+  clearTimeout(state.reconnectTimer);
+  setConnState("reconnecting", "Connecting");
+
+  const ws = new WebSocket(getWsUrl());
+  state.ws = ws;
+
+  ws.addEventListener("open", () => {
+    state.wsRetries = 0;
+    setConnState("online", "Live");
+    while (state.offlineQueue.length > 0) {
+      const queued = state.offlineQueue.shift();
+      ws.send(JSON.stringify({ type: "turn_request", ...queued }));
+    }
+  });
+
+  ws.addEventListener("message", (event) => {
+    let msg;
+    try {
+      msg = JSON.parse(event.data);
+    } catch (_) {
+      return;
+    }
+    if (msg.type === "turn_response" && msg.payload) {
+      if (msg.transcript) {
+        appendChatMessage({ role: "user", text: msg.transcript });
+      }
+      handleTurnPayload(msg.payload);
+    } else if (msg.type === "silence_filtered") {
+      setOrbState("idle");
+      showToast("No speech detected.");
+    } else if (msg.type === "audio_chunk" && msg.audio_base64) {
+      enqueueAudioBase64(msg.audio_base64, msg.mime_type || "audio/mpeg");
+    } else if (msg.type === "proactive_push" && msg.payload) {
+      const p = msg.payload;
+      showToast(`${p.title}: ${p.message}`, 7000);
+      appendChatMessage({ role: "assistant", text: `**${p.title}:** ${p.message}`, metaText: "proactive" });
+      refreshDashboardData();
+    } else if (msg.type === "error") {
+      setOrbState("idle");
+      showToast(msg.detail || "Gateway error");
+    }
+  });
+
+  ws.addEventListener("close", (ev) => {
+    state.ws = null;
+    if (ev.code === 4401) {
+      setConnState("offline", "Auth failed");
+      openAuthModal("Device token invalid or revoked.");
+      return;
+    }
+    setConnState("reconnecting", "Reconnecting");
+    const delay = Math.min(15000, 1000 * 2 ** Math.min(state.wsRetries, 4));
+    state.wsRetries += 1;
+    state.reconnectTimer = setTimeout(connectWebSocket, delay);
+  });
+}
+
+// --- Bootstrap & Dashboard Hydration ---
+
+async function refreshUsageOnly() {
+  try {
+    const usage = await apiFetch("/v1/usage");
+    renderUsage(usage);
+  } catch (_) {
+    // ignore background error
+  }
+}
+
+function renderUsage(usage) {
+  const spent = usage.total_gemini_tokens ?? 0;
+  const saved = usage.estimated_tokens_saved ?? 0;
+  const budget = usage.daily_token_budget ?? 0;
+  $("usage-mini").textContent = `Tokens: ${spent} (saved ~${saved})`;
+  $("drawer-usage").textContent = `Spent: ${spent} | Saved: ~${saved} | Budget: ${budget}`;
+  $("usage-detail").textContent = `Tier 0 hits: ${usage.local_tier0_hits ?? 0} · Cache hits: ${usage.cache_hits ?? 0} · Gemini calls: ${usage.gemini_calls ?? 0} · Total tokens: ${spent}/${budget}`;
+}
+
+async function refreshDashboardData() {
+  try {
+    const data = await apiFetch("/v1/ui/bootstrap");
+    $("device-subtitle").textContent = `${data.device.device_name} (${data.device.room || "room"})`;
+    $("welcome-honorific").textContent = data.persona.honorific || "Sir";
+    $("persona-honorific").value = data.persona.honorific || "Sir";
+    $("persona-flirt").value = data.persona.flirt_level || "playful";
+    $("persona-mode").value = data.persona.response_mode || "conversational";
+
+    renderVoicePresets(data.voice);
+    renderUsage(data.usage);
+
+    $("briefing-box").textContent = data.briefing || "";
+    $("drawer-briefing").textContent = data.briefing || "";
+    $("hud-briefing-text").textContent = data.briefing || "";
+
+    renderReminders(data.reminders || []);
+    renderEvents(data.events || []);
+    renderDeals(data.deals || []);
+    renderDevices(data.devices || []);
+
+    const chatList = $("chat-messages");
+    if (data.history && data.history.length > 0 && chatList.querySelectorAll(".msg-row").length === 0) {
+      data.history.forEach((t) => {
+        appendChatMessage({
+          role: t.role,
+          text: t.text,
+          metaText: t.device_type ? `${t.device_type}` : "",
+        });
+      });
+    }
+
+    const [profData, memData] = await Promise.all([
+      apiFetch("/v1/ui/profile"),
+      apiFetch("/v1/ui/memories"),
+    ]);
+    renderSafeProfile(profData);
+    renderMemories(memData.memories || []);
+  } catch (err) {
+    if (String(err.message) !== "Unauthorized") {
+      showToast(`Sync failed: ${err.message}`);
+    }
+  }
+}
+
+function renderVoicePresets(voice) {
+  state.activePreset = voice.active_preset;
+  const activeObj = (voice.presets || []).find((p) => p.preset_id === voice.active_preset);
+  $("active-voice-label").textContent = activeObj ? activeObj.label.split(" ")[0] : voice.active_preset;
+
+  const grid = $("voice-presets-grid");
+  grid.innerHTML = "";
+  (voice.presets || []).forEach((p) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `preset-card ${p.preset_id === voice.active_preset ? "active" : ""}`;
+
+    const title = document.createElement("strong");
+    title.textContent = p.label;
+    const sub = document.createElement("div");
+    sub.className = "small muted";
+    sub.textContent = p.description;
+    btn.append(title, sub);
+
+    btn.addEventListener("click", async () => {
+      const updated = await apiFetch("/v1/voice/presets/select", {
+        method: "POST",
+        body: JSON.stringify({ preset_id: p.preset_id }),
+      });
+      showToast(`Voice switched to ${updated.label}`);
+      refreshDashboardData();
+    });
+    grid.appendChild(btn);
+  });
+}
+
+function renderReminders(reminders) {
+  const list = $("reminders-list");
+  list.innerHTML = "";
+  if (reminders.length === 0) {
+    list.textContent = "None pending.";
+    $("drawer-reminders").textContent = "None pending.";
+    return;
+  }
+  $("drawer-reminders").textContent = reminders.slice(0, 3).map((r) => `• ${r.title}`).join("\n");
+  reminders.forEach((r) => {
+    const row = document.createElement("div");
+    row.className = "item-row";
+    const info = document.createElement("div");
+    info.textContent = `[${r.kind}] ${r.title} (${r.trigger_at.slice(0, 16).replace("T", " ")})`;
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "btn chip danger";
+    del.textContent = "Dismiss";
+    del.addEventListener("click", async () => {
+      await apiFetch(`/v1/ui/reminders/${encodeURIComponent(r.id)}`, { method: "DELETE" });
+      refreshDashboardData();
+    });
+    row.append(info, del);
+    list.appendChild(row);
+  });
+}
+
+function renderEvents(events) {
+  const list = $("events-list");
+  list.innerHTML = "";
+  if (events.length === 0) {
+    list.textContent = "No upcoming events.";
+    return;
+  }
+  events.forEach((e) => {
+    const row = document.createElement("div");
+    row.className = "item-row";
+    row.textContent = `${e.title} — ${e.start_at.slice(0, 16).replace("T", " ")}`;
+    list.appendChild(row);
+  });
+}
+
+function renderDeals(deals) {
+  const list = $("deals-list");
+  list.innerHTML = "";
+  if (deals.length === 0) {
+    list.textContent = "No deals watched yet.";
+    return;
+  }
+  deals.forEach((d) => {
+    const row = document.createElement("div");
+    row.className = "item-row";
+    const price = d.max_price ? ` <= ${d.max_price} ${d.currency}` : "";
+    const txt = document.createElement("div");
+    txt.textContent = `${d.item_name}${price} (${d.category})`;
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "btn chip danger";
+    del.textContent = "Remove";
+    del.addEventListener("click", async () => {
+      await apiFetch(`/v1/ui/deals/${encodeURIComponent(d.id)}`, { method: "DELETE" });
+      refreshDashboardData();
+    });
+    row.append(txt, del);
+    list.appendChild(row);
+  });
+}
+
+function renderDevices(devices) {
+  const list = $("devices-list");
+  list.innerHTML = "";
+  if (devices.length === 0) {
+    list.textContent = "No registered devices.";
+    return;
+  }
+  devices.forEach((d) => {
+    const row = document.createElement("div");
+    row.className = "item-row";
+    const left = document.createElement("div");
+    left.textContent = `${d.device_name} (${d.device_type} · ${d.room || "unknown"})`;
+    const badge = document.createElement("span");
+    badge.className = `status-pill ${d.online ? "online" : "offline"}`;
+    badge.textContent = d.online ? "Online" : "Idle";
+    row.append(left, badge);
+    list.appendChild(row);
+  });
+}
+
+function renderSafeProfile(prof) {
+  $("redacted-badge").textContent = `${prof.redacted_local_only_count || 0} local-only hidden`;
+  const box = $("profile-summary");
+  const lines = [];
+  if (prof.identity?.preferred_name || prof.identity?.full_name) {
+    lines.push(`Name: ${prof.identity.preferred_name || prof.identity.full_name}`);
+  }
+  if (prof.identity?.location) lines.push(`Location: ${prof.identity.location}`);
+  if (prof.identity?.occupation_or_role) lines.push(`Role: ${prof.identity.occupation_or_role}`);
+  if (prof.goals?.length) lines.push(`Goals (${prof.goals.length}): ${prof.goals.map((g) => g.title).slice(0, 4).join(", ")}`);
+  if (prof.people?.length) lines.push(`People (${prof.people.length}): ${prof.people.map((p) => p.name).slice(0, 6).join(", ")}`);
+  box.textContent = lines.length ? lines.join("\n") : "No cloud-safe profile summary populated yet.";
+  box.style.whiteSpace = "pre-line";
+}
+
+function renderMemories(memories) {
+  const list = $("memories-list");
+  list.innerHTML = "";
+  if (memories.length === 0) {
+    list.textContent = "No saved memories.";
+    return;
+  }
+  memories.forEach((m) => {
+    const row = document.createElement("div");
+    row.className = "item-row";
+    const info = document.createElement("div");
+    info.className = "small";
+    info.textContent = `[${m.kind}] ${m.content}`;
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "btn chip danger";
+    del.textContent = "Forget";
+    del.addEventListener("click", async () => {
+      await apiFetch(`/v1/ui/memories/${encodeURIComponent(m.id)}`, { method: "DELETE" });
+      refreshDashboardData();
+    });
+    row.append(info, del);
+    list.appendChild(row);
+  });
+}
+
+// --- Auth & Pairing ---
+
+function detectDevicePreset() {
+  const ua = navigator.userAgent.toLowerCase();
+  const w = window.innerWidth;
+  if (ua.includes("android") && w < 768) {
+    return { id: "s26-ultra-web", type: "samsung-s26-ultra", name: "Samsung S26 Ultra Web" };
+  }
+  if (ua.includes("android") || (ua.includes("ipad") && w >= 768)) {
+    return { id: "tab-ultra-web", type: "samsung-tab-ultra", name: "Galaxy Tab Ultra Web" };
+  }
+  return { id: "omen16-web", type: "windows-laptop", name: "HP OMEN 16 Web" };
+}
+
+function openAuthModal(errMsg = "") {
+  const preset = detectDevicePreset();
+  $("pair-device-id").value = state.deviceId || preset.id;
+  $("pair-device-type").value = preset.type;
+  $("pair-device-name").value = preset.name;
+  $("server-url-input").value = state.serverUrl || window.location.origin;
+  $("pair-server-url-input").value = state.serverUrl || window.location.origin;
+
+  const errEl = $("auth-error");
+  if (errMsg) {
+    errEl.textContent = errMsg;
+    errEl.classList.remove("hidden");
+  } else {
+    errEl.classList.add("hidden");
+  }
+  $("auth-modal").classList.remove("hidden");
+}
+
+function saveCredentials({ serverUrl, token, deviceId }) {
+  state.serverUrl = serverUrl.trim().replace(/\/+$/, "");
+  state.token = token.trim();
+  state.deviceId = deviceId || "";
+  localStorage.setItem(CREDS_KEY, JSON.stringify({ serverUrl: state.serverUrl, token: state.token, deviceId: state.deviceId }));
+}
+
+function loadCredentials() {
+  try {
+    const raw = localStorage.getItem(CREDS_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    if (!parsed.token) return false;
+    state.serverUrl = parsed.serverUrl || "";
+    state.token = parsed.token;
+    state.deviceId = parsed.deviceId || "";
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+// --- Clock & Initialization ---
+
+function updateClocks() {
+  const now = new Date();
+  const hhmm = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const dateStr = now.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
+  $("hud-clock").textContent = hhmm;
+  $("hud-date").textContent = dateStr;
+  $("drawer-clock").textContent = hhmm;
+}
+
+function wireEvents() {
+  // Navigation tabs
+  document.querySelectorAll(".nav-item").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".nav-item").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
+      btn.classList.add("active");
+      $(`view-${btn.dataset.view}`).classList.add("active");
+    });
+  });
+
+  // Auth modal tab toggle
+  document.querySelectorAll("[data-auth-tab]").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      document.querySelectorAll("[data-auth-tab]").forEach((t) => t.classList.remove("active"));
+      tab.classList.add("active");
+      const isToken = tab.dataset.authTab === "token";
+      $("token-login-form").classList.toggle("hidden", !isToken);
+      $("pair-device-form").classList.toggle("hidden", isToken);
+    });
+  });
+
+  $("token-login-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    saveCredentials({
+      serverUrl: $("server-url-input").value,
+      token: $("token-input").value,
+      deviceId: state.deviceId,
+    });
+    $("token-input").value = "";
+    $("auth-modal").classList.add("hidden");
+    await refreshDashboardData();
+    connectWebSocket();
+  });
+
+  $("pair-device-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const base = ($("pair-server-url-input").value || window.location.origin).trim().replace(/\/+$/, "");
+    const adminKey = $("pair-admin-key").value.trim();
+    const payload = {
+      device_id: $("pair-device-id").value.trim(),
+      device_type: $("pair-device-type").value,
+      device_name: $("pair-device-name").value.trim(),
+      room: $("pair-device-room").value.trim() || "bedroom",
+    };
+    try {
+      const res = await fetch(`${base}/v1/devices/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Admin-Key": adminKey },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || `HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      $("pair-admin-key").value = "";
+      saveCredentials({ serverUrl: base, token: data.bearer_token, deviceId: data.device.device_id });
+      $("auth-modal").classList.add("hidden");
+      showToast(`Paired ${data.device.device_name}`);
+      await refreshDashboardData();
+      connectWebSocket();
+    } catch (err) {
+      $("auth-error").textContent = `Pairing failed: ${err.message}`;
+      $("auth-error").classList.remove("hidden");
+    }
+  });
+
+  $("chat-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const input = $("chat-input");
+    const txt = input.value;
+    input.value = "";
+    input.style.height = "auto";
+    await sendChatText(txt);
+  });
+
+  $("chat-input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      $("chat-form").requestSubmit();
+    }
+  });
+
+  $("chat-input").addEventListener("input", (e) => {
+    e.target.style.height = "auto";
+    e.target.style.height = `${Math.min(e.target.scrollHeight, 130)}px`;
+  });
+
+  document.querySelectorAll(".quick-prompt").forEach((btn) => {
+    btn.addEventListener("click", () => sendChatText(btn.dataset.prompt || ""));
+  });
+
+  $("mic-orb-btn").addEventListener("click", toggleMicRecording);
+  $("hud-voice-btn").addEventListener("click", toggleMicRecording);
+  $("barge-in-btn").addEventListener("click", stopAllAudioAndBargeIn);
+  $("settings-btn").addEventListener("click", () => openAuthModal());
+
+  $("tts-toggle-btn").addEventListener("click", () => {
+    state.ttsEnabled = !state.ttsEnabled;
+    $("tts-toggle-label").textContent = state.ttsEnabled ? "On" : "Off";
+    $("tts-toggle-btn").classList.toggle("active", state.ttsEnabled);
+    if (!state.ttsEnabled) stopAllAudioAndBargeIn();
+  });
+
+  $("voice-swap-btn").addEventListener("click", async () => {
+    try {
+      const res = await apiFetch("/v1/voice/presets/toggle", { method: "POST" });
+      showToast(`Voice swapped to ${res.label}`);
+      refreshDashboardData();
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  $("hud-mode-btn").addEventListener("click", () => $("hud-overlay").classList.remove("hidden"));
+  $("exit-hud-btn").addEventListener("click", () => $("hud-overlay").classList.add("hidden"));
+
+  $("refresh-all-btn").addEventListener("click", refreshDashboardData);
+  $("reload-memories-btn").addEventListener("click", refreshDashboardData);
+
+  $("reminder-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await apiFetch("/v1/ui/reminders", {
+        method: "POST",
+        body: JSON.stringify({
+          title: $("rem-title").value.trim(),
+          kind: $("rem-kind").value,
+          trigger_expression: $("rem-when").value.trim(),
+          repeat_rule: $("rem-repeat").value,
+        }),
+      });
+      $("rem-title").value = "";
+      $("rem-when").value = "";
+      showToast("Saved reminder/alarm.");
+      refreshDashboardData();
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  $("deal-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const maxPrice = $("deal-price").value ? Number($("deal-price").value) : null;
+      await apiFetch("/v1/ui/deals", {
+        method: "POST",
+        body: JSON.stringify({
+          item_name: $("deal-name").value.trim(),
+          max_price: maxPrice,
+          category: $("deal-category").value,
+          notes: $("deal-notes").value.trim() || null,
+        }),
+      });
+      $("deal-name").value = "";
+      $("deal-price").value = "";
+      $("deal-notes").value = "";
+      showToast("Added deal watch.");
+      refreshDashboardData();
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  document.querySelectorAll(".tv-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      try {
+        const cmd = btn.dataset.tv;
+        const res = await apiFetch("/v1/ui/tv", {
+          method: "POST",
+          body: JSON.stringify({ command: cmd }),
+        });
+        showToast(`TV command queued: ${res.command}`);
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  });
+
+  $("persona-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const res = await apiFetch("/v1/ui/persona", {
+        method: "POST",
+        body: JSON.stringify({
+          honorific: $("persona-honorific").value.trim(),
+          flirt_level: $("persona-flirt").value,
+          response_mode: $("persona-mode").value,
+        }),
+      });
+      $("welcome-honorific").textContent = res.honorific;
+      showToast(`Persona saved (${res.honorific}, ${res.flirt_level}).`);
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  $("clear-history-btn").addEventListener("click", async () => {
+    try {
+      await apiFetch("/v1/ui/history/clear", { method: "POST" });
+      $("chat-messages").innerHTML = "";
+      showToast("Session history cleared.");
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  // Keyboard shortcut Alt+R for laptop mic toggle
+  window.addEventListener("keydown", (e) => {
+    if (e.altKey && e.key.toLowerCase() === "r") {
+      e.preventDefault();
+      toggleMicRecording();
+    }
+  });
+
+  // PWA Install Prompt
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    state.deferredInstallPrompt = e;
+    $("install-pwa-btn").classList.remove("hidden");
+  });
+
+  $("install-pwa-btn").addEventListener("click", async () => {
+    if (!state.deferredInstallPrompt) return;
+    state.deferredInstallPrompt.prompt();
+    await state.deferredInstallPrompt.userChoice;
+    state.deferredInstallPrompt = null;
+    $("install-pwa-btn").classList.add("hidden");
+  });
+}
+
+async function init() {
+  updateClocks();
+  setInterval(updateClocks, 15000);
+  wireEvents();
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/ui/sw.js", { scope: "/ui/" }).catch(() => {});
+  }
+
+  if (loadCredentials()) {
+    await refreshDashboardData();
+    connectWebSocket();
+  } else {
+    openAuthModal();
+  }
+}
+
+init();

@@ -371,3 +371,12 @@ This document records:
   1. Device bridge endpoints could allow unauthenticated calls if missed by `require_device`.
   2. Passing unvalidated command strings to `adb shell` or `webbrowser.open` could create command/URL-scheme injection risks.
 - **Resolution:** Enforced Bearer token auth on all `/v1/bridges/*` routes, strictly allowlisted ADB keyevents (`ADB_KEYEVENTS`) with `subprocess.run(..., shell=False)`, enforced `http`/`https`-only validation in `safe_open_url`, and verified all cases in `tests/test_module8_clients.py`.
+
+### ISSUE-029 — Post-Module 10 Audit: Static Asset Rate Limits, Browser WAV Mic Encoding, WS Voice Transcript & Profile Redaction
+- **Status:** `RESOLVED` (Post-Module 10 Audit — 2026-12-16)
+- **Context / Risks:**
+  1. Loading `/ui/`, CSS, JS, SW, icon, and manifest bursts 6+ GET requests that could trip tight API rate limits (`SlidingWindowRateLimiter`).
+  2. Standard browser `MediaRecorder` emits WebM/Opus, which Python's `wave.open` VAD/STT pipeline cannot decode without `ffmpeg`.
+  3. WebSocket `voice_turn` needed to echo the recognized `transcript` for the UI without breaking Module 6 `turn_response` event ordering, and `/v1/ui/profile` must strictly redact `local_only` and `private_local_notes` fields.
+  4. User/assistant Markdown must render safely with zero unescaped `innerHTML`.
+- **Resolution:** Exempted `/` and `/ui*` static routes in `rate_limit_middleware` (`src/roxy/gateway/app.py`), encoded 16kHz PCM16 RIFF/WAV directly in the browser (`encodeWav16k` in `src/roxy/ui/app.js`) with safe DOM/XSS-proof Markdown rendering, added top-level `"transcript"` on `voice_turn` `"turn_response"` events, enforced `local_only`/`private_local_notes` redaction in `_safe_profile_view` (`src/roxy/gateway/ui_routes.py`), and verified all paths in `tests/test_module10_ui.py`.

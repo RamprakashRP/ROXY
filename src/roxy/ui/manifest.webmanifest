@@ -1,0 +1,19 @@
+{
+  "name": "ROXY — Personal AI Assistant",
+  "short_name": "ROXY",
+  "description": "Devoted Jarvis-style personal AI interface across phone, tablet, and laptop.",
+  "start_url": "/ui/",
+  "scope": "/ui/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#070a12",
+  "theme_color": "#0b1020",
+  "icons": [
+    {
+      "src": "/ui/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -44,9 +44,10 @@
    ```powershell
    .\.venv\Scripts\python.exe -m roxy.cli
    ```
-5. Launch the Central Device Gateway (REST + WebSocket Hub on port `8000`):
+5. Launch the Central Device Gateway & Cross-Device Web UI/PWA (REST + WebSocket Hub + `/ui/` on port `8000`):
    ```powershell
    .\.venv\Scripts\python.exe -m roxy.gateway.app
    ```
-   (Or `roxy-server` when the venv is activated. Endpoints: `GET /health`, `POST /v1/devices/register`, `POST /v1/chat`, `POST /v1/notifications/push`, `GET /v1/voice/presets`, `POST /v1/voice/speak`, `POST /v1/voice/transcribe`, `WS /v1/ws`.)
+   Open `http://127.0.0.1:8000/ui/` in Edge/Chrome (Windows Laptop) or Chrome (Samsung S26 Ultra / Galaxy Tab Ultra) to pair your device and install ROXY as a standalone dark app.
+   (Or `roxy-server` when the venv is activated. Endpoints: `GET /ui/`, `GET /health`, `POST /v1/devices/register`, `POST /v1/chat`, `GET /v1/ui/bootstrap`, `POST /v1/notifications/push`, `GET /v1/voice/presets`, `POST /v1/voice/speak`, `POST /v1/voice/transcribe`, `WS /v1/ws`.)
 6. Audition ROXY's female accents in the CLI with `/voice audition` and set your favorite with `/voice accent <preset_id>`.

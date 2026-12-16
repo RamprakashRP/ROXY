@@ -103,16 +103,16 @@ ROXY is built **one cohesive module at a time**. Each module groups related subp
 
 ---
 
-## Module 10: Cross-Device Interactive UI & Installable PWA `[ ]`
+## Module 10: Cross-Device Interactive UI & Installable PWA `[x]`
 > Replace the CLI with a fast, cloud-ready web app & installable PWA that adapts cleanly across Samsung S26 Ultra (Phone), Galaxy Tab S11/S12 Ultra (Tablet), and HP OMEN 16 (Windows Laptop) without loading the laptop (`IDEA-006`).
-- [ ] **10.1** **Gateway UI Serving & Dashboard Read APIs:** Serve compiled static UI from FastAPI/Docker + add UI hydration endpoints (recent chat history, active alarms/calendar/deals summary, connected devices list, safe profile inspector)
-- [ ] **10.2** **Core App Shell, Device Pairing & Interactive Chat UX:** Per-device Bearer pairing/login, rich Markdown + code-block chat view, token-tier badges, and clickable Tier 2 confirmation cards (`Approve` / `Cancel`)
-- [ ] **10.3** **Voice Orb, Mic Capture & Libby/Ava Controls:** Browser push-to-talk mic capture, animated ROXY presence/voice orb, streaming TTS playback, one-tap Libby (`british_playful`) ↔ Ava (`american_warm`) toggle, and instant Barge-In stop button
-- [ ] **10.4** **Adaptive Phone / Tablet / Laptop Layouts & Control Center:**
+- [x] **10.1** **Gateway UI Serving & Dashboard Read APIs:** Serve compiled static UI from FastAPI/Docker + add UI hydration endpoints (recent chat history, active alarms/calendar/deals summary, connected devices list, safe profile inspector)
+- [x] **10.2** **Core App Shell, Device Pairing & Interactive Chat UX:** Per-device Bearer pairing/login, rich Markdown + code-block chat view, token-tier badges, and clickable Tier 2 confirmation cards (`Approve` / `Cancel`)
+- [x] **10.3** **Voice Orb, Mic Capture & Libby/Ava Controls:** Browser push-to-talk mic capture, animated ROXY presence/voice orb, streaming TTS playback, one-tap Libby (`british_playful`) ↔ Ava (`american_warm`) toggle, and instant Barge-In stop button
+- [x] **10.4** **Adaptive Phone / Tablet / Laptop Layouts & Control Center:**
   - *Phone (S26 Ultra):* Single-column thumb-friendly bottom composer + floating voice orb
   - *Tablet (Galaxy Tab Ultra):* 2-pane split view + optional Desk/Nightstand "Jarvis HUD" (clock, briefing, bedroom TV remote controls)
   - *Laptop (HP OMEN 16):* 3-column workstation layout with keyboard shortcuts (`Alt+R` / `Ctrl+Space`), Tasks/Deals/Memory panels, and Usage/Budget gauge
-- [ ] **10.5** **Installable PWA, Reconnect Resilience & Post-Module 10 Audit:** Web App Manifest (`Add to Home Screen` / Windows app install), WebSocket reconnect queue on Wi-Fi ↔ 5G switches, XSS/token-hygiene audit, automated tests, and milestone push
+- [x] **10.5** **Installable PWA, Reconnect Resilience & Post-Module 10 Audit:** Web App Manifest (`Add to Home Screen` / Windows app install), WebSocket reconnect queue on Wi-Fi ↔ 5G switches, XSS/token-hygiene audit, automated tests, and milestone push
 
 ---
 

@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#080b14" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>ROXY — Personal AI</title>
+  <link rel="manifest" href="/ui/manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="/ui/icon.svg" />
+  <link rel="stylesheet" href="/ui/styles.css" />
+</head>
+<body>
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- Device Pairing / Auth Modal -->
+  <div id="auth-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+    <div class="modal-card glass">
+      <div class="auth-header">
+        <div class="orb orb-sm idle" aria-hidden="true"><span>R</span></div>
+        <div>
+          <h1 id="auth-title">Connect to ROXY</h1>
+          <p class="muted">Pair this phone, tablet, or laptop with your ROXY Gateway.</p>
+        </div>
+      </div>
+
+      <div class="tab-pills" role="tablist">
+        <button type="button" class="pill active" data-auth-tab="token">Device Token</button>
+        <button type="button" class="pill" data-auth-tab="pair">Pair New Device</button>
+      </div>
+
+      <form id="token-login-form" class="stack-form">
+        <label>
+          <span>Gateway URL</span>
+          <input id="server-url-input" type="url" placeholder="Same origin (leave default)" />
+        </label>
+        <label>
+          <span>Device Bearer Token</span>
+          <input id="token-input" type="password" autocomplete="off" placeholder="Paste device bearer token..." required />
+        </label>
+        <button type="submit" class="btn primary full">Connect Device</button>
+      </form>
+
+      <form id="pair-device-form" class="stack-form hidden">
+        <label>
+          <span>Gateway URL</span>
+          <input id="pair-server-url-input" type="url" placeholder="Same origin (leave default)" />
+        </label>
+        <div class="grid-2">
+          <label>
+            <span>Device ID</span>
+            <input id="pair-device-id" type="text" pattern="[a-zA-Z0-9._-]+" required />
+          </label>
+          <label>
+            <span>Device Type</span>
+            <select id="pair-device-type">
+              <option value="samsung-s26-ultra">Samsung S26 Ultra (Phone)</option>
+              <option value="samsung-tab-ultra">Galaxy Tab Ultra (Tablet)</option>
+              <option value="windows-laptop">Windows Laptop (HP OMEN 16)</option>
+              <option value="web-client">Generic Web Client</option>
+            </select>
+          </label>
+        </div>
+        <div class="grid-2">
+          <label>
+            <span>Device Name</span>
+            <input id="pair-device-name" type="text" required />
+          </label>
+          <label>
+            <span>Room</span>
+            <input id="pair-device-room" type="text" value="bedroom" />
+          </label>
+        </div>
+        <label>
+          <span>Admin Key (used once, never stored)</span>
+          <input id="pair-admin-key" type="password" autocomplete="off" placeholder="X-Admin-Key from .env or server log" required />
+        </label>
+        <button type="submit" class="btn primary full">Register &amp; Save Device Token</button>
+      </form>
+      <p id="auth-error" class="error-text hidden"></p>
+    </div>
+  </div>
+
+  <!-- Tablet / Nightstand Jarvis HUD Mode Overlay -->
+  <div id="hud-overlay" class="hud-overlay hidden" aria-hidden="true">
+    <div class="hud-top">
+      <div class="hud-badge">ROXY JARVIS HUD</div>
+      <button id="exit-hud-btn" type="button" class="btn ghost">Exit HUD</button>
+    </div>
+    <div class="hud-center">
+      <div id="hud-clock" class="hud-clock">--:--</div>
+      <div id="hud-date" class="hud-date">---</div>
+      <button id="hud-voice-btn" type="button" class="orb orb-xl idle" aria-label="Speak to ROXY">
+        <span class="orb-label">ROXY</span>
+      </button>
+      <p id="hud-status-text" class="hud-status">Ready for you</p>
+      <div id="hud-reply-box" class="hud-reply glass hidden"></div>
+    </div>
+    <div class="hud-bottom glass">
+      <div class="hud-briefing" id="hud-briefing-text">Loading briefing...</div>
+      <div class="hud-tv-bar">
+        <span class="muted">Bedroom TV:</span>
+        <button type="button" class="btn chip tv-btn" data-tv="on">Power On</button>
+        <button type="button" class="btn chip tv-btn" data-tv="off">Off</button>
+        <button type="button" class="btn chip tv-btn" data-tv="play_pause">Play/Pause</button>
+        <button type="button" class="btn chip tv-btn" data-tv="mute">Mute</button>
+        <button type="button" class="btn chip tv-btn" data-tv="volume_down">Vol -</button>
+        <button type="button" class="btn chip tv-btn" data-tv="volume_up">Vol +</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Responsive App Shell -->
+  <div class="app-shell">
+    <header class="topbar glass">
+      <div class="brand-group">
+        <div id="top-orb" class="orb orb-xs idle" aria-hidden="true"><span>R</span></div>
+        <div>
+          <div class="brand-row">
+            <span class="brand-name">ROXY</span>
+            <span id="conn-pill" class="status-pill offline">Offline</span>
+          </div>
+          <div id="device-subtitle" class="subtitle muted">Not connected</div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="voice-swap-btn" type="button" class="btn chip" title="Toggle favorite voice (Libby / Ava)">
+          Voice: <strong id="active-voice-label">Libby</strong>
+        </button>
+        <button id="tts-toggle-btn" type="button" class="btn chip active" title="Auto-play ROXY voice replies">
+          Audio: <strong id="tts-toggle-label">On</strong>
+        </button>
+        <button id="barge-in-btn" type="button" class="btn chip danger hidden" title="Interrupt speaking">
+          Stop Speaking
+        </button>
+        <button id="hud-mode-btn" type="button" class="btn chip" title="Full-screen Jarvis HUD (great for Tablet)">
+          HUD
+        </button>
+        <button id="install-pwa-btn" type="button" class="btn chip hidden">Install App</button>
+        <button id="settings-btn" type="button" class="btn icon-btn" title="Device Connection & Pairing">
+          ⚙
+        </button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <!-- Left Rail Navigation (Laptop & Tablet landscape; bottom nav on Phone) -->
+      <nav class="nav-rail glass" aria-label="Main sections">
+        <button type="button" class="nav-item active" data-view="chat">
+          <span class="nav-icon">◈</span>
+          <span>Chat &amp; Voice</span>
+        </button>
+        <button type="button" class="nav-item" data-view="tasks">
+          <span class="nav-icon">◷</span>
+          <span>Tasks &amp; Alarms</span>
+        </button>
+        <button type="button" class="nav-item" data-view="deals">
+          <span class="nav-icon">◎</span>
+          <span>Deals</span>
+        </button>
+        <button type="button" class="nav-item" data-view="devices">
+          <span class="nav-icon">⌘</span>
+          <span>Devices &amp; TV</span>
+        </button>
+        <button type="button" class="nav-item" data-view="persona">
+          <span class="nav-icon">✦</span>
+          <span>Memory &amp; You</span>
+        </button>
+
+        <div class="rail-footer muted">
+          <div>Shortcut: <kbd>Alt</kbd>+<kbd>R</kbd> mic</div>
+          <div id="usage-mini">Tokens: 0</div>
+        </div>
+      </nav>
+
+      <!-- Center Main Stage -->
+      <main class="main-stage">
+        <!-- CHAT VIEW -->
+        <section id="view-chat" class="view active chat-view">
+          <div id="offline-banner" class="offline-banner hidden">
+            Connection interrupted — reconnecting automatically...
+          </div>
+
+          <div id="chat-messages" class="chat-messages">
+            <div class="welcome-card glass">
+              <div class="orb orb-md idle" aria-hidden="true"><span>R</span></div>
+              <h2>Good to see you, <span id="welcome-honorific">Sir</span>.</h2>
+              <p class="muted">Talk via voice, ask coding or course questions, set alarms, control the bedroom TV, or track deals.</p>
+              <div class="quick-prompts">
+                <button type="button" class="btn chip quick-prompt" data-prompt="Give me my daily briefing">Daily Briefing</button>
+                <button type="button" class="btn chip quick-prompt" data-prompt="Set a reminder for 8:00 AM to check messages">Set 8 AM Reminder</button>
+                <button type="button" class="btn chip quick-prompt" data-prompt="Turn off TV">Turn Off TV</button>
+                <button type="button" class="btn chip quick-prompt" data-prompt="What are my goals?">My Goals</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Composer + Floating Voice Orb (thumb-friendly on phone) -->
+          <div class="composer-dock glass">
+            <button id="mic-orb-btn" type="button" class="orb orb-mic idle" aria-label="Tap to speak to ROXY" title="Tap to record / stop (Alt+R)">
+              <span class="mic-glyph">🎙</span>
+            </button>
+            <form id="chat-form" class="chat-form">
+              <textarea
+                id="chat-input"
+                rows="1"
+                placeholder="Message ROXY..."
+                aria-label="Message ROXY"
+              ></textarea>
+              <select id="tier-select" class="tier-select" title="Routing tier">
+                <option value="">Auto</option>
+                <option value="fast">Fast</option>
+                <option value="reasoning">Deep</option>
+              </select>
+              <button id="send-btn" type="submit" class="btn primary send-btn">Send</button>
+            </form>
+          </div>
+        </section>
+
+        <!-- TASKS, ALARMS & BRIEFING VIEW -->
+        <section id="view-tasks" class="view panel-scroll">
+          <div class="panel-grid">
+            <article class="card glass full-span">
+              <div class="card-head">
+                <h3>Daily Briefing</h3>
+                <button id="refresh-all-btn" type="button" class="btn chip">Refresh</button>
+              </div>
+              <pre id="briefing-box" class="briefing-pre">Connect a device to load your briefing.</pre>
+            </article>
+
+            <article class="card glass">
+              <h3>Add Alarm / Reminder / Timer</h3>
+              <form id="reminder-form" class="stack-form">
+                <input id="rem-title" type="text" placeholder="e.g., Wake up, CS 794 assignment..." required />
+                <div class="grid-3">
+                  <select id="rem-kind">
+                    <option value="alarm">Alarm</option>
+                    <option value="reminder" selected>Reminder</option>
+                    <option value="timer">Timer</option>
+                  </select>
+                  <input id="rem-when" type="text" placeholder="in 20 mins / 7:30 am" required />
+                  <select id="rem-repeat">
+                    <option value="none">Once</option>
+                    <option value="daily">Daily</option>
+                    <option value="weekdays">Weekdays</option>
+                  </select>
+                </div>
+                <button type="submit" class="btn primary">Save</button>
+              </form>
+            </article>
+
+            <article class="card glass">
+              <h3>Active Alarms &amp; Reminders</h3>
+              <div id="reminders-list" class="item-list muted">None pending.</div>
+            </article>
+
+            <article class="card glass full-span">
+              <h3>Upcoming Calendar Events</h3>
+              <div id="events-list" class="item-list muted">No upcoming events.</div>
+            </article>
+          </div>
+        </section>
+
+        <!-- DEALS & BUDGET VIEW -->
+        <section id="view-deals" class="view panel-scroll">
+          <div class="panel-grid">
+            <article class="card glass">
+              <h3>Watch a Deal or Price</h3>
+              <form id="deal-form" class="stack-form">
+                <input id="deal-name" type="text" placeholder="Item (e.g., Sony XM5, shawarma promo...)" required />
+                <div class="grid-2">
+                  <input id="deal-price" type="number" step="0.01" min="0.01" placeholder="Target max price" />
+                  <select id="deal-category">
+                    <option value="general">General</option>
+                    <option value="food">Food / Promos</option>
+                    <option value="tech">Tech / Marketplace</option>
+                    <option value="games">Free Games</option>
+                  </select>
+                </div>
+                <input id="deal-notes" type="text" placeholder="Optional store/notes (e.g., Waterloo)" />
+                <button type="submit" class="btn primary">Add to Watchlist</button>
+              </form>
+            </article>
+
+            <article class="card glass">
+              <h3>Active Watchlist</h3>
+              <div id="deals-list" class="item-list muted">No deals watched yet.</div>
+            </article>
+          </div>
+        </section>
+
+        <!-- DEVICES & ANDROID TV REMOTE VIEW -->
+        <section id="view-devices" class="view panel-scroll">
+          <div class="panel-grid">
+            <article class="card glass">
+              <h3>Bedroom Google Android TV</h3>
+              <p class="muted small">Queues safe allowlisted ADB commands via Module 8 TV Adapter.</p>
+              <div class="tv-grid">
+                <button type="button" class="btn primary tv-btn" data-tv="on">TV On</button>
+                <button type="button" class="btn danger tv-btn" data-tv="off">TV Off</button>
+                <button type="button" class="btn chip tv-btn" data-tv="play_pause">Play / Pause</button>
+                <button type="button" class="btn chip tv-btn" data-tv="mute">Mute</button>
+                <button type="button" class="btn chip tv-btn" data-tv="volume_down">Vol -</button>
+                <button type="button" class="btn chip tv-btn" data-tv="volume_up">Vol +</button>
+                <button type="button" class="btn chip tv-btn" data-tv="home">Home</button>
+                <button type="button" class="btn chip tv-btn" data-tv="back">Back</button>
+              </div>
+            </article>
+
+            <article class="card glass">
+              <h3>Connected ROXY Ecosystem</h3>
+              <div id="devices-list" class="item-list muted">No devices loaded.</div>
+            </article>
+
+            <article class="card glass full-span">
+              <h3>Voice Presets (Zero-Cost Neural TTS)</h3>
+              <div id="voice-presets-grid" class="preset-grid"></div>
+            </article>
+          </div>
+        </section>
+
+        <!-- MEMORY, PROFILE & PERSONA VIEW -->
+        <section id="view-persona" class="view panel-scroll">
+          <div class="panel-grid">
+            <article class="card glass">
+              <h3>ROXY Persona &amp; Tone</h3>
+              <form id="persona-form" class="stack-form">
+                <label>
+                  <span>Honorific</span>
+                  <input id="persona-honorific" type="text" placeholder="Sir" required />
+                </label>
+                <div class="grid-2">
+                  <label>
+                    <span>Tone / Flirt Level</span>
+                    <select id="persona-flirt">
+                      <option value="playful">Playful</option>
+                      <option value="subtle">Subtle</option>
+                      <option value="off">Off</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>Delivery Mode</span>
+                    <select id="persona-mode">
+                      <option value="conversational">Conversational</option>
+                      <option value="concise">Concise</option>
+                    </select>
+                  </label>
+                </div>
+                <button type="submit" class="btn primary">Save Persona</button>
+              </form>
+            </article>
+
+            <article class="card glass">
+              <h3>Usage &amp; Cost Optimization</h3>
+              <div id="usage-detail" class="usage-stats muted">Loading stats...</div>
+              <div class="divider"></div>
+              <div class="card-head">
+                <span class="small muted">Session Conversation History</span>
+                <button id="clear-history-btn" type="button" class="btn chip danger">Clear Chat</button>
+              </div>
+            </article>
+
+            <article class="card glass">
+              <div class="card-head">
+                <h3>Personal Knowledge (Cloud-Safe)</h3>
+                <span id="redacted-badge" class="status-pill">0 private</span>
+              </div>
+              <div id="profile-summary" class="profile-summary muted">Loading profile...</div>
+            </article>
+
+            <article class="card glass">
+              <div class="card-head">
+                <h3>Saved Memories</h3>
+                <button id="reload-memories-btn" type="button" class="btn chip">Reload</button>
+              </div>
+              <div id="memories-list" class="item-list muted">Loading memories...</div>
+            </article>
+          </div>
+        </section>
+      </main>
+
+      <!-- Right Live Context Drawer (Desktop workstation view >= 1160px) -->
+      <aside class="context-drawer glass" aria-label="Live summary">
+        <div class="drawer-block">
+          <div class="card-head">
+            <h4>Live Briefing</h4>
+            <span id="drawer-clock" class="muted small">--:--</span>
+          </div>
+          <p id="drawer-briefing" class="small muted">Waiting for connection...</p>
+        </div>
+
+        <div class="drawer-block">
+          <h4>Quick TV Remote</h4>
+          <div class="tv-mini">
+            <button type="button" class="btn chip tv-btn" data-tv="on">On</button>
+            <button type="button" class="btn chip tv-btn" data-tv="off">Off</button>
+            <button type="button" class="btn chip tv-btn" data-tv="play_pause">⏯</button>
+            <button type="button" class="btn chip tv-btn" data-tv="mute">🔇</button>
+          </div>
+        </div>
+
+        <div class="drawer-block">
+          <h4>Pending Alarms</h4>
+          <div id="drawer-reminders" class="small muted">None pending.</div>
+        </div>
+
+        <div class="drawer-block">
+          <h4>Token Savings</h4>
+          <div id="drawer-usage" class="small muted">-</div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script type="module" src="/ui/app.js"></script>
+</body>
+</html>
