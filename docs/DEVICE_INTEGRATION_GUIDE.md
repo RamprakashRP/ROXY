@@ -47,13 +47,8 @@ Save the returned `bearer_token` securely on that device (`Authorization: Bearer
 
 ## 5. Google Android TV (Bedroom TV Control)
 - **Queue Polling Endpoint:** `GET /v1/devices/google-android-tv/actions`
-- **Python Adapter:** `roxy.clients.android_tv.AndroidTVAdapter` translates queued `on`, `off`, `play`, `pause`, `mute`, `unmute`, `volume_up`, `volume_down`, `home`, `back` commands into allowlisted `adb -s <ip>:5555 shell input keyevent <code>` calls.
-- **Run Live Bridge on HP OMEN 16 (on same Wi-Fi as TV):**
-  ```powershell
-  adb connect <TV_LAN_IP>:5555
-  .\.venv\Scripts\python.exe -m roxy.clients.android_tv --tv-ip <TV_LAN_IP> --token <tv_device_token>
-  ```
-  *(Supports `--dry-run --once` for testing before TV ADB is connected; polling `/actions` does not reset the Module 12 inactivity watchdog.)*
+- **Python Adapter & Bridge Runner:** `roxy.clients.android_tv.AndroidTVAdapter` (`roxy-tv` / `python -m roxy.clients.android_tv`) polls ROXY Gateway, sends optional Wake-on-LAN on `"on"`, auto-reconnects via `adb connect <ip>:5555` if needed, and executes allowlisted `adb -s <ip>:5555 shell input keyevent <code>` calls (`on`, `off`, `play`, `pause`, `play_pause`, `mute`, `unmute`, `volume_up`, `volume_down`, `home`, `back`).
+- **Live Setup Guide:** [docs/GOOGLE_TV_SETUP_GUIDE.md](GOOGLE_TV_SETUP_GUIDE.md)
 
 ---
 

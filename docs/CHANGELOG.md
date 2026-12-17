@@ -4,10 +4,11 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
-## [Module 11.4 Helper — Runnable Google Android TV ADB Bridge CLI] — 2026-12-16
+## [Google TV Bridge Runner & Setup Guide (Module 11.4)] — 2026-12-17
 ### Added / Changed
-- Added runnable polling loop and CLI entrypoint (`main`, `run_tv_bridge_loop`, `normalize_adb_target`, plus `roxy-tv-bridge` script in `pyproject.toml`) to `src/roxy/clients/android_tv.py` so the HP OMEN 16 can bridge `https://roxy.ramprakashraja.dev` to the bedroom Google Android TV over LAN ADB (`--tv-ip`, `--token`, `--dry-run`, `--once`).
-- Added CLI coverage in `tests/test_module8_clients.py` and documented live startup steps in `docs/DEVICE_INTEGRATION_GUIDE.md`.
+- Upgraded `src/roxy/clients/android_tv.py` into a runnable bridge worker (`roxy-tv` in `pyproject.toml` / `python -m roxy.clients.android_tv`) with auto `adb connect` retry on disconnected errors, `normalize_adb_target`, optional Wake-on-LAN (`send_wol_packet`) before `KEYCODE_WAKEUP`, and `--connect-now` / `--once` / `--dry-run` flags.
+- Synced `_control_tv` (`src/roxy/brain/builtin_tools.py`) and Tier 0 regex matching (`src/roxy/brain/local_tier0.py`) to support `home`, `back`, and `play_pause` alongside all UI Bedroom TV buttons.
+- Added [docs/GOOGLE_TV_SETUP_GUIDE.md](GOOGLE_TV_SETUP_GUIDE.md), updated [docs/DEVICE_INTEGRATION_GUIDE.md](DEVICE_INTEGRATION_GUIDE.md) & `.env.example`, and verified `82 passed` (`pytest`) + `ruff` clean (`tests/test_module8_clients.py`).
 
 ---
 

@@ -3,11 +3,15 @@
 import argparse
 import logging
 import os
+import re
+import socket
 import subprocess
+import sys
 import time
-from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
+
+from dotenv import load_dotenv
 
 from roxy.clients.sdk import RoxyDeviceClient
 
@@ -27,6 +31,45 @@ ADB_KEYEVENTS: dict[str, int] = {
     "home": 3,          # KEYCODE_HOME
     "back": 4,          # KEYCODE_BACK
 }
+
+_MAC_HEX_RE = re.compile(r"^[0-9a-fA-F]{12}$")
+
+
+def normalize_adb_target(target: str) -> str:
+    """Normalize an ADB TCP target, defaulting to port 5555 when omitted."""
+    cleaned = target.strip()
+    if not cleaned:
+        raise ValueError("TV ADB target cannot be empty")
+    if ":" not in cleaned:
+        return f"{cleaned}:5555"
+    return cleaned
+
+
+def build_wol_magic_packet(mac_address: str) -> bytes:
+    """Build a standard 102-byte Wake-on-LAN UDP magic packet from a MAC address."""
+    hex_digits = re.sub(r"[:-]", "", mac_address.strip())
+    if not _MAC_HEX_RE.fullmatch(hex_digits):
+        raise ValueError(f"Invalid MAC address '{mac_address}' (expected format AA:BB:CC:DD:EE:FF)")
+    mac_bytes = bytes.fromhex(hex_digits)
+    return b"\xff" * 6 + mac_bytes * 16
+
+
+def send_wol_packet(
+    mac_address: str,
+    *,
+    broadcast_ip: str = "255.255.255.255",
+    port: int = 9,
+) -> bool:
+    """Best-effort UDP broadcast of a Wake-on-LAN magic packet."""
+    packet = build_wol_magic_packet(mac_address)
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+            sock.sendto(packet, (broadcast_ip, port))
+        return True
+    except OSError as exc:
+        logger.warning("Wake-on-LAN broadcast failed for %s: %s", mac_address, exc)
+        return False
 
 
 @dataclass(frozen=True)
@@ -80,13 +123,33 @@ class AndroidTVAdapter:
         adb_binary: str = "adb",
         dry_run: bool = False,
         runner: SubprocessRunner | None = None,
+        tv_mac: str | None = None,
+        wol_broadcast: str = "255.255.255.255",
+        auto_connect: bool = True,
     ) -> None:
-        self.adb_target = adb_target.strip()
+        self.adb_target = normalize_adb_target(adb_target)
         self.adb_binary = adb_binary.strip() or "adb"
         self.dry_run = dry_run
         self.runner: SubprocessRunner = (
             runner if runner is not None else DefaultSubprocessRunner()
         )
+        self.tv_mac = tv_mac.strip() if tv_mac and tv_mac.strip() else None
+        self.wol_broadcast = wol_broadcast.strip() or "255.255.255.255"
+        self.auto_connect = auto_connect
+
+    def connect(self) -> CommandExecutionResult:
+        """Connect ADB to the target TV over TCP/IP."""
+        args = [self.adb_binary, "connect", self.adb_target]
+        if self.dry_run:
+            logger.info("AndroidTV dry-run connect: %s", " ".join(args))
+            return CommandExecutionResult(
+                command=args,
+                returncode=0,
+                stdout="dry-run connected",
+                stderr="",
+                dry_run=True,
+            )
+        return self.runner.run(args)
 
     def build_adb_command(self, tv_command: str) -> list[str]:
         """Build an allowlisted ADB shell keyevent argument list."""
@@ -106,7 +169,8 @@ class AndroidTVAdapter:
         ]
 
     def execute_tv_command(self, tv_command: str) -> CommandExecutionResult:
-        args = self.build_adb_command(tv_command)
+        cmd_key = tv_command.strip().lower()
+        args = self.build_adb_command(cmd_key)
         if self.dry_run:
             logger.info("AndroidTV dry-run: %s", " ".join(args))
             return CommandExecutionResult(
@@ -116,7 +180,17 @@ class AndroidTVAdapter:
                 stderr="",
                 dry_run=True,
             )
-        return self.runner.run(args)
+
+        if cmd_key == "on" and self.tv_mac:
+            send_wol_packet(self.tv_mac, broadcast_ip=self.wol_broadcast)
+
+        res = self.runner.run(args)
+        if res.returncode != 0 and self.auto_connect:
+            logger.info("ADB command failed (rc=%s); attempting adb connect %s", res.returncode, self.adb_target)
+            conn = self.connect()
+            if conn.returncode == 0:
+                res = self.runner.run(args)
+        return res
 
     def poll_and_execute(self, client: RoxyDeviceClient) -> list[dict[str, Any]]:
         """Fetch queued actions from ROXY Gateway and run each TV action."""
@@ -148,121 +222,133 @@ class AndroidTVAdapter:
         return results
 
 
-def normalize_adb_target(raw_target: str) -> str:
-    """Normalize TV IP or `host:port` target, defaulting ADB TCP port to 5555."""
-    cleaned = raw_target.strip()
-    if not cleaned:
-        raise ValueError("TV ADB target cannot be empty.")
-    return cleaned if ":" in cleaned else f"{cleaned}:5555"
-
-
 def run_tv_bridge_loop(
     client: RoxyDeviceClient,
     adapter: AndroidTVAdapter,
     *,
-    interval_seconds: float = 2.5,
+    poll_interval_seconds: float = 1.5,
     once: bool = False,
-) -> list[dict[str, Any]]:
-    """Poll ROXY Gateway for queued Android TV commands and execute via ADB."""
-    sleep_s = max(0.5, float(interval_seconds))
-    last_results: list[dict[str, Any]] = []
+) -> int:
+    """Continuously poll ROXY Gateway for queued TV actions and run them locally."""
+    interval = max(0.5, float(poll_interval_seconds))
+    backoff = interval
     while True:
         try:
-            last_results = adapter.poll_and_execute(client)
-            for item in last_results:
-                status = "OK" if item.get("ok") else f"ERR ({item.get('error', item.get('returncode'))})"
-                print(f"[ROXY TV] command={item.get('command')} -> {status}")
+            executed = adapter.poll_and_execute(client)
+            backoff = interval
+            for item in executed:
+                status = "OK" if item.get("ok") else f"ERR ({item.get('error') or item.get('returncode')})"
+                print(f"[ROXY TV] {item.get('command')!r} -> {status}", flush=True)
         except KeyboardInterrupt:
-            print("\n[ROXY TV] Stopped.")
-            break
+            print("\n[ROXY TV] Bridge stopped cleanly.", flush=True)
+            return 0
         except Exception as exc:  # noqa: BLE001
-            logger.warning("TV bridge poll failed (retrying in %.1fs): %s", sleep_s, exc)
+            print(f"[ROXY TV] Poll error ({exc}); retrying in {backoff:.1f}s...", file=sys.stderr, flush=True)
+            time.sleep(backoff)
+            backoff = min(30.0, backoff * 1.5)
+            if once:
+                return 1
+            continue
+
         if once:
-            break
+            return 0
         try:
-            time.sleep(sleep_s)
+            time.sleep(interval)
         except KeyboardInterrupt:
-            print("\n[ROXY TV] Stopped.")
-            break
-    return last_results
+            print("\n[ROXY TV] Bridge stopped cleanly.", flush=True)
+            return 0
 
 
-def build_arg_parser() -> argparse.ArgumentParser:
-    """Build CLI argument parser for the ROXY Google Android TV ADB bridge."""
+def main(argv: list[str] | None = None) -> int:
+    """CLI entrypoint for the local Google Android TV ADB bridge worker (`roxy-tv`)."""
+    load_dotenv()
+
     parser = argparse.ArgumentParser(
-        prog="roxy-tv-bridge",
-        description="Poll ROXY Cloud Gateway for bedroom Google Android TV commands and run allowlisted ADB keyevents.",
+        prog="roxy-tv",
+        description="Local ADB bridge polling ROXY Gateway for Google Android TV commands.",
     )
     parser.add_argument(
-        "--gateway-url",
-        default=os.getenv("ROXY_GATEWAY_URL", "https://roxy.ramprakashraja.dev"),
-        help="ROXY Gateway base URL (default: ROXY_GATEWAY_URL or https://roxy.ramprakashraja.dev).",
+        "--url",
+        default=os.environ.get("ROXY_PUBLIC_URL") or "https://roxy.ramprakashraja.dev",
+        help="ROXY Gateway base URL (default: ROXY_PUBLIC_URL or https://roxy.ramprakashraja.dev)",
     )
     parser.add_argument(
         "--token",
-        default=os.getenv("ROXY_TV_TOKEN", ""),
-        help="Device Bearer token registered as device_type=google-android-tv (or ROXY_TV_TOKEN env).",
+        default=os.environ.get("ROXY_TV_DEVICE_TOKEN") or os.environ.get("ROXY_DEVICE_TOKEN") or "",
+        help="Device Bearer token registered on ROXY Gateway (or set ROXY_TV_DEVICE_TOKEN)",
     )
     parser.add_argument(
         "--device-id",
-        default=os.getenv("ROXY_TV_DEVICE_ID", "bedroom-android-tv"),
-        help="Registered ROXY device ID for this TV bridge.",
+        default=os.environ.get("ROXY_TV_DEVICE_ID") or "bedroom-google-tv",
+        help="Registered device_id (default: bedroom-google-tv)",
     )
     parser.add_argument(
         "--tv-ip",
-        dest="tv_target",
-        default=os.getenv("ROXY_TV_ADB_TARGET", "192.168.1.50:5555"),
-        help="Google Android TV LAN IP or host:port (default: 192.168.1.50:5555).",
+        default=os.environ.get("ROXY_TV_ADB_TARGET") or "",
+        help="TV IP or IP:PORT for ADB over Wi-Fi (e.g. 192.168.1.50 or 192.168.1.50:5555)",
     )
     parser.add_argument(
-        "--adb-binary",
-        default=os.getenv("ROXY_ADB_BINARY", "adb"),
-        help="Path to adb binary (default: adb).",
+        "--tv-mac",
+        default=os.environ.get("ROXY_TV_MAC_ADDRESS") or "",
+        help="Optional TV Wi-Fi/Ethernet MAC address for Wake-on-LAN before KEYCODE_WAKEUP",
+    )
+    parser.add_argument(
+        "--adb-bin",
+        default=os.environ.get("ROXY_ADB_BINARY") or "adb",
+        help="Path to adb executable (default: adb)",
     )
     parser.add_argument(
         "--interval",
         type=float,
-        default=2.5,
-        help="Polling interval in seconds (default: 2.5).",
+        default=float(os.environ.get("ROXY_TV_POLL_INTERVAL") or 1.5),
+        help="Gateway polling interval in seconds (minimum 0.5, default 1.5)",
+    )
+    parser.add_argument(
+        "--connect-now",
+        action="store_true",
+        help="Run `adb connect <tv-ip>` on startup before polling",
     )
     parser.add_argument(
         "--once",
         action="store_true",
-        help="Poll once and exit (useful for testing).",
+        help="Poll once and exit (useful for sanity checks)",
     )
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Print/simulate ADB commands without running adb.",
+        help="Log ADB commands without running adb",
     )
-    return parser
 
+    args = parser.parse_args(argv)
+    if not args.token.strip():
+        parser.error("Missing device token. Pass --token <bearer_token> or set ROXY_TV_DEVICE_TOKEN.")
+    tv_target = args.tv_ip.strip() or ("192.168.1.50:5555" if args.dry_run else "")
+    if not tv_target:
+        parser.error("Missing TV IP. Pass --tv-ip <ip[:5555]> or set ROXY_TV_ADB_TARGET.")
 
-def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint for `roxy-tv-bridge` / `python -m roxy.clients.android_tv`."""
-    parser = build_arg_parser()
-    args = parser.parse_args(list(argv) if argv is not None else None)
-    token = str(args.token or "").strip()
-    if not token:
-        parser.error("A TV device Bearer token is required via --token or ROXY_TV_TOKEN.")
-    target = normalize_adb_target(args.tv_target)
-    client = RoxyDeviceClient(
-        base_url=args.gateway_url,
-        bearer_token=token,
-        device_id=args.device_id,
-        device_type="google-android-tv",
-    )
     adapter = AndroidTVAdapter(
-        adb_target=target,
-        adb_binary=args.adb_binary,
+        adb_target=tv_target,
+        adb_binary=args.adb_bin,
         dry_run=args.dry_run,
+        tv_mac=args.tv_mac or None,
+    )
+    if args.connect_now:
+        conn = adapter.connect()
+        print(f"[ROXY TV] adb connect {adapter.adb_target}: rc={conn.returncode} {conn.stdout or conn.stderr}", flush=True)
+
+    client = RoxyDeviceClient(
+        base_url=args.url,
+        bearer_token=args.token.strip(),
+        device_id=args.device_id.strip(),
+        device_type="google-android-tv",
+        room="bedroom",
     )
     print(
-        f"[ROXY TV] Polling {args.gateway_url.rstrip('/')}/v1/devices/google-android-tv/actions "
-        f"-> ADB {target} (dry_run={args.dry_run})"
+        f"[ROXY TV] Polling {args.url}/v1/devices/google-android-tv/actions -> ADB {adapter.adb_target} "
+        f"(every {max(0.5, args.interval):.1f}s{' [DRY-RUN]' if args.dry_run else ''})",
+        flush=True,
     )
-    run_tv_bridge_loop(client, adapter, interval_seconds=args.interval, once=args.once)
-    return 0
+    return run_tv_bridge_loop(client, adapter, poll_interval_seconds=args.interval, once=args.once)
 
 
 if __name__ == "__main__":

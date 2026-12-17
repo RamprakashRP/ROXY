@@ -73,7 +73,7 @@ _TV_POWER_RE = re.compile(
     re.IGNORECASE,
 )
 _TV_MEDIA_RE = re.compile(
-    r"^\s*(?:(pause|play|mute|unmute)\s+(?:the\s+)?tv|(volume\s+up|volume\s+down)\s+(?:on\s+(?:the\s+)?tv))\s*[!.]*\s*$",
+    r"^\s*(?:(?:please\s+)?(pause|play|play\s+pause|mute|unmute)\s+(?:the\s+)?tv|(volume\s+up|volume\s+down)\s+(?:on\s+(?:the\s+)?tv)|(?:go\s+|press\s+)?(home|back)\s+(?:on\s+(?:the\s+)?)?tv|tv\s+(home|back|mute|unmute|pause|play))\s*[!.]*\s*$",
     re.IGNORECASE,
 )
 _ALARM_REMINDER_RE = re.compile(

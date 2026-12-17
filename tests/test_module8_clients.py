@@ -13,7 +13,13 @@ from fastapi.testclient import TestClient
 
 from roxy.brain.engine import RoxyBrain
 from roxy.brain.llm_client import ConversationMessage, LLMResponse, TokenUsage, ToolCallSpec
-from roxy.clients.android_tv import AndroidTVAdapter, CommandExecutionResult
+from roxy.clients import android_tv as android_tv_mod
+from roxy.clients.android_tv import (
+    AndroidTVAdapter,
+    CommandExecutionResult,
+    build_wol_magic_packet,
+    normalize_adb_target,
+)
 from roxy.clients.sdk import RoxyDeviceClient
 from roxy.clients.windows_laptop import WindowsLaptopClient, safe_open_url
 from roxy.config import RoxySettings
@@ -295,61 +301,88 @@ def test_android_tv_adapter_adb_allowlist_and_windows_laptop_sdk() -> None:
     brain.memory.store.close()
 
 
-def test_android_tv_bridge_cli_runner_and_target_normalization(monkeypatch: pytest.MonkeyPatch) -> None:
-    from roxy.clients import android_tv
-
-    assert android_tv.normalize_adb_target("192.168.1.50") == "192.168.1.50:5555"
-    assert android_tv.normalize_adb_target("192.168.1.50:5556") == "192.168.1.50:5556"
+def test_android_tv_auto_reconnect_wol_and_tier0_navigation(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Target normalization and Wake-on-LAN validation
+    assert normalize_adb_target("192.168.1.50") == "192.168.1.50:5555"
+    assert normalize_adb_target("192.168.1.50:5556") == "192.168.1.50:5556"
     with pytest.raises(ValueError):
-        android_tv.normalize_adb_target("   ")
+        normalize_adb_target("   ")
 
-    calls: list[dict[str, Any]] = []
+    wol_packet = build_wol_magic_packet("AA:BB:CC:DD:EE:FF")
+    assert len(wol_packet) == 102
+    assert wol_packet[:6] == b"\xff" * 6
+    assert wol_packet[6:12] == bytes.fromhex("aabbccddeeff")
+    with pytest.raises(ValueError):
+        build_wol_magic_packet("not-a-mac")
 
-    def fake_loop(
-        client: RoxyDeviceClient,
-        adapter: AndroidTVAdapter,
-        *,
-        interval_seconds: float = 2.5,
-        once: bool = False,
-    ) -> list[dict[str, Any]]:
-        calls.append(
-            {
-                "base_url": client.base_url,
-                "token": client.bearer_token,
-                "device_type": client.device_type,
-                "adb_target": adapter.adb_target,
-                "dry_run": adapter.dry_run,
-                "interval": interval_seconds,
-                "once": once,
-            }
-        )
-        return []
-
-    monkeypatch.setattr(android_tv, "run_tv_bridge_loop", fake_loop)
-    rc = android_tv.main(
-        [
-            "--gateway-url",
-            "https://roxy.ramprakashraja.dev",
-            "--token",
-            "tv-secret-token",
-            "--tv-ip",
-            "192.168.1.77",
-            "--once",
-            "--dry-run",
-        ]
+    # Auto-reconnect on initial ADB failure + Wake-on-LAN on "on"
+    wol_calls: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        android_tv_mod,
+        "send_wol_packet",
+        lambda mac, broadcast_ip="255.255.255.255", port=9: (wol_calls.append((mac, broadcast_ip)) or True),
     )
-    assert rc == 0
-    assert calls == [
-        {
-            "base_url": "https://roxy.ramprakashraja.dev",
-            "token": "tv-secret-token",
-            "device_type": "google-android-tv",
-            "adb_target": "192.168.1.77:5555",
-            "dry_run": True,
-            "interval": 2.5,
-            "once": True,
-        }
+
+    class ReconnectRunner:
+        def __init__(self) -> None:
+            self.ran: list[list[str]] = []
+
+        def run(self, args: list[str]) -> CommandExecutionResult:
+            self.ran.append(args)
+            if args[:2] == ["adb", "connect"]:
+                return CommandExecutionResult(command=args, returncode=0, stdout="connected", stderr="")
+            if len(self.ran) == 1:
+                return CommandExecutionResult(command=args, returncode=1, stdout="", stderr="device not found")
+            return CommandExecutionResult(command=args, returncode=0, stdout="ok", stderr="")
+
+    runner = ReconnectRunner()
+    tv = AndroidTVAdapter(
+        adb_target="192.168.1.77",
+        runner=runner,
+        tv_mac="AA:BB:CC:DD:EE:FF",
+    )
+    res = tv.execute_tv_command("on")
+    assert res.returncode == 0
+    assert wol_calls == [("AA:BB:CC:DD:EE:FF", "255.255.255.255")]
+    assert runner.ran == [
+        ["adb", "-s", "192.168.1.77:5555", "shell", "input", "keyevent", "224"],
+        ["adb", "connect", "192.168.1.77:5555"],
+        ["adb", "-s", "192.168.1.77:5555", "shell", "input", "keyevent", "224"],
     ]
 
-    with pytest.raises(SystemExit):
-        android_tv.main(["--once"])
+    # Tier 0 home / back / play_pause support matches UI buttons
+    client, brain, admin = _setup_app()
+    t_tv = _reg(client, admin, "tv-nav", "google-android-tv")
+    t_phone = _reg(client, admin, "s26-nav", "samsung-s26-ultra")
+
+    for phrase in ("go home on tv", "tv back", "play pause the tv"):
+        chat_res = client.post(
+            "/v1/chat",
+            headers={"Authorization": f"Bearer {t_phone}"},
+            json={"text": phrase, "device_id": "s26-nav", "device_type": "samsung-s26-ultra", "room": "bedroom"},
+        )
+        assert chat_res.status_code == 200
+        assert chat_res.json()["route_tier"] == "local"
+
+    popped = client.get(
+        "/v1/devices/google-android-tv/actions",
+        headers={"Authorization": f"Bearer {t_tv}"},
+    )
+    assert popped.status_code == 200
+    assert [a["payload"]["command"] for a in popped.json()] == ["home", "back", "play_pause"]
+
+    # CLI entrypoint smoke test (--dry-run --once)
+    class FakeCliClient:
+        def __init__(self, **_kwargs: Any) -> None:
+            pass
+
+        def pop_device_actions(self, target_device_type: str | None = None) -> list[dict[str, Any]]:
+            assert target_device_type == "google-android-tv"
+            return [{"action_id": "a1", "payload": {"command": "mute"}}]
+
+    monkeypatch.setattr(android_tv_mod, "RoxyDeviceClient", FakeCliClient)
+    exit_code = android_tv_mod.main(
+        ["--url", "https://roxy.ramprakashraja.dev", "--token", "tok", "--tv-ip", "192.168.1.77", "--connect-now", "--once", "--dry-run"]
+    )
+    assert exit_code == 0
+    brain.memory.store.close()

@@ -260,7 +260,19 @@ def _control_tv(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
     if context.tasks is None:
         raise RuntimeError("DailyTaskStore is not attached")
     action = str(args.get("action", "")).strip().lower()
-    valid = {"on", "off", "play", "pause", "mute", "unmute", "volume_up", "volume_down"}
+    valid = {
+        "on",
+        "off",
+        "play",
+        "pause",
+        "play_pause",
+        "mute",
+        "unmute",
+        "volume_up",
+        "volume_down",
+        "home",
+        "back",
+    }
     if action not in valid:
         raise ValueError(f"Unsupported TV action '{action}'. Valid: {sorted(valid)}")
     action_type = "tv_power" if action in {"on", "off"} else "tv_media"
@@ -666,13 +678,13 @@ def create_default_tool_registry() -> ToolRegistry:
     registry.register(
         ToolDefinition(
             name="control_tv",
-            description="Control the bedroom Google Android TV (on, off, play, pause, mute, unmute, volume_up, volume_down).",
+            description="Control the bedroom Google Android TV (on, off, play, pause, play_pause, mute, unmute, volume_up, volume_down, home, back).",
             parameters_schema={
                 "type": "object",
                 "properties": {
                     "action": {
                         "type": "string",
-                        "description": "One of: on, off, play, pause, mute, unmute, volume_up, volume_down",
+                        "description": "One of: on, off, play, pause, play_pause, mute, unmute, volume_up, volume_down, home, back",
                     }
                 },
                 "required": ["action"],
