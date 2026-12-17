@@ -5,6 +5,7 @@ from typing import Any
 
 from roxy.brain.tools import ActionTier, ToolContext, ToolDefinition, ToolRegistry
 from roxy.clients.android_tv import ALLOWED_TV_COMMANDS
+from roxy.tasks.calendar_hub import UnifiedCalendarHub, infer_calendar_source
 from roxy.tasks.scheduler import build_daily_briefing
 from roxy.tasks.store import parse_natural_trigger_time
 from roxy.tasks.web_deals import compare_unit_prices
@@ -244,10 +245,26 @@ def _list_upcoming_events(args: dict[str, Any], context: ToolContext) -> dict[st
     return {
         "count": len(events),
         "events": [
-            {"id": e.id, "title": e.title, "start_at": e.start_at, "location": e.location}
+            {
+                "id": e.id,
+                "source": infer_calendar_source(e.id),
+                "title": e.title,
+                "start_at": e.start_at,
+                "end_at": e.end_at,
+                "location": e.location,
+            }
             for e in events
         ],
     }
+
+
+def _check_schedule_availability(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
+    if context.tasks is None:
+        raise RuntimeError("DailyTaskStore is not attached")
+    hub = context.calendar_hub or UnifiedCalendarHub(context.tasks)
+    date_or_range = str(args.get("date_or_range", "") or "").strip() or "today"
+    sync_first = bool(args.get("sync_first", False))
+    return hub.check_availability(date_or_range, sync_first=sync_first)
 
 
 def _get_daily_briefing(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
@@ -659,10 +676,36 @@ def create_default_tool_registry() -> ToolRegistry:
     registry.register(
         ToolDefinition(
             name="list_upcoming_events",
-            description="List upcoming calendar events.",
+            description="List upcoming calendar events across Google Calendar, Outlook/Teams, and local events.",
             parameters_schema={"type": "object", "properties": {}},
             tier=ActionTier.TIER_1_AUTO,
             handler=_list_upcoming_events,
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="check_schedule_availability",
+            description=(
+                "Check if the user is free or busy for a day or date range across BOTH Google Calendar "
+                "and Microsoft Outlook/Teams Calendar (e.g. 'today', 'tomorrow', 'Friday', 'this week', '2026-12-18')."
+            ),
+            parameters_schema={
+                "type": "object",
+                "properties": {
+                    "date_or_range": {
+                        "type": "string",
+                        "description": "Day or date range to check (today, tomorrow, Friday, next week, Dec 18, etc.)",
+                    },
+                    "sync_first": {
+                        "type": "boolean",
+                        "description": "Refresh connected Google and Outlook calendars before checking availability",
+                    },
+                },
+                "required": ["date_or_range"],
+            },
+            tier=ActionTier.TIER_1_AUTO,
+            handler=_check_schedule_availability,
         )
     )
 

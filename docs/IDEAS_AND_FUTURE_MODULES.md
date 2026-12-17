@@ -89,7 +89,7 @@ Whenever a new idea, capability, or device integration comes up, we first review
 - **Target Module:** **Inserted as Module 14** (before Obsidian, shifting Obsidian from Module 14 to Module 16 per `DEC-024`)
 - **Description:** Connect Microsoft Outlook / Teams Calendar alongside Google Calendar so asking *"Am I free on Friday?"* or *"What work do I have tomorrow?"* checks both personal Google events and University of Waterloo / Teams events in one unified availability summary. Supports both Microsoft Graph API OAuth2 and Outlook Web private `.ics` feed URLs as a zero-admin-consent fallback for university M365 tenants.
 - **Dependencies & Placement Rationale:** Builds directly on Module 7's `GoogleCalendarClient` and `build_daily_briefing`, providing immediate everyday utility on the live cloud server ahead of optional Obsidian export (`DEC-024`).
-- **Status:** Scheduled as Module 14.
+- **Status:** Implemented in Module 14 (`src/roxy/tasks/outlook_calendar.py`, `src/roxy/tasks/calendar_hub.py`, `tests/test_module14_dual_calendar.py`).
 
 ### IDEA-011 — OmniRoute 2.0 Free-Tier LLM Aggregation & Cost Mesh
 - **Logged:** 2026-12-16 (Post-Module 13 / Live Pairing)

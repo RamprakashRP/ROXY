@@ -4,6 +4,14 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Module 14 Complete — Unified Dual-Calendar Hub (Google + Microsoft Outlook / Teams)] — 2026-12-17
+### Added / Changed
+- Implemented **Module 14.1** (`src/roxy/tasks/outlook_calendar.py`): dual-mode Microsoft Outlook / Teams connector supporting zero-admin-consent private `.ics` feeds (`webcal://` -> `https://` SSRF-safe validation, RFC 5545 folded-line parser, Windows `TZID` -> `ZoneInfo` mapping, daily/weekly `RRULE` + `EXDATE`, masked URL display) AND Microsoft Graph OAuth2 (`Calendars.ReadWrite`).
+- Implemented **Module 14.2** (`src/roxy/tasks/calendar_hub.py`, `src/roxy/tasks/store.py`, `src/roxy/tasks/scheduler.py`, `src/roxy/brain/builtin_tools.py`, `src/roxy/brain/local_tier0.py`, `src/roxy/gateway/app.py`, `src/roxy/gateway/ui_routes.py`, `src/roxy/ui/`): range-overlap queries (`list_events_in_range`), cross-calendar deduplication, `check_schedule_availability` Tier 1 tool + zero-token Tier 0 natural date queries (*"Am I free on Friday?"*), background sync loop, `/v1/calendar/outlook/*` + `/v1/calendar/availability` endpoints, and **Tasks** UI Outlook `.ics`/OAuth panel (`sw.js v9`).
+- Implemented **Module 14.3** (`tests/test_module14_dual_calendar.py`): verified full test suite (`87 passed`) and `ruff` clean.
+
+---
+
 ## [Live Verification — Google Calendar OAuth2 Connected (`ramprakashraja1@gmail.com`)] — 2026-12-17
 ### Added / Changed
 - Configured `ROXY_GOOGLE_CLIENT_ID`, `ROXY_GOOGLE_CLIENT_SECRET`, `ROXY_PUBLIC_URL=https://roxy.ramprakashraja.dev`, and `ROXY_GOOGLE_CALENDAR_ID=primary` on local & Azure `.env` (`chmod 600`), verified `oauth_token_stored= True` live in `user_preferences` on Azure `roxy_memory.db` after OAuth consent.

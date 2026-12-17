@@ -100,6 +100,10 @@ _LIST_DEALS_RE = re.compile(
     r"^\s*(?:list|show|check)\s+(?:my\s+)?(?:deal\s+watchlist|deals|price\s+watches)\s*[?!.]*\s*$",
     re.IGNORECASE,
 )
+_AVAILABILITY_RE = re.compile(
+    r"^\s*(?:(?:am\s+i\s+(?:free|busy|available))|(?:do\s+i\s+have\s+(?:any\s+)?(?:work|classes|meetings|events|plans|anything))|(?:check\s+my\s+(?:calendar|schedule))|(?:what(?:'s|\s+is)\s+on\s+my\s+(?:calendar|schedule)))\s*(?:(?:for|on)\s+)?(.+?)?\s*[?!.]*\s*$",
+    re.IGNORECASE,
+)
 
 _SAFE_BINOPS: dict[type[ast.operator], Callable[[float, float], float]] = {
     ast.Add: operator.add,
@@ -468,6 +472,27 @@ class LocalTier0Handler:
                         handler_name="local_daily_briefing",
                         tool_results=[res],
                     )
+
+            if avail_match := _AVAILABILITY_RE.match(cleaned):
+                date_expr = (avail_match.group(1) or "").strip() or "today"
+                try:
+                    res = registry.invoke(
+                        "check_schedule_availability",
+                        {"date_or_range": date_expr, "sync_first": False},
+                        context,
+                    )
+                    if (
+                        res.status == "executed"
+                        and isinstance(res.output, dict)
+                        and res.output.get("summary")
+                    ):
+                        return LocalTier0Match(
+                            reply_text=str(res.output["summary"]),
+                            handler_name="local_calendar_availability",
+                            tool_results=[res],
+                        )
+                except ValueError:
+                    pass
 
             if _LIST_DEALS_RE.match(cleaned):
                 res = registry.invoke("list_deal_watches", {}, context)

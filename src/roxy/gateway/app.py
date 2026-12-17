@@ -28,6 +28,7 @@ from fastapi import (
 )
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
+from pydantic import BaseModel, Field
 
 from roxy import __version__
 from roxy.brain.engine import RoxyBrain
@@ -61,7 +62,9 @@ from roxy.gateway.schemas import (
     VoiceTranscribeResponse,
 )
 from roxy.gateway.ui_routes import register_ui_routes
+from roxy.tasks.calendar_hub import UnifiedCalendarHub
 from roxy.tasks.google_calendar import GoogleCalendarSyncService
+from roxy.tasks.outlook_calendar import OutlookCalendarSyncService
 from roxy.tasks.scheduler import ProactiveTaskScheduler
 from roxy.tasks.watchdog import (
     EmailTransport,
@@ -98,6 +101,7 @@ def create_app(
     voice_pipeline: VoicePipeline | None = None,
     transcriber: VoiceTranscriber | None = None,
     calendar_service: GoogleCalendarSyncService | None = None,
+    outlook_service: OutlookCalendarSyncService | None = None,
     watchdog_service: InactivityWatchdog | None = None,
 ) -> FastAPI:
     """Create the FastAPI Gateway application wrapping RoxyBrain."""
@@ -198,6 +202,25 @@ def create_app(
         redirect_uri=cfg.resolved_google_redirect_uri,
         calendar_id=cfg.roxy_google_calendar_id,
     )
+    outlook_sync = outlook_service or OutlookCalendarSyncService(
+        roxy_brain.memory,
+        roxy_brain.tasks,
+        ics_url=(
+            cfg.roxy_outlook_ics_url.get_secret_value()
+            if cfg.roxy_outlook_ics_url is not None
+            else None
+        ),
+        client_id=cfg.roxy_outlook_client_id,
+        client_secret=(
+            cfg.roxy_outlook_client_secret.get_secret_value()
+            if cfg.roxy_outlook_client_secret is not None
+            else None
+        ),
+        tenant_id=cfg.roxy_outlook_tenant_id,
+        redirect_uri=cfg.resolved_outlook_redirect_uri,
+    )
+    calendar_hub = UnifiedCalendarHub(roxy_brain.tasks, google=calendar_sync, outlook=outlook_sync)
+    roxy_brain.context.calendar_hub = calendar_hub
     if watchdog_service is not None:
         watchdog = watchdog_service
     else:
@@ -232,6 +255,8 @@ def create_app(
         scheduler_task: asyncio.Task[None] | None = None
 
         async def _scheduler_loop() -> None:
+            last_cal_sync_mono = 0.0
+            sync_interval_s = max(0, cfg.roxy_calendar_sync_interval_minutes) * 60.0
             while True:
                 await asyncio.sleep(cfg.roxy_scheduler_interval_seconds)
                 try:
@@ -242,6 +267,15 @@ def create_app(
                     await anyio.to_thread.run_sync(watchdog.evaluate_and_notify)
                 except Exception:
                     logger.exception("Inactivity watchdog check error")
+                if sync_interval_s > 0:
+                    now_mono = asyncio.get_running_loop().time()
+                    if now_mono - last_cal_sync_mono >= sync_interval_s:
+                        last_cal_sync_mono = now_mono
+                        try:
+                            if calendar_hub.status_dict()["connected"]:
+                                await anyio.to_thread.run_sync(calendar_hub.sync_all)
+                        except Exception:
+                            logger.exception("Background dual-calendar sync error")
 
         if cfg.roxy_scheduler_enabled:
             scheduler_task = asyncio.create_task(_scheduler_loop())
@@ -306,6 +340,8 @@ def create_app(
     app.state.admin_key = admin_key
     app.state.scheduler = scheduler
     app.state.calendar_sync = calendar_sync
+    app.state.outlook_sync = outlook_sync
+    app.state.calendar_hub = calendar_hub
     app.state.watchdog = watchdog
 
     async def dispatch_tv_actions_ws() -> int:
@@ -623,7 +659,7 @@ def create_app(
 
     @app.get("/v1/calendar/status", dependencies=[Depends(require_admin_or_device)])
     async def calendar_status() -> dict[str, Any]:
-        return calendar_sync.status_dict()
+        return calendar_hub.status_dict()
 
     @app.get("/v1/calendar/oauth/start", dependencies=[Depends(require_admin_or_device)])
     async def calendar_oauth_start() -> dict[str, str]:
@@ -660,16 +696,88 @@ def create_app(
             "<a href='/ui/' style='color:#ff0000'>Open ROXY UI</a></body></html>"
         )
 
-    @app.post("/v1/calendar/sync", dependencies=[Depends(require_admin_or_device)])
-    async def calendar_sync_now() -> dict[str, Any]:
+    class OutlookIcsConnectRequest(BaseModel):
+        ics_url: str = Field(..., min_length=8, max_length=2000)
+
+    @app.post("/v1/calendar/outlook/ics", dependencies=[Depends(require_admin_or_device)])
+    async def outlook_ics_connect(req: OutlookIcsConnectRequest) -> dict[str, Any]:
         try:
-            synced = calendar_sync.sync_upcoming_events()
+            outlook_sync.set_ics_url(req.ics_url)
+            synced = await anyio.to_thread.run_sync(outlook_sync.sync_upcoming_events)
         except (ValueError, RuntimeError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        status_info = outlook_sync.status_dict()
         return {
+            "connected": True,
+            "mode": status_info["mode"],
+            "ics_url_masked": status_info["ics_url_masked"],
             "synced_count": len(synced),
-            "events": [asdict(e) for e in synced],
         }
+
+    @app.delete("/v1/calendar/outlook/ics", dependencies=[Depends(require_admin_or_device)])
+    async def outlook_ics_disconnect() -> dict[str, Any]:
+        removed = outlook_sync.clear_ics_url()
+        return {"disconnected": True, "removed_events": removed}
+
+    @app.get("/v1/calendar/outlook/oauth/start", dependencies=[Depends(require_admin_or_device)])
+    async def outlook_oauth_start() -> dict[str, str]:
+        try:
+            auth_url = outlook_sync.build_auth_url()
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"auth_url": auth_url, "redirect_uri": outlook_sync.redirect_uri}
+
+    @app.get("/v1/calendar/outlook/oauth/callback", response_class=HTMLResponse)
+    async def outlook_oauth_callback(
+        code: str | None = Query(default=None),
+        state: str | None = Query(default=None),
+        error: str | None = Query(default=None),
+    ) -> HTMLResponse:
+        if error:
+            safe_err = html.escape(error)
+            return HTMLResponse(
+                f"<html><body style='background:#000;color:#fff;font-family:sans-serif;padding:24px'>"
+                f"<h2 style='color:#ff0000'>Outlook Calendar Error</h2><p>{safe_err}</p>"
+                f"<a href='/ui/' style='color:#ff0000'>Return to ROXY</a></body></html>",
+                status_code=400,
+            )
+        if not code or not state:
+            raise HTTPException(status_code=400, detail="Missing OAuth code or state")
+        try:
+            outlook_sync.exchange_code(code=code, state=state)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return HTMLResponse(
+            "<html><body style='background:#000;color:#fff;font-family:sans-serif;padding:24px'>"
+            "<h2 style='color:#ff0000'>ROXY Outlook / Teams Calendar Connected</h2>"
+            "<p>Your Outlook / Teams Calendar is now connected to ROXY.</p>"
+            "<a href='/ui/' style='color:#ff0000'>Open ROXY UI</a></body></html>"
+        )
+
+    @app.post("/v1/calendar/sync", dependencies=[Depends(require_admin_or_device)])
+    async def calendar_sync_now() -> dict[str, Any]:
+        if not calendar_hub.status_dict()["connected"]:
+            raise HTTPException(
+                status_code=400,
+                detail="No external calendars connected. Connect Google Calendar or Waterloo Outlook (.ics) first.",
+            )
+        res = await anyio.to_thread.run_sync(calendar_hub.sync_all)
+        if res["synced_count"] == 0 and res["errors"]:
+            first_err = next(iter(res["errors"].values()))
+            raise HTTPException(status_code=400, detail=first_err)
+        return res
+
+    @app.get("/v1/calendar/availability", dependencies=[Depends(require_admin_or_device)])
+    async def calendar_availability(
+        date_or_range: str = Query(default="today"),
+        sync_first: bool = Query(default=False),
+    ) -> dict[str, Any]:
+        try:
+            return await anyio.to_thread.run_sync(
+                lambda: calendar_hub.check_availability(date_or_range, sync_first=sync_first)
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.get("/v1/devices/{device_type}/actions", dependencies=[Depends(require_admin_or_device)])
     async def pop_device_actions(device_type: str) -> list[dict[str, Any]]:

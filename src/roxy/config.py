@@ -130,6 +130,14 @@ class RoxySettings(BaseSettings):
     roxy_google_calendar_id: str = "primary"
     roxy_google_redirect_uri: str | None = None
 
+    # Dual Calendar Hub: Microsoft Outlook / Teams + Unified Sync (Module 14)
+    roxy_outlook_ics_url: SecretStr | None = None
+    roxy_outlook_client_id: str | None = None
+    roxy_outlook_client_secret: SecretStr | None = None
+    roxy_outlook_tenant_id: str = "common"
+    roxy_outlook_redirect_uri: str | None = None
+    roxy_calendar_sync_interval_minutes: int = Field(default=30, ge=0, le=1440)
+
     # Cloud Cost Guard & Inactivity Email Watchdog (Module 12)
     roxy_inactivity_alert_days: float = Field(default=6.0, ge=0.001, le=90.0)
     roxy_inactivity_cooldown_hours: float = Field(default=72.0, ge=0.01, le=720.0)
@@ -161,6 +169,14 @@ class RoxySettings(BaseSettings):
         if self.roxy_public_url and self.roxy_public_url.strip():
             return f"{self.roxy_public_url.strip().rstrip('/')}/v1/calendar/oauth/callback"
         return f"http://127.0.0.1:{self.roxy_gateway_port}/v1/calendar/oauth/callback"
+
+    @property
+    def resolved_outlook_redirect_uri(self) -> str:
+        if self.roxy_outlook_redirect_uri and self.roxy_outlook_redirect_uri.strip():
+            return self.roxy_outlook_redirect_uri.strip()
+        if self.roxy_public_url and self.roxy_public_url.strip():
+            return f"{self.roxy_public_url.strip().rstrip('/')}/v1/calendar/outlook/oauth/callback"
+        return f"http://127.0.0.1:{self.roxy_gateway_port}/v1/calendar/outlook/oauth/callback"
 
     @field_validator("roxy_user_honorific")
     @classmethod

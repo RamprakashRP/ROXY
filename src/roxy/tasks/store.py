@@ -396,6 +396,59 @@ class DailyTaskStore:
             for r in rows
         ]
 
+    def list_events_in_range(
+        self,
+        *,
+        start_time: datetime,
+        end_time: datetime,
+        limit: int = 100,
+    ) -> list[CalendarEventRecord]:
+        """List events overlapping `[start_time, end_time)` ordered chronologically."""
+        start_iso = start_time.astimezone(UTC).isoformat()
+        end_iso = end_time.astimezone(UTC).isoformat()
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT * FROM calendar_events
+                WHERE start_at < ?
+                  AND (end_at IS NULL OR end_at > ? OR start_at >= ?)
+                ORDER BY start_at ASC
+                LIMIT ?
+                """,
+                (end_iso, start_iso, start_iso, max(1, limit)),
+            ).fetchall()
+        return [
+            CalendarEventRecord(
+                id=str(r["id"]),
+                title=str(r["title"]),
+                start_at=str(r["start_at"]),
+                end_at=r["end_at"],
+                location=r["location"],
+                notes=r["notes"],
+                created_at=str(r["created_at"]),
+            )
+            for r in rows
+        ]
+
+    def delete_events_by_prefix(self, prefix: str, *, from_time: datetime | None = None) -> int:
+        """Remove synced events matching an ID prefix (used to prune cancelled remote events)."""
+        clean_prefix = prefix.strip()
+        if not clean_prefix:
+            return 0
+        with self._lock:
+            if from_time is not None:
+                cur = self._conn.execute(
+                    "DELETE FROM calendar_events WHERE id LIKE ? AND start_at >= ?",
+                    (f"{clean_prefix}%", from_time.astimezone(UTC).isoformat()),
+                )
+            else:
+                cur = self._conn.execute(
+                    "DELETE FROM calendar_events WHERE id LIKE ?",
+                    (f"{clean_prefix}%",),
+                )
+            self._conn.commit()
+            return cur.rowcount
+
     # --- Deal Watchlist ---
 
     def add_deal_watch(

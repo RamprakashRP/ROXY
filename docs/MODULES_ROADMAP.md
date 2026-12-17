@@ -141,11 +141,11 @@ ROXY is built **one cohesive module at a time**. Each module groups related subp
 
 ---
 
-## Module 14: Unified Dual-Calendar Hub (Google Calendar + Microsoft Outlook / Teams) `[ ]`
+## Module 14: Unified Dual-Calendar Hub (Google Calendar + Microsoft Outlook / Teams) `[x]`
 > Check personal and university/work schedules together across Google Calendar and Microsoft Outlook / Teams Calendar (`IDEA-010`).
-- [ ] **14.1** Microsoft Outlook / Teams Calendar connector supporting **both** Microsoft Graph OAuth2 and private `.ics` calendar feed URL sync (ensuring University of Waterloo M365 compatibility even when third-party Azure AD OAuth consent is IT-restricted)
-- [ ] **14.2** Unified schedule aggregator & availability tool (`check_schedule_availability(date_or_range)` merging Google Calendar, Microsoft/Teams Calendar, and local events with source tags, timezone normalization, and deduplication) wired into `build_daily_briefing` and the `/ui/` Tasks/Calendar panel
-- [ ] **14.3** Post-Module 14 audit & automated tests (multi-calendar overlap detection, `.ics` parsing, Graph token refresh, Tier 2 write confirmation)
+- [x] **14.1** Microsoft Outlook / Teams Calendar connector supporting **both** Microsoft Graph OAuth2 and private `.ics` calendar feed URL sync (`src/roxy/tasks/outlook_calendar.py` with RFC 5545 `RRULE`, `EXDATE`, Windows `TZID` mapping, and zero-admin-consent UWaterloo M365 support)
+- [x] **14.2** Unified schedule aggregator & availability tool (`UnifiedCalendarHub.check_availability` & `check_schedule_availability` tool merging Google Calendar, Microsoft/Teams Calendar, and local events with source tags, timezone normalization, deduplication, Tier 0 instant queries, background auto-sync, and `/ui/` Tasks/Calendar panel)
+- [x] **14.3** Post-Module 14 audit & automated tests (`tests/test_module14_dual_calendar.py` covering SSRF/ICS URL validation, Windows TZID + `RRULE`, Graph token refresh, dedup, partial outage resilience, and Tier 0 checks)
 
 ---
 

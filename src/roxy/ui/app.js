@@ -828,22 +828,46 @@ function renderEvents(events) {
   events.forEach((e) => {
     const row = document.createElement("div");
     row.className = "item-row";
-    row.textContent = `${e.title} — ${e.start_at.slice(0, 16).replace("T", " ")}`;
+    const srcTag = e.source ? `[${e.source}] ` : "";
+    const timeLabel = e.local_time_label || e.start_at.slice(0, 16).replace("T", " ");
+    const loc = e.location ? ` @ ${e.location}` : "";
+    row.textContent = `${srcTag}${e.title} — ${timeLabel}${loc}`;
     list.appendChild(row);
   });
 }
 
 function renderCalendarStatus(cal) {
+  const gcal = cal && cal.google ? cal.google : cal || {};
+  const m365 = cal && cal.outlook ? cal.outlook : {};
+
   const pill = $("gcal-status-pill");
-  if (!pill) return;
-  pill.classList.remove("online", "offline");
-  if (cal.connected) {
-    pill.textContent = "Google Connected";
-    pill.classList.add("online");
-  } else if (cal.configured) {
-    pill.textContent = "OAuth Ready";
-  } else {
-    pill.textContent = "Local Only";
+  if (pill) {
+    pill.classList.remove("online", "offline");
+    if (gcal.connected) {
+      pill.textContent = "Google Connected";
+      pill.classList.add("online");
+    } else if (gcal.configured) {
+      pill.textContent = "Google Ready";
+    } else {
+      pill.textContent = "Google Off";
+    }
+  }
+
+  const mPill = $("m365-status-pill");
+  const discBtn = $("m365-disconnect-btn");
+  if (mPill) {
+    mPill.classList.remove("online", "offline");
+    if (m365.connected) {
+      mPill.textContent = m365.mode === "ics_feed" ? "Outlook Connected (.ics)" : "Outlook Connected";
+      mPill.classList.add("online");
+      if (discBtn) discBtn.classList.remove("hidden");
+    } else if (m365.graph_configured) {
+      mPill.textContent = "Outlook OAuth Ready";
+      if (discBtn) discBtn.classList.add("hidden");
+    } else {
+      mPill.textContent = "Outlook Off";
+      if (discBtn) discBtn.classList.add("hidden");
+    }
   }
 }
 
@@ -1141,7 +1165,43 @@ function wireEvents() {
   $("gcal-sync-btn")?.addEventListener("click", async () => {
     try {
       const res = await apiFetch("/v1/calendar/sync", { method: "POST" });
-      showToast(`Synced ${res.synced_count} calendar event(s).`);
+      showToast(`Synced ${res.synced_count} event(s) (Google: ${res.google_synced ?? res.synced_count}, Outlook: ${res.outlook_synced ?? 0}).`);
+      refreshDashboardData();
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+  $("m365-connect-btn")?.addEventListener("click", () => {
+    $("m365-ics-form")?.classList.toggle("hidden");
+  });
+  $("m365-ics-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const url = ($("m365-ics-url")?.value || "").trim();
+      const res = await apiFetch("/v1/calendar/outlook/ics", {
+        method: "POST",
+        body: JSON.stringify({ ics_url: url }),
+      });
+      $("m365-ics-url").value = "";
+      $("m365-ics-form").classList.add("hidden");
+      showToast(`Outlook connected! Synced ${res.synced_count} event(s).`);
+      refreshDashboardData();
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+  $("m365-oauth-btn")?.addEventListener("click", async () => {
+    try {
+      const res = await apiFetch("/v1/calendar/outlook/oauth/start");
+      window.open(res.auth_url, "_blank", "noopener");
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+  $("m365-disconnect-btn")?.addEventListener("click", async () => {
+    try {
+      await apiFetch("/v1/calendar/outlook/ics", { method: "DELETE" });
+      showToast("Disconnected Outlook ICS feed.");
       refreshDashboardData();
     } catch (err) {
       showToast(err.message);

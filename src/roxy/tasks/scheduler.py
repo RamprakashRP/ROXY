@@ -4,6 +4,7 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime
 
 from roxy.personal.service import PersonalProfileService
+from roxy.tasks.calendar_hub import merge_and_dedup_events
 from roxy.tasks.store import DailyTaskStore, ReminderRecord
 
 ProactiveTriggerCallback = Callable[[ReminderRecord], Awaitable[None]]
@@ -47,7 +48,8 @@ def build_daily_briefing(
     lines = [f"Here is your briefing for {date_label}, {honorific}:"]
 
     if events:
-        evt_strs = [f"{e.title} ({e.start_at[:16].replace('T', ' ')})" for e in events]
+        merged = merge_and_dedup_events(events, local_tz=ref.tzinfo or datetime.now().astimezone().tzinfo)
+        evt_strs = [f"[{e['source']}] {e['title']} ({e['local_time_label']})" for e in merged]
         lines.append("• Upcoming Calendar: " + "; ".join(evt_strs))
     else:
         lines.append("• Calendar: Clear ahead—no upcoming events saved.")

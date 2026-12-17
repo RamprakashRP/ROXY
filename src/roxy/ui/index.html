@@ -299,12 +299,25 @@
             <article class="card glass full-span">
               <div class="card-head">
                 <h3>Upcoming Calendar Events</h3>
-                <div style="display:flex;gap:8px;align-items:center">
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
                   <span id="gcal-status-pill" class="status-pill">Local Only</span>
+                  <span id="m365-status-pill" class="status-pill">Outlook Off</span>
                   <button id="gcal-connect-btn" type="button" class="btn chip">Connect Google</button>
-                  <button id="gcal-sync-btn" type="button" class="btn chip">Sync</button>
+                  <button id="m365-connect-btn" type="button" class="btn chip">Connect Outlook</button>
+                  <button id="gcal-sync-btn" type="button" class="btn chip">Sync All</button>
                 </div>
               </div>
+              <form id="m365-ics-form" class="stack-form hidden" style="margin-bottom:12px;">
+                <p class="muted small">
+                  For <strong>@uwaterloo.ca</strong> Outlook/Teams: open Outlook Web -&gt; <em>Settings -&gt; Calendar -&gt; Shared calendars -&gt; Publish a calendar</em> -&gt; copy your secret <strong>.ics</strong> URL and paste below:
+                </p>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <input id="m365-ics-url" type="url" placeholder="https://outlook.office365.com/owa/calendar/.../reachcalendar.ics" style="flex:1;min-width:220px;" required />
+                  <button type="submit" class="btn primary">Save &amp; Sync</button>
+                  <button id="m365-oauth-btn" type="button" class="btn chip">Use Microsoft OAuth</button>
+                  <button id="m365-disconnect-btn" type="button" class="btn chip danger hidden">Disconnect</button>
+                </div>
+              </form>
               <div id="events-list" class="item-list muted">No upcoming events.</div>
             </article>
           </div>

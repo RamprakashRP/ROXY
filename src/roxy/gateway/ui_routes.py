@@ -2,6 +2,7 @@
 
 import mimetypes
 from dataclasses import asdict
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -15,6 +16,7 @@ from roxy.brain.persona import FlirtLevel, ResponseMode
 from roxy.clients.android_tv import ALLOWED_TV_COMMANDS
 from roxy.gateway.connections import ConnectionManager
 from roxy.gateway.registry import AuthenticatedDevice, DeviceRegistryStore
+from roxy.tasks.calendar_hub import merge_and_dedup_events
 from roxy.tasks.scheduler import build_daily_briefing
 from roxy.tasks.store import parse_natural_trigger_time
 from roxy.voice.pipeline import VoicePipeline
@@ -131,7 +133,17 @@ def register_ui_routes(
             roxy_brain.personal,
             honorific=roxy_brain.persona.honorific,
         )
+        cal_hub = getattr(app.state, "calendar_hub", None)
         cal_sync = getattr(app.state, "calendar_sync", None)
+        merged_events = merge_and_dedup_events(
+            events,
+            local_tz=datetime.now().astimezone().tzinfo,
+        )
+        cal_status = (
+            cal_hub.status_dict()
+            if cal_hub is not None
+            else (cal_sync.status_dict() if cal_sync is not None else {"configured": False, "connected": False})
+        )
         return {
             "device": {
                 "device_id": device.device_id,
@@ -164,12 +176,12 @@ def register_ui_routes(
             "history": [asdict(t) for t in turns],
             "briefing": briefing,
             "reminders": [asdict(r) for r in reminders],
-            "events": [asdict(e) for e in events],
+            "events": merged_events,
             "deals": [asdict(d) for d in deals],
             "devices": [d.model_dump(mode="json") for d in devices],
             "tv_installed_apps": list(getattr(app.state, "tv_installed_apps", [])),
             "pending_confirmation": roxy_brain.pending_confirmation,
-            "calendar": cal_sync.status_dict() if cal_sync is not None else {"configured": False, "connected": False},
+            "calendar": cal_status,
         }
 
     @app.post("/v1/ui/persona")

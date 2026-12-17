@@ -28,6 +28,7 @@ class ToolContext:
     memory: Any = None
     personal: Any = None
     tasks: Any = None
+    calendar_hub: Any = None
     web_search: Any = None
     deal_hunter: Any = None
     sent_messages: list[dict[str, str]] = field(default_factory=list)
