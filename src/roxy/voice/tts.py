@@ -32,53 +32,53 @@ VOICE_PRESETS: dict[str, VoicePreset] = {
         label="Soft British (Sonia)",
         accent="British English",
         voice_name="en-GB-SoniaNeural",
-        rate="-5%",
-        pitch="-2Hz",
-        description="Warm, refined, slightly softer British tone—classic Jarvis poise with charm.",
+        rate="+0%",
+        pitch="+0Hz",
+        description="Warm, refined British tone with clean natural prosody.",
     ),
     "british_playful": VoicePreset(
         preset_id="british_playful",
         label="Playful British (Libby)",
         accent="British English",
         voice_name="en-GB-LibbyNeural",
-        rate="-2%",
-        pitch="+2Hz",
-        description="Lighter, brighter, subtly teasing British cadence.",
+        rate="+0%",
+        pitch="+0Hz",
+        description="Light, bright, natural British cadence.",
     ),
     "american_warm": VoicePreset(
         preset_id="american_warm",
-        label="Warm American (Ava)",
+        label="Natural Warm (Ava Multilingual)",
         accent="American English",
-        voice_name="en-US-AvaNeural",
-        rate="-4%",
-        pitch="-2Hz",
-        description="Smooth, intimate, affectionate American tone.",
+        voice_name="en-US-AvaMultilingualNeural",
+        rate="+0%",
+        pitch="+0Hz",
+        description="Flagship V2 Multilingual Neural voice—ultra-smooth, warm, and human.",
     ),
     "american_expressive": VoicePreset(
         preset_id="american_expressive",
-        label="Expressive American (Aria)",
+        label="Expressive Natural (Emma Multilingual)",
         accent="American English",
-        voice_name="en-US-AriaNeural",
-        rate="-3%",
+        voice_name="en-US-EmmaMultilingualNeural",
+        rate="+0%",
         pitch="+0Hz",
-        description="Lively, expressive, conversational American delivery.",
+        description="Fast V2 Multilingual Neural voice—lively, expressive, and conversational.",
     ),
     "australian_smooth": VoicePreset(
         preset_id="australian_smooth",
         label="Smooth Australian (Natasha)",
         accent="Australian English",
         voice_name="en-AU-NatashaNeural",
-        rate="-4%",
-        pitch="-1Hz",
-        description="Relaxed, breezy, subtly flirty Australian accent.",
+        rate="+0%",
+        pitch="+0Hz",
+        description="Relaxed, breezy, natural Australian accent.",
     ),
     "indian_warm": VoicePreset(
         preset_id="indian_warm",
         label="Warm Indian-English (Neerja)",
         accent="Indian English",
         voice_name="en-IN-NeerjaNeural",
-        rate="-4%",
-        pitch="-1Hz",
+        rate="+0%",
+        pitch="+0Hz",
         description="Warm, natural Indian-English cadence.",
     ),
 }
@@ -163,12 +163,12 @@ class EdgeTTSProvider:
     provider_name = "edge-tts"
 
     async def synthesize_stream(self, text: str, preset: VoicePreset) -> AsyncIterator[bytes]:
-        communicate = edge_tts.Communicate(
-            text,
-            voice=preset.voice_name,
-            rate=preset.rate,
-            pitch=preset.pitch,
-        )
+        kwargs: dict[str, str] = {"voice": preset.voice_name}
+        if preset.rate not in {"+0%", "0%", ""}:
+            kwargs["rate"] = preset.rate
+        if preset.pitch not in {"+0Hz", "0Hz", ""}:
+            kwargs["pitch"] = preset.pitch
+        communicate = edge_tts.Communicate(text, **kwargs)
         async for chunk in communicate.stream():
             if chunk.get("type") == "audio" and chunk.get("data"):
                 yield bytes(chunk["data"])

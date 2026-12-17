@@ -504,7 +504,7 @@ public class RoxyAssistActivity extends Activity {
             body.put("audio_base64", audioBase64);
             body.put("mime_type", "audio/wav");
             body.put("sample_rate", SAMPLE_RATE);
-            body.put("include_audio", true);
+            body.put("include_audio", false);
             dispatchBridgeTurn(body, "Thinking...");
         } catch (Exception e) {
             stopThinkingAnimation();
@@ -517,7 +517,7 @@ public class RoxyAssistActivity extends Activity {
         try {
             JSONObject body = new JSONObject();
             body.put("text", text);
-            body.put("include_audio", true);
+            body.put("include_audio", false);
             dispatchBridgeTurn(body, "Thinking...");
         } catch (Exception e) {
             stopThinkingAnimation();
@@ -589,12 +589,15 @@ public class RoxyAssistActivity extends Activity {
                             tvAssistState.setText("Didn't catch speech — tap orb to retry.");
                             return;
                         }
+                        String spokenReply = reply.isEmpty() ? "Done, Sir." : reply;
                         tvAssistState.setText("ROXY");
                         tvAssistReply.setVisibility(View.VISIBLE);
-                        tvAssistReply.setText(reply.isEmpty() ? "Done, Sir." : reply);
+                        tvAssistReply.setText(spokenReply);
                         layoutConfirm.setVisibility(pending != null ? View.VISIBLE : View.GONE);
                         if (!audioB64.isEmpty()) {
                             playBase64Audio(audioB64);
+                        } else {
+                            speakReplyAsync(spokenReply);
                         }
                     });
                 } catch (Exception ex) {
@@ -607,10 +610,55 @@ public class RoxyAssistActivity extends Activity {
         });
     }
 
+    private void speakReplyAsync(String text) {
+        if (text == null || text.trim().isEmpty()) {
+            return;
+        }
+        String gatewayUrl = RoxyConfig.getGatewayUrl(this);
+        String token = RoxyConfig.getDeviceToken(this);
+        try {
+            JSONObject payload = new JSONObject();
+            payload.put("text", text);
+            Request req = new Request.Builder()
+                    .url(gatewayUrl + "/v1/voice/speak")
+                    .addHeader("Authorization", "Bearer " + token)
+                    .post(RequestBody.create(payload.toString(), JSON_MEDIA))
+                    .build();
+
+            httpClient.newCall(req).enqueue(new Callback() {
+                @Override
+                public void onFailure(Call call, IOException e) {
+                }
+
+                @Override
+                public void onResponse(Call call, Response response) throws IOException {
+                    try (response) {
+                        if (!response.isSuccessful() || response.body() == null) {
+                            return;
+                        }
+                        byte[] mp3 = response.body().bytes();
+                        if (mp3.length == 0 || isFinishing() || isDestroyed()) {
+                            return;
+                        }
+                        runOnUiThread(() -> playMp3Bytes(mp3));
+                    }
+                }
+            });
+        } catch (Exception ignored) {
+        }
+    }
+
     private void playBase64Audio(String audioB64) {
         try {
+            playMp3Bytes(Base64.decode(audioB64, Base64.DEFAULT));
+        } catch (Exception e) {
+            Toast.makeText(this, "TTS playback unavailable", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void playMp3Bytes(byte[] mp3) {
+        try {
             stopMediaPlayer();
-            byte[] mp3 = Base64.decode(audioB64, Base64.DEFAULT);
             File temp = new File(getCacheDir(), "roxy_assist_reply.mp3");
             try (FileOutputStream fos = new FileOutputStream(temp)) {
                 fos.write(mp3);
@@ -619,8 +667,7 @@ public class RoxyAssistActivity extends Activity {
             mediaPlayer.setDataSource(temp.getAbsolutePath());
             mediaPlayer.prepare();
             mediaPlayer.start();
-        } catch (Exception e) {
-            Toast.makeText(this, "TTS playback unavailable", Toast.LENGTH_SHORT).show();
+        } catch (Exception ignored) {
         }
     }
 

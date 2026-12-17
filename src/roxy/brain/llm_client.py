@@ -66,7 +66,17 @@ class GeminiLLMClient:
     """Wrapper around the official `google-genai` SDK for Google AI Studio."""
 
     def __init__(self, api_key: str) -> None:
-        self._client = genai.Client(api_key=api_key)
+        self._client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(
+                timeout=12_000,
+                retry_options=types.HttpRetryOptions(
+                    attempts=2,
+                    initial_delay=0.3,
+                    max_delay=1.2,
+                ),
+            ),
+        )
 
     def generate(
         self,

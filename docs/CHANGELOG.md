@@ -4,6 +4,15 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Voice Naturalness Upgrade, Mobile Latency Split & Power-Smart Wake Word] — 2026-12-17
+### Added / Changed
+- **Human-Grade Neural Voices (`src/roxy/voice/tts.py`, `src/roxy/config.py`):** Upgraded `american_warm` to `en-US-AvaMultilingualNeural` (now default) and `american_expressive` to `en-US-EmmaMultilingualNeural`, removed SSML pitch/rate warping (`+0Hz` / `+0%`) across all presets to eliminate metallic synthesis artifacts, and streamed pure neural waveforms when prosody is unwarped.
+- **2-Stage Non-Blocking Assist Turn (`RoxyAssistActivity.java`):** Split `/v1/bridges/mobile` (`include_audio=false`) from asynchronous `POST /v1/voice/speak` playback so Tier 0 commands, reply text, and phone/TV actions execute in `<150 ms` without waiting 2–3.5s for TTS audio generation.
+- **Bounded Gemini Retry Budget (`src/roxy/brain/llm_client.py`):** Configured `HttpOptions(timeout=12_000, retry_options=HttpRetryOptions(attempts=2))` to prevent 19-second stalls on transient Google AI Studio `503` spikes.
+- **Battery-Smart `"Hey ROXY"` Gating (`RoxyPhoneService.java`):** Auto-pauses `RoxyWakeWordMonitor` on `ACTION_SCREEN_OFF` (unless charging) and resumes on `ACTION_SCREEN_ON` / power connect.
+
+---
+
 ## [Module 15 Complete: Mobile System Assistant ("Hey ROXY"), Wake Word & OS Executor] — 2026-12-17
 ### Added / Changed
 - **15.1 System Digital Assistant (`android/s26-companion/`):** Registered `RoxyVoiceInteractionService`, `RoxyVoiceSessionService`, lock-screen `RoxyAssistActivity` (translucent dark-crimson Voice Assist bottom sheet with auto-VAD 16kHz WAV capture, Libby/Ava MP3 playback, Tier 2 Confirm/Cancel buttons, and quick text bar), and `RoxyAssistTileService` (`Ask ROXY` Quick Settings tile).

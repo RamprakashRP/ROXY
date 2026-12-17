@@ -6,9 +6,13 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -50,6 +54,23 @@ public class RoxyPhoneService extends Service {
     private RoxyWakeWordMonitor wakeMonitor;
     private int reconnectDelayMs = 2000;
     private boolean destroyed = false;
+
+    private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (intent == null || wakeMonitor == null || !RoxyConfig.isWakeWordEnabled(context)) {
+                return;
+            }
+            String act = intent.getAction();
+            if (Intent.ACTION_SCREEN_OFF.equals(act)) {
+                if (!isDeviceCharging()) {
+                    wakeMonitor.setPaused(true);
+                }
+            } else if (Intent.ACTION_SCREEN_ON.equals(act) || Intent.ACTION_POWER_CONNECTED.equals(act)) {
+                wakeMonitor.setPaused(false);
+            }
+        }
+    };
 
     private final Runnable heartbeatRunnable = new Runnable() {
         @Override
@@ -104,6 +125,16 @@ public class RoxyPhoneService extends Service {
         });
 
         mainHandler.postDelayed(heartbeatRunnable, 25000);
+        IntentFilter screenFilter = new IntentFilter();
+        screenFilter.addAction(Intent.ACTION_SCREEN_OFF);
+        screenFilter.addAction(Intent.ACTION_SCREEN_ON);
+        screenFilter.addAction(Intent.ACTION_POWER_CONNECTED);
+        registerReceiver(screenReceiver, screenFilter);
+    }
+
+    private boolean isDeviceCharging() {
+        BatteryManager bm = (BatteryManager) getSystemService(BATTERY_SERVICE);
+        return bm != null && bm.isCharging();
     }
 
     private void promoteForeground(String statusText, boolean withMicrophone) {
@@ -161,6 +192,10 @@ public class RoxyPhoneService extends Service {
     @Override
     public void onDestroy() {
         destroyed = true;
+        try {
+            unregisterReceiver(screenReceiver);
+        } catch (IllegalArgumentException ignored) {
+        }
         mainHandler.removeCallbacksAndMessages(null);
         if (wakeMonitor != null) {
             wakeMonitor.stop();
