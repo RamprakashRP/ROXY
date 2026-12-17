@@ -1,11 +1,14 @@
 package dev.ramprakashraja.roxy.phone;
 
+import android.Manifest;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -14,6 +17,7 @@ import android.util.Log;
 
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -27,7 +31,8 @@ import okhttp3.WebSocket;
 import okhttp3.WebSocketListener;
 
 /**
- * Persistent foreground WebSocket bridge connecting the Samsung S26 Ultra to ROXY Gateway.
+ * Persistent foreground WebSocket bridge connecting Samsung S26 Ultra & Tab S12 Ultra
+ * to ROXY Gateway, executing OS actions and hosting optional "Hey ROXY" wake-word detection.
  */
 public class RoxyPhoneService extends Service {
 
@@ -36,10 +41,13 @@ public class RoxyPhoneService extends Service {
     private static final int FOREGROUND_NOTIF_ID = 2601;
 
     public static final String ACTION_RECONNECT = "dev.ramprakashraja.roxy.phone.RECONNECT";
+    public static final String ACTION_ENABLE_WAKE = "dev.ramprakashraja.roxy.phone.ENABLE_WAKE";
+    public static final String ACTION_DISABLE_WAKE = "dev.ramprakashraja.roxy.phone.DISABLE_WAKE";
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private OkHttpClient client;
     private volatile WebSocket activeSocket;
+    private RoxyWakeWordMonitor wakeMonitor;
     private int reconnectDelayMs = 2000;
     private boolean destroyed = false;
 
@@ -74,15 +82,80 @@ public class RoxyPhoneService extends Service {
                 .build();
         createNotificationChannel();
         PhoneCallExecutor.ensureAlertChannel(this);
-        startForeground(FOREGROUND_NOTIF_ID, buildNotification("Initializing ROXY Phone Bridge..."));
+        promoteForeground("Initializing ROXY Bridge...", false);
+
+        wakeMonitor = new RoxyWakeWordMonitor(this, transcript -> {
+            Intent assist = new Intent(this, RoxyAssistActivity.class);
+            assist.addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK
+                            | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                            | Intent.FLAG_ACTIVITY_SINGLE_TOP
+            );
+            assist.putExtra(RoxyAssistActivity.EXTRA_AUTO_LISTEN, true);
+            assist.putExtra(RoxyAssistActivity.EXTRA_SOURCE, "wake_word");
+            try {
+                startActivity(assist);
+            } catch (Exception e) {
+                Log.w(TAG, "Wake-triggered Assist launch blocked: " + e.getMessage());
+                if (wakeMonitor != null) {
+                    wakeMonitor.setPaused(false);
+                }
+            }
+        });
+
         mainHandler.postDelayed(heartbeatRunnable, 25000);
+    }
+
+    private void promoteForeground(String statusText, boolean withMicrophone) {
+        Notification notif = buildNotification(statusText);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            boolean micGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                    == PackageManager.PERMISSION_GRANTED;
+            int types = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC;
+            if (withMicrophone && micGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                types |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+            }
+            try {
+                startForeground(FOREGROUND_NOTIF_ID, notif, types);
+            } catch (Exception e) {
+                Log.w(TAG, "Fallback to DATA_SYNC FGS: " + e.getMessage());
+                startForeground(FOREGROUND_NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+            }
+        } else {
+            startForeground(FOREGROUND_NOTIF_ID, notif);
+        }
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null && ACTION_RECONNECT.equals(intent.getAction())) {
+        String action = intent != null ? intent.getAction() : null;
+        if (ACTION_RECONNECT.equals(action)) {
             reconnectDelayMs = 2000;
+        } else if (ACTION_ENABLE_WAKE.equals(action)) {
+            RoxyConfig.setWakeWordEnabled(this, true);
+            promoteForeground(RoxyConfig.getStatusText(this), true);
+            wakeMonitor.start();
+        } else if (ACTION_DISABLE_WAKE.equals(action)) {
+            RoxyConfig.setWakeWordEnabled(this, false);
+            wakeMonitor.stop();
+            promoteForeground(RoxyConfig.getStatusText(this), false);
+        } else if (RoxyAssistActivity.ACTION_PAUSE_WAKE.equals(action)) {
+            wakeMonitor.setPaused(true);
+            return START_STICKY;
+        } else if (RoxyAssistActivity.ACTION_RESUME_WAKE.equals(action)) {
+            if (RoxyConfig.isWakeWordEnabled(this)) {
+                wakeMonitor.setPaused(false);
+            }
+            return START_STICKY;
         }
+
+        if (RoxyConfig.isWakeWordEnabled(this) && !RoxyAssistActivity.ACTION_PAUSE_WAKE.equals(action)) {
+            // Only activate mic FGS when explicitly requested from foreground or if already allowed
+            if (ACTION_ENABLE_WAKE.equals(action)) {
+                wakeMonitor.start();
+            }
+        }
+
         connectWebSocket();
         return START_STICKY;
     }
@@ -91,6 +164,9 @@ public class RoxyPhoneService extends Service {
     public void onDestroy() {
         destroyed = true;
         mainHandler.removeCallbacksAndMessages(null);
+        if (wakeMonitor != null) {
+            wakeMonitor.stop();
+        }
         if (activeSocket != null) {
             activeSocket.close(1000, "Service stopped");
             activeSocket = null;
@@ -120,6 +196,7 @@ public class RoxyPhoneService extends Service {
         String gatewayUrl = RoxyConfig.getGatewayUrl(this);
         String wsUrl = RoxyConfig.toWebSocketUrl(gatewayUrl);
         String token = RoxyConfig.getDeviceToken(this);
+        String deviceId = RoxyConfig.getDeviceId(this);
 
         updateStatus("Connecting to " + gatewayUrl + "...");
         Request request = new Request.Builder()
@@ -134,8 +211,9 @@ public class RoxyPhoneService extends Service {
                     return;
                 }
                 reconnectDelayMs = 2000;
-                updateStatus("Connected (WSS Live • " + RoxyConfig.DEVICE_ID + ")");
-                catchUpPendingCalls();
+                String suffix = RoxyConfig.isWakeWordEnabled(RoxyPhoneService.this) ? " + Hey ROXY" : "";
+                updateStatus("Connected (WSS Live • " + deviceId + suffix + ")");
+                catchUpPendingActions();
             }
 
             @Override
@@ -182,14 +260,14 @@ public class RoxyPhoneService extends Service {
         }
     }
 
-    private void catchUpPendingCalls() {
+    private void catchUpPendingActions() {
         String gatewayUrl = RoxyConfig.getGatewayUrl(this);
         String token = RoxyConfig.getDeviceToken(this);
         if (token.isEmpty()) {
             return;
         }
         Request req = new Request.Builder()
-                .url(gatewayUrl + "/v1/bridges/s26-ultra/poll")
+                .url(gatewayUrl + "/v1/bridges/mobile/poll")
                 .addHeader("Authorization", "Bearer " + token)
                 .build();
         client.newCall(req).enqueue(new okhttp3.Callback() {
@@ -233,12 +311,15 @@ public class RoxyPhoneService extends Service {
                             continue;
                         }
                         String actionId = actionObj.optString("action_id", "");
-                        JSONObject callPayload = actionObj.optJSONObject("payload");
-                        if (callPayload == null) {
-                            callPayload = actionObj;
+                        String actionType = actionObj.optString("action_type", "phone_call");
+                        JSONObject actionPayload = actionObj.optJSONObject("payload");
+                        if (actionPayload == null) {
+                            actionPayload = actionObj;
                         }
                         if (RoxyConfig.markActionIfNew(RoxyPhoneService.this, actionId)) {
-                            String result = PhoneCallExecutor.executePhoneCall(RoxyPhoneService.this, callPayload);
+                            String result = OsActionExecutor.executeAction(
+                                    RoxyPhoneService.this, actionType, actionPayload
+                            );
                             updateStatus("Connected • " + result);
                         }
                     }
@@ -263,14 +344,12 @@ public class RoxyPhoneService extends Service {
                 if (!RoxyConfig.markActionIfNew(this, actionId)) {
                     return;
                 }
-                if ("phone_call".equals(actionType)) {
-                    JSONObject callPayload = actionWrapper.optJSONObject("payload");
-                    if (callPayload == null) {
-                        callPayload = new JSONObject();
-                    }
-                    String outcome = PhoneCallExecutor.executePhoneCall(this, callPayload);
-                    updateStatus("Connected • " + outcome);
+                JSONObject actionPayload = actionWrapper.optJSONObject("payload");
+                if (actionPayload == null) {
+                    actionPayload = new JSONObject();
                 }
+                String outcome = OsActionExecutor.executeAction(this, actionType, actionPayload);
+                updateStatus("Connected • " + outcome);
             } else if ("proactive_push".equals(type)) {
                 JSONObject push = frame.optJSONObject("payload");
                 if (push != null) {
@@ -300,20 +379,31 @@ public class RoxyPhoneService extends Service {
 
     private Notification buildNotification(String statusText) {
         Intent openIntent = new Intent(this, MainActivity.class);
-        PendingIntent pendingIntent = PendingIntent.getActivity(
+        PendingIntent openPending = PendingIntent.getActivity(
                 this,
                 0,
                 openIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
 
+        Intent askIntent = new Intent(this, RoxyAssistActivity.class);
+        askIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        askIntent.putExtra(RoxyAssistActivity.EXTRA_AUTO_LISTEN, true);
+        PendingIntent askPending = PendingIntent.getActivity(
+                this,
+                1501,
+                askIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+
         return new NotificationCompat.Builder(this, BRIDGE_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_launcher)
-                .setContentTitle("ROXY S26 Bridge")
+                .setContentTitle("ROXY Assistant Bridge")
                 .setContentText(statusText)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
-                .setContentIntent(pendingIntent)
+                .setContentIntent(openPending)
+                .addAction(R.drawable.ic_launcher, "Ask ROXY", askPending)
                 .build();
     }
 
@@ -321,10 +411,10 @@ public class RoxyPhoneService extends Service {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
                     BRIDGE_CHANNEL_ID,
-                    "ROXY Phone Bridge Service",
+                    "ROXY Assistant Bridge Service",
                     NotificationManager.IMPORTANCE_LOW
             );
-            channel.setDescription("Keeps Samsung S26 Ultra paired with ROXY for hands-free calls.");
+            channel.setDescription("Keeps Android device paired with ROXY for instant voice, calls, and alarms.");
             NotificationManager manager = getSystemService(NotificationManager.class);
             if (manager != null) {
                 manager.createNotificationChannel(channel);

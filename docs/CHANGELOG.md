@@ -4,6 +4,14 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Module 15 Complete: Mobile System Assistant ("Hey ROXY"), Wake Word & OS Executor] — 2026-12-17
+### Added / Changed
+- **15.1 System Digital Assistant (`android/s26-companion/`):** Registered `RoxyVoiceInteractionService`, `RoxyVoiceSessionService`, lock-screen `RoxyAssistActivity` (translucent dark-crimson Voice Assist bottom sheet with auto-VAD 16kHz WAV capture, Libby/Ava MP3 playback, Tier 2 Confirm/Cancel buttons, and quick text bar), and `RoxyAssistTileService` (`Ask ROXY` Quick Settings tile).
+- **15.2 Always-On "Hey ROXY" Wake-Word Engine (`RoxyWakeWordMonitor.java`, `RoxyPhoneService.java`):** Added toggleable wake-word listener using `SpeechRecognizer` (on-device when supported) with Android 14 boot-safe `DATA_SYNC` vs foreground `MICROPHONE` service typing and automatic pause/resume coordination with the Assist Sheet.
+- **15.3 Native OS Action Executor, Tablet Support & Backend (`OsActionExecutor.java`, `builtin_tools.py`, `local_tier0.py`, `app.py`):** Added `mobile_os_action` (`open_app`, `set_alarm` targeting `phone` or `tablet`) with zero-API Tier 0 intents, shared `_run_mobile_bridge_turn`, `GET /v1/bridges/mobile/poll`, `POST /v1/bridges/mobile`, `samsung-tab-s12` WebSocket action routing, Phone/Tablet role selector inside `MainActivity`, and [tests/test_module15_mobile_assistant.py](../tests/test_module15_mobile_assistant.py).
+
+---
+
 ## [Unified S26 Ultra ROXY App (Web UI + Phone Bridge) & Duplicate Cleanup] — 2026-12-17
 ### Added / Changed
 - **Unified Single-App Experience (`android/s26-companion/`):** Merged the ROXY PWA Web UI (`WebView` -> `https://roxy.ramprakashraja.dev/ui/` with mic capture, autoplay TTS audio, and app shortcuts) directly into the native `dev.ramprakashraja.roxy.phone` APK labeled **ROXY**, with a compact top switcher between **ROXY UI** and **Bridge** diagnostics.

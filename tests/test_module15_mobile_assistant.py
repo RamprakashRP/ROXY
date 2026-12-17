@@ -1,0 +1,179 @@
+"""Module 15 & Post-Module 15 Audit tests: Mobile System Assistant, Wake-Word Bridge, and OS Actions."""
+
+import base64
+import io
+import wave
+from typing import Any
+
+from fastapi.testclient import TestClient
+
+from roxy.brain.engine import RoxyBrain
+from roxy.brain.llm_client import ConversationMessage, LLMResponse, TokenUsage
+from roxy.config import RoxySettings
+from roxy.gateway.app import create_app
+
+
+class Module15FakeLLM:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def generate(
+        self,
+        *,
+        model_name: str,
+        system_instruction: str,
+        messages: list[ConversationMessage],
+        temperature: float,
+        tool_declarations: list[dict[str, Any]] | None = None,
+        max_output_tokens: int | None = None,
+    ) -> LLMResponse:
+        self.calls += 1
+        return LLMResponse(
+            text="Right away, Sir.",
+            model_name=model_name,
+            latency_ms=4.0,
+            usage=TokenUsage(12, 4, 16),
+        )
+
+
+def _settings(**overrides: Any) -> RoxySettings:
+    defaults: dict[str, Any] = {
+        "_env_file": None,
+        "google_ai_studio_api_key": "fake-key",
+        "roxy_fast_model": "fast-model",
+        "roxy_reasoning_model": "reasoning-model",
+        "roxy_memory_db_path": ":memory:",
+        "roxy_gateway_admin_key": "mod15-admin",
+        "roxy_tts_provider": "mock",
+        "roxy_stt_provider": "mock",
+        "roxy_scheduler_enabled": False,
+        "roxy_public_url": "https://roxy.ramprakashraja.dev",
+    }
+    defaults.update(overrides)
+    return RoxySettings(**defaults)
+
+
+def _silent_wav_b64() -> str:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(16000)
+        wf.writeframes(b"\x00\x00" * 1600)
+    return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def test_tier0_mobile_os_open_app_and_native_alarm_zero_llm() -> None:
+    s = _settings()
+    llm = Module15FakeLLM()
+    brain = RoxyBrain(settings=s, llm_client=llm)
+
+    turn_app = brain.process_turn("open Spotify on my phone")
+    assert turn_app.route.tier.value == "local"
+    assert llm.calls == 0
+    assert "Samsung S26 Ultra" in turn_app.reply_text
+    phone_actions = brain.tasks.pop_queued_device_actions("samsung-s26-ultra")
+    assert len(phone_actions) == 1
+    assert phone_actions[0].action_type == "os_open_app"
+    assert phone_actions[0].payload["app"] == "Spotify"
+
+    turn_tab_alarm = brain.process_turn("set a tablet alarm for 7:30 am called Gym")
+    assert turn_tab_alarm.route.tier.value == "local"
+    assert llm.calls == 0
+    assert "07:30" in turn_tab_alarm.reply_text
+    assert "Galaxy Tab S12 Ultra" in turn_tab_alarm.reply_text
+    tab_actions = brain.tasks.pop_queued_device_actions("samsung-tab-s12")
+    assert len(tab_actions) == 1
+    assert tab_actions[0].action_type == "os_alarm"
+    assert tab_actions[0].payload == {"hour": 7, "minute": 30, "label": "Gym", "skip_ui": True}
+
+    brain.memory.store.close()
+
+
+def test_unified_mobile_bridge_endpoints_and_tablet_ws_dispatch() -> None:
+    s = _settings()
+    llm = Module15FakeLLM()
+    brain = RoxyBrain(settings=s, llm_client=llm)
+    client = TestClient(create_app(settings=s, brain=brain))
+
+    reg_tab = client.post(
+        "/v1/devices/register",
+        headers={"X-Admin-Key": "mod15-admin"},
+        json={
+            "device_id": "tab-s12-ultra-bridge",
+            "device_name": "Galaxy Tab S12 Ultra Bridge",
+            "device_type": "samsung-tab-s12",
+            "room": "bedroom",
+        },
+    )
+    assert reg_tab.status_code == 201
+    tab_hdrs = {"Authorization": f"Bearer {reg_tab.json()['bearer_token']}"}
+
+    # Silent WAV audio is VAD-filtered cleanly with zero LLM cost
+    vad_res = client.post(
+        "/v1/bridges/mobile",
+        headers=tab_hdrs,
+        json={"audio_base64": _silent_wav_b64(), "include_audio": True},
+    )
+    assert vad_res.status_code == 200
+    assert vad_res.json()["silence_filtered"] is True
+    assert llm.calls == 0
+
+    # Text/voice assist turn requesting native OS alarm returns speakable TTS audio + queued OS action
+    turn_res = client.post(
+        "/v1/bridges/mobile",
+        headers=tab_hdrs,
+        json={"text": "open YouTube on my tablet", "include_audio": True},
+    )
+    assert turn_res.status_code == 200
+    body = turn_res.json()
+    assert body["route_tier"] == "local"
+    assert body["audio_base64"]
+    assert len(body["queued_phone_actions"]) == 1
+    assert body["queued_phone_actions"][0]["action_type"] == "os_open_app"
+    assert body["queued_phone_actions"][0]["payload"]["app"] == "YouTube"
+    assert llm.calls == 0
+
+    # Background mobile poll does NOT reset inactivity watchdog
+    poll_res = client.get("/v1/bridges/mobile/poll", headers=tab_hdrs)
+    assert poll_res.status_code == 200
+    assert poll_res.json()["device_type"] == "samsung-tab-s12"
+    assert poll_res.json()["has_actions"] is False
+
+    # Unpaired tablet WebSocket receives device_action cleanly when connected
+    with client.websocket_connect("/v1/ws", headers=tab_hdrs) as ws_tab:
+        brain.tasks.queue_device_action(
+            action_type="os_alarm",
+            target_device_type="samsung-tab-s12",
+            payload={"hour": 8, "minute": 15, "label": "Class", "skip_ui": True},
+        )
+        import asyncio
+        sent = asyncio.run(client.app.state.dispatch_device_actions_ws("samsung-tab-s12"))
+        assert sent == 1
+        frame = ws_tab.receive_json()
+        assert frame["type"] == "device_action"
+        assert frame["payload"]["action_type"] == "os_alarm"
+        assert frame["payload"]["payload"]["label"] == "Class"
+
+    brain.memory.store.close()
+
+
+def test_mobile_os_action_validation_rejects_invalid_inputs() -> None:
+    s = _settings()
+    brain = RoxyBrain(settings=s, llm_client=Module15FakeLLM())
+
+    bad_alarm = brain.registry.invoke(
+        "mobile_os_action",
+        {"action": "set_alarm", "hour": 29, "minute": 0},
+        brain.context,
+    )
+    assert bad_alarm.status == "error"
+
+    bad_app = brain.registry.invoke(
+        "mobile_os_action",
+        {"action": "open_app", "app": "   "},
+        brain.context,
+    )
+    assert bad_app.status == "error"
+
+    brain.memory.store.close()

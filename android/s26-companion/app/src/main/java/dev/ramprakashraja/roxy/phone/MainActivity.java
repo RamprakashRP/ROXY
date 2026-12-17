@@ -45,7 +45,8 @@ import okhttp3.RequestBody;
 import okhttp3.Response;
 
 /**
- * Unified ROXY S26 app: hosts the full ROXY Web UI in WebView alongside the background Phone Bridge.
+ * Unified ROXY Mobile App (Phone & Tab): embeds the full ROXY Web UI in WebView alongside the
+ * always-on System Digital Assistant, Wake-Word Bridge, and Native OS Action Executor.
  */
 public class MainActivity extends Activity {
 
@@ -65,7 +66,14 @@ public class MainActivity extends Activity {
     private EditText etDeviceToken;
     private Button btnTabUi;
     private Button btnTabBridge;
+    private Button btnToggleWakeWord;
+    private Button btnRolePhone;
+    private Button btnRoleTablet;
     private boolean webLoaded = false;
+
+    private String selectedDeviceId;
+    private String selectedDeviceType;
+    private String selectedDeviceName;
 
     private final OkHttpClient httpClient = new OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
@@ -105,7 +113,13 @@ public class MainActivity extends Activity {
         etDeviceToken = findViewById(R.id.etDeviceToken);
         btnTabUi = findViewById(R.id.btnTabUi);
         btnTabBridge = findViewById(R.id.btnTabBridge);
+        btnToggleWakeWord = findViewById(R.id.btnToggleWakeWord);
+        btnRolePhone = findViewById(R.id.btnRolePhone);
+        btnRoleTablet = findViewById(R.id.btnRoleTablet);
 
+        selectedDeviceId = RoxyConfig.getDeviceId(this);
+        selectedDeviceType = RoxyConfig.getDeviceType(this);
+        selectedDeviceName = RoxyConfig.getDeviceName(this);
         etGatewayUrl.setText(RoxyConfig.getGatewayUrl(this));
         configureWebView();
 
@@ -115,27 +129,98 @@ public class MainActivity extends Activity {
         Button btnGrantPerms = findViewById(R.id.btnGrantPerms);
         Button btnShowRepair = findViewById(R.id.btnShowRepair);
         Button btnOpenRoxyUi = findViewById(R.id.btnOpenRoxyUi);
+        Button btnTestAssist = findViewById(R.id.btnTestAssist);
+        Button btnSetDefaultAssistant = findViewById(R.id.btnSetDefaultAssistant);
 
         btnTabUi.setOnClickListener(v -> showWebViewTab(null));
         btnTabBridge.setOnClickListener(v -> showBridgePanel());
         btnOpenRoxyUi.setOnClickListener(v -> showWebViewTab(null));
+        btnTestAssist.setOnClickListener(v -> launchVoiceAssistOverlay());
+        btnToggleWakeWord.setOnClickListener(v -> toggleWakeWord());
+        btnSetDefaultAssistant.setOnClickListener(v -> openDigitalAssistantSettings());
         btnQuickPair.setOnClickListener(v -> performQuickPair());
         btnSaveToken.setOnClickListener(v -> saveManualToken());
-        btnReconnect.setOnClickListener(v -> startBridgeService(true));
+        btnReconnect.setOnClickListener(v -> startBridgeService(RoxyPhoneService.ACTION_RECONNECT));
         btnGrantPerms.setOnClickListener(v -> requestMissingPermissions());
         btnShowRepair.setOnClickListener(v -> {
             layoutPaired.setVisibility(View.GONE);
             layoutSetup.setVisibility(View.VISIBLE);
         });
+        btnRolePhone.setOnClickListener(v -> selectRole(false));
+        btnRoleTablet.setOnClickListener(v -> selectRole(true));
 
+        updateRoleButtons();
         requestMissingPermissions();
         refreshUi();
 
         if (RoxyConfig.hasCredentials(this)) {
-            startBridgeService(false);
+            startBridgeService(null);
         }
 
         handleShortcutIntent(getIntent());
+    }
+
+    private void selectRole(boolean tablet) {
+        if (tablet) {
+            selectedDeviceId = RoxyConfig.TABLET_DEVICE_ID;
+            selectedDeviceType = RoxyConfig.TABLET_DEVICE_TYPE;
+            selectedDeviceName = RoxyConfig.TABLET_DEVICE_NAME;
+        } else {
+            selectedDeviceId = RoxyConfig.DEVICE_ID;
+            selectedDeviceType = RoxyConfig.DEVICE_TYPE;
+            selectedDeviceName = RoxyConfig.DEVICE_NAME;
+        }
+        RoxyConfig.setDeviceProfile(this, selectedDeviceId, selectedDeviceType, selectedDeviceName);
+        updateRoleButtons();
+    }
+
+    private void updateRoleButtons() {
+        boolean isTab = RoxyConfig.TABLET_DEVICE_TYPE.equals(selectedDeviceType);
+        btnRolePhone.setBackgroundResource(isTab ? R.drawable.btn_secondary_bg : R.drawable.btn_bg);
+        btnRolePhone.setTextColor(isTab ? 0xFFD0D0DC : 0xFFFFFFFF);
+        btnRoleTablet.setBackgroundResource(isTab ? R.drawable.btn_bg : R.drawable.btn_secondary_bg);
+        btnRoleTablet.setTextColor(isTab ? 0xFFFFFFFF : 0xFFD0D0DC);
+    }
+
+    private void launchVoiceAssistOverlay() {
+        Intent i = new Intent(this, RoxyAssistActivity.class);
+        i.putExtra(RoxyAssistActivity.EXTRA_AUTO_LISTEN, true);
+        i.putExtra(RoxyAssistActivity.EXTRA_SOURCE, "manual_test");
+        startActivity(i);
+    }
+
+    private void toggleWakeWord() {
+        boolean currentlyOn = RoxyConfig.isWakeWordEnabled(this);
+        if (!currentlyOn) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                    != PackageManager.PERMISSION_GRANTED) {
+                requestMissingPermissions();
+                Toast.makeText(this, "Grant Microphone permission first", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            startBridgeService(RoxyPhoneService.ACTION_ENABLE_WAKE);
+            Toast.makeText(this, "\"Hey ROXY\" Wake Word enabled (active while unlocked/charging)", Toast.LENGTH_LONG).show();
+        } else {
+            startBridgeService(RoxyPhoneService.ACTION_DISABLE_WAKE);
+            Toast.makeText(this, "\"Hey ROXY\" Wake Word paused", Toast.LENGTH_SHORT).show();
+        }
+        btnToggleWakeWord.postDelayed(this::refreshUi, 200);
+    }
+
+    private void openDigitalAssistantSettings() {
+        Intent[] candidates = new Intent[]{
+                new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS),
+                new Intent("android.settings.ASSIST_SETTINGS"),
+                new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
+        };
+        for (Intent intent : candidates) {
+            try {
+                startActivity(intent);
+                return;
+            } catch (Exception ignored) {
+            }
+        }
+        Toast.makeText(this, "Open Android Settings -> Apps -> Default apps -> Digital assistant", Toast.LENGTH_LONG).show();
     }
 
     @Override
@@ -268,12 +353,18 @@ public class MainActivity extends Activity {
         tvTopStatus.setText("ROXY • " + status);
         updatePermissionsBanner();
 
+        boolean wakeOn = RoxyConfig.isWakeWordEnabled(this);
+        btnToggleWakeWord.setText(wakeOn
+                ? "Always-On \"Hey ROXY\" Wake Word: ON (Tap to Pause)"
+                : "Always-On \"Hey ROXY\" Wake Word: OFF");
+        btnToggleWakeWord.setBackgroundResource(wakeOn ? R.drawable.btn_bg : R.drawable.btn_secondary_bg);
+
         if (RoxyConfig.hasCredentials(this)) {
             layoutPaired.setVisibility(View.VISIBLE);
             layoutSetup.setVisibility(View.GONE);
             tvPairedInfo.setText(
-                    "Device ID: " + RoxyConfig.DEVICE_ID + "\n"
-                            + "Type: " + RoxyConfig.DEVICE_TYPE + "\n"
+                    "Device ID: " + RoxyConfig.getDeviceId(this) + "\n"
+                            + "Type: " + RoxyConfig.getDeviceType(this) + "\n"
                             + "Gateway: " + RoxyConfig.getGatewayUrl(this)
             );
         } else {
@@ -341,14 +432,15 @@ public class MainActivity extends Activity {
             return;
         }
         RoxyConfig.setGatewayUrl(this, url);
+        RoxyConfig.setDeviceProfile(this, selectedDeviceId, selectedDeviceType, selectedDeviceName);
         String resolvedUrl = RoxyConfig.getGatewayUrl(this);
-        tvStatus.setText("Status: Registering s26-ultra-bridge...");
+        tvStatus.setText("Status: Registering " + selectedDeviceId + "...");
 
         try {
             JSONObject payload = new JSONObject();
-            payload.put("device_id", RoxyConfig.DEVICE_ID);
-            payload.put("device_name", RoxyConfig.DEVICE_NAME);
-            payload.put("device_type", RoxyConfig.DEVICE_TYPE);
+            payload.put("device_id", selectedDeviceId);
+            payload.put("device_name", selectedDeviceName);
+            payload.put("device_type", selectedDeviceType);
             payload.put("room", RoxyConfig.DEVICE_ROOM);
 
             Request request = new Request.Builder()
@@ -384,9 +476,9 @@ public class MainActivity extends Activity {
                         runOnUiThread(() -> {
                             etAdminKey.setText("");
                             refreshUi();
-                            startBridgeService(true);
+                            startBridgeService(RoxyPhoneService.ACTION_RECONNECT);
                             showWebViewTab(null);
-                            Toast.makeText(MainActivity.this, "ROXY S26 Unified Bridge Paired!", Toast.LENGTH_SHORT).show();
+                            Toast.makeText(MainActivity.this, "ROXY Mobile Bridge Paired!", Toast.LENGTH_SHORT).show();
                         });
                     } catch (Exception ex) {
                         runOnUiThread(() -> tvStatus.setText("Status: Invalid pair JSON"));
@@ -406,17 +498,18 @@ public class MainActivity extends Activity {
             return;
         }
         RoxyConfig.setGatewayUrl(this, url);
+        RoxyConfig.setDeviceProfile(this, selectedDeviceId, selectedDeviceType, selectedDeviceName);
         RoxyConfig.setDeviceToken(this, token);
         etDeviceToken.setText("");
         refreshUi();
-        startBridgeService(true);
+        startBridgeService(RoxyPhoneService.ACTION_RECONNECT);
         showWebViewTab(null);
     }
 
-    private void startBridgeService(boolean forceReconnect) {
+    private void startBridgeService(String action) {
         Intent serviceIntent = new Intent(this, RoxyPhoneService.class);
-        if (forceReconnect) {
-            serviceIntent.setAction(RoxyPhoneService.ACTION_RECONNECT);
+        if (action != null) {
+            serviceIntent.setAction(action);
         }
         ContextCompat.startForegroundService(this, serviceIntent);
     }

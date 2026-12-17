@@ -356,6 +356,70 @@ def _place_phone_call(args: dict[str, Any], context: ToolContext) -> dict[str, A
     }
 
 
+def _resolve_mobile_target(target_arg: str | None, context: ToolContext) -> str:
+    raw = (target_arg or "").strip().lower()
+    if raw in {"tablet", "tab", "samsung-tab-s12", "tab-s12", "s12"}:
+        return "samsung-tab-s12"
+    if raw in {"phone", "mobile", "s26", "samsung-s26-ultra"}:
+        return "samsung-s26-ultra"
+    if context.device_type == "samsung-tab-s12":
+        return "samsung-tab-s12"
+    return "samsung-s26-ultra"
+
+
+def _mobile_os_action(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
+    if context.tasks is None:
+        raise RuntimeError("DailyTaskStore is not attached")
+    action = str(args.get("action", "")).strip().lower()
+    target_device = _resolve_mobile_target(args.get("target_device"), context)
+
+    if action == "open_app":
+        app_name = str(args.get("app", "") or "").strip()
+        if not app_name:
+            raise ValueError("mobile_os_action 'open_app' requires an 'app' name.")
+        rec = context.tasks.queue_device_action(
+            action_type="os_open_app",
+            target_device_type=target_device,
+            payload={"app": app_name},
+        )
+        return {
+            "queued": True,
+            "action_id": rec.action_id,
+            "action_type": rec.action_type,
+            "app": app_name,
+            "target_device": target_device,
+        }
+
+    if action == "set_alarm":
+        hour = int(args["hour"])
+        minute = int(args.get("minute", 0))
+        if not (0 <= hour <= 23 and 0 <= minute <= 59):
+            raise ValueError("hour must be 0-23 and minute must be 0-59.")
+        label = str(args.get("label", "") or "ROXY Alarm").strip() or "ROXY Alarm"
+        payload: dict[str, Any] = {
+            "hour": hour,
+            "minute": minute,
+            "label": label,
+            "skip_ui": True,
+        }
+        rec = context.tasks.queue_device_action(
+            action_type="os_alarm",
+            target_device_type=target_device,
+            payload=payload,
+        )
+        return {
+            "queued": True,
+            "action_id": rec.action_id,
+            "action_type": rec.action_type,
+            "hour": hour,
+            "minute": minute,
+            "label": label,
+            "target_device": target_device,
+        }
+
+    raise ValueError("Unsupported mobile_os_action. Valid: ['open_app', 'set_alarm']")
+
+
 def _web_search(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
     if context.web_search is None:
         raise RuntimeError("WebSearchClient is not attached")
@@ -779,6 +843,35 @@ def create_default_tool_registry() -> ToolRegistry:
             tier=ActionTier.TIER_2_CONFIRM,
             handler=_place_phone_call,
             confirmation_template="Place a phone call to '{contact}' via Samsung S26 Ultra",
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="mobile_os_action",
+            description="Run native Android OS actions on the user's phone (S26 Ultra) or tablet (Tab S12 Ultra): open apps or set native Clock alarms.",
+            parameters_schema={
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": ["open_app", "set_alarm"],
+                        "description": "OS action type",
+                    },
+                    "target_device": {
+                        "type": "string",
+                        "enum": ["phone", "tablet"],
+                        "description": "Which Android device to target",
+                    },
+                    "app": {"type": "string", "description": "App name to open for open_app"},
+                    "hour": {"type": "integer", "description": "24-hour clock hour (0-23) for set_alarm"},
+                    "minute": {"type": "integer", "description": "Minute (0-59) for set_alarm"},
+                    "label": {"type": "string", "description": "Optional alarm label"},
+                },
+                "required": ["action"],
+            },
+            tier=ActionTier.TIER_1_AUTO,
+            handler=_mobile_os_action,
         )
     )
 

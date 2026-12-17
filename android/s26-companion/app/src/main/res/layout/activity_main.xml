@@ -69,7 +69,7 @@
         android:layout_height="1dp"
         android:background="#26FF0000" />
 
-    <!-- Main Switchable Content: WebView UI or Native Bridge Panel -->
+    <!-- Main Switchable Content: WebView UI or Native Assistant & Bridge Panel -->
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -99,7 +99,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:letterSpacing="0.16"
-                    android:text="ROXY // S26 ULTRA"
+                    android:text="ROXY // SYSTEM ASSISTANT"
                     android:textColor="#FF0000"
                     android:textSize="13sp"
                     android:textStyle="bold" />
@@ -108,9 +108,9 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="Phone Action Bridge"
+                    android:text="Phone &amp; Tab Assistant Bridge"
                     android:textColor="#FFFFFF"
-                    android:textSize="24sp"
+                    android:textSize="22sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -167,6 +167,39 @@
                         android:textStyle="bold" />
 
                     <Button
+                        android:id="@+id/btnTestAssist"
+                        android:layout_width="match_parent"
+                        android:layout_height="46dp"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/btn_secondary_bg"
+                        android:text="Launch Voice Assist Overlay"
+                        android:textAllCaps="false"
+                        android:textColor="#FFFFFF"
+                        android:textSize="14sp" />
+
+                    <Button
+                        android:id="@+id/btnToggleWakeWord"
+                        android:layout_width="match_parent"
+                        android:layout_height="46dp"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/btn_secondary_bg"
+                        android:text="Always-On &quot;Hey ROXY&quot; Wake Word: OFF"
+                        android:textAllCaps="false"
+                        android:textColor="#E8E8EE"
+                        android:textSize="14sp" />
+
+                    <Button
+                        android:id="@+id/btnSetDefaultAssistant"
+                        android:layout_width="match_parent"
+                        android:layout_height="46dp"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/btn_secondary_bg"
+                        android:text="Set ROXY as Default Digital Assistant"
+                        android:textAllCaps="false"
+                        android:textColor="#E8E8EE"
+                        android:textSize="14sp" />
+
+                    <Button
                         android:id="@+id/btnReconnect"
                         android:layout_width="match_parent"
                         android:layout_height="46dp"
@@ -211,6 +244,44 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:text="Device Role (Phone or Tablet)"
+                        android:textColor="#A0A0B0"
+                        android:textSize="12sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/btnRolePhone"
+                            android:layout_width="0dp"
+                            android:layout_height="40dp"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/btn_bg"
+                            android:text="S26 Ultra Phone"
+                            android:textAllCaps="false"
+                            android:textColor="#FFFFFF"
+                            android:textSize="12sp" />
+
+                        <Button
+                            android:id="@+id/btnRoleTablet"
+                            android:layout_width="0dp"
+                            android:layout_height="40dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/btn_secondary_bg"
+                            android:text="Tab S12 Ultra"
+                            android:textAllCaps="false"
+                            android:textColor="#D0D0DC"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
                         android:text="Gateway URL"
                         android:textColor="#A0A0B0"
                         android:textSize="12sp" />
@@ -257,7 +328,7 @@
                         android:layout_height="48dp"
                         android:layout_marginTop="12dp"
                         android:background="@drawable/btn_bg"
-                        android:text="Pair S26 Ultra Bridge (Auto-Token)"
+                        android:text="Pair Mobile Bridge (Auto-Token)"
                         android:textAllCaps="false"
                         android:textColor="#FFFFFF"
                         android:textSize="15sp"
@@ -277,7 +348,7 @@
                         android:layout_height="46dp"
                         android:layout_marginTop="6dp"
                         android:background="@drawable/input_bg"
-                        android:hint="Bearer token for s26-ultra-bridge"
+                        android:hint="Bearer token for bridge"
                         android:inputType="textPassword"
                         android:paddingStart="12dp"
                         android:paddingEnd="12dp"

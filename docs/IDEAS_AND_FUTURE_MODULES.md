@@ -103,7 +103,7 @@ Whenever a new idea, capability, or device integration comes up, we first review
 - **Target Module:** **Inserted as Module 15** (ahead of OmniRoute 2.0 Module 16 and Obsidian Module 17 per `DEC-025`)
 - **Description:** Build a native Android Assistant companion APK for Samsung S26 Ultra and Galaxy Tab S12 Ultra combining Android's Default Digital Assistant role (`VoiceInteractionService` — triggered from side-button/corner swipe even over locked screens) with a background wake-word `ForegroundService` (*"Hey ROXY"*), executing ROXY tasks, calls, alarms, and TV/calendar commands hands-free even when the app UI is closed.
 - **Dependencies & Placement Rationale:** Directly builds on Module 13 (`/v1/bridges/s26-ultra` & `/poll`) and Module 6 (`VoicePipeline`), completing the full phone/tablet hands-free experience right after Tasker call triggers before moving to backend OmniRoute 2.0 pooling (`DEC-025`).
-- **Status:** Scheduled as Module 15.
+- **Status:** Implemented in Module 15 (unified inside `android/s26-companion/` + `src/roxy/gateway/app.py` + `tests/test_module15_mobile_assistant.py`).
 
 ---
 

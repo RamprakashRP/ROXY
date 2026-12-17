@@ -149,11 +149,11 @@ ROXY is built **one cohesive module at a time**. Each module groups related subp
 
 ---
 
-## Module 15: Hands-Free Mobile Wake Word & Android System Assistant ("Hey ROXY") `[ ]`
+## Module 15: Hands-Free Mobile Wake Word & Android System Assistant ("Hey ROXY") `[x]`
 > Make ROXY accessible anytime on Samsung S26 Ultra and Galaxy Tab S12 Ultra even when the app is closed—just like "Ok Google" / "Hey Bixby"—executing tasks via voice and OS intents (`IDEA-012`).
-- [ ] **15.1** **Default Android Digital Assistant (`VoiceInteractionService` / `ROLE_ASSISTANT`):** Native Kotlin Android companion APK (`android/mobile-assistant/`) registering ROXY as the system Default Digital Assistant (side-button long-press / corner swipe / lock-screen trigger) capturing audio -> `POST /v1/bridges/s26-ultra` -> streaming spoken TTS reply & executing confirmed calls/actions
-- [ ] **15.2** **Always-On Background Wake-Word Engine ("Hey ROXY"):** Lightweight `ForegroundService` with low-power on-device wake-word detection + VAD -> `WSS /v1/ws` so ROXY responds hands-free even while the app UI is closed (with clear battery/DSP caveat for Samsung screen-off sleep vs plugged/screen-on)
-- [ ] **15.3** **Native OS Action Executor & Post-Module 15 Audit:** Handle confirmed phone calls (`CALL_PHONE` / Contacts lookup fallback), alarms (`AlarmClock.ACTION_SET_ALARM`), app launches, and automated Gateway/contract tests
+- [x] **15.1** **Default Android Digital Assistant (`VoiceInteractionService` / `ROLE_ASSISTANT`):** Unified Android APK (`android/s26-companion/`, package `dev.ramprakashraja.roxy.phone`) registering `RoxyVoiceInteractionService`, `RoxyVoiceSessionService`, `RoxyAssistActivity` (translucent Crimson Assist Sheet working over lock screens via `ACTION_ASSIST`/`VOICE_COMMAND`), and `RoxyAssistTileService` (`Ask ROXY` Quick Settings tile), posting audio WAV + text turns to `POST /v1/bridges/mobile` and speaking Libby/Ava TTS replies back
+- [x] **15.2** **Always-On Background Wake-Word Engine ("Hey ROXY"):** `RoxyWakeWordMonitor` wired into `RoxyPhoneService` (`FOREGROUND_SERVICE_TYPE_DATA_SYNC | FOREGROUND_SERVICE_TYPE_MICROPHONE` toggled safely from foreground to respect Android 14 boot restrictions), using `SpeechRecognizer` (on-device when supported) for `"Hey ROXY"` / `"OK ROXY"` with automatic pause/resume around overlay capture
+- [x] **15.3** **Native OS Action Executor & Post-Module 15 Audit:** `OsActionExecutor` executing `phone_call` (`TelecomManager` / `ContactsContract`), `os_alarm` (`AlarmClock.ACTION_SET_ALARM`), and `os_open_app` (`PackageManager` launch across apps + Settings) on both `samsung-s26-ultra` and `samsung-tab-s12` via WebSocket + `GET /v1/bridges/mobile/poll`, `mobile_os_action` brain tool + Tier 0 local intents, and `tests/test_module15_mobile_assistant.py`
 
 ---
 

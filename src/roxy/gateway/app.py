@@ -325,7 +325,7 @@ def create_app(
             response.status_code < 400
             and path.startswith("/v1/")
             and not path.startswith("/v1/watchdog")
-            and path not in {"/v1/scheduler/tick", "/v1/notifications/pending", "/v1/bridges/s26-ultra/poll"}
+            and path not in {"/v1/scheduler/tick", "/v1/notifications/pending", "/v1/bridges/s26-ultra/poll", "/v1/bridges/mobile/poll"}
             and not path.endswith("/actions")
         ):
             watchdog.record_activity(path)
@@ -518,6 +518,7 @@ def create_app(
         if turn_result.tool_results:
             await dispatch_device_actions_ws("google-android-tv")
             await dispatch_device_actions_ws("samsung-s26-ultra")
+            await dispatch_device_actions_ws("samsung-tab-s12")
 
         watchdog.record_activity(f"turn:{effective_device_id}")
         return response
@@ -1028,13 +1029,45 @@ def create_app(
         req: S26UltraBridgeRequest,
         device: Annotated[AuthenticatedDevice, Depends(require_device)],
     ) -> S26UltraBridgeResponse:
+        return await _run_mobile_bridge_turn(req, device, "samsung-s26-ultra")
+
+    def _pop_mobile_pending_payload(
+        device_id: str, target_device_type: str
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        notifs = [
+            {
+                "notification_id": n.notification_id,
+                "title": n.title,
+                "message": n.message,
+                "urgency": n.urgency,
+                "created_at": n.created_at,
+            }
+            for n in registry_store.pop_pending_notifications(device_id)
+        ]
+        actions = [
+            {
+                "action_id": a.action_id,
+                "action_type": a.action_type,
+                "target_device_type": a.target_device_type,
+                "payload": a.payload,
+                "created_at": a.created_at,
+            }
+            for a in roxy_brain.tasks.pop_queued_device_actions(target_device_type)
+        ]
+        return notifs, actions
+
+    async def _run_mobile_bridge_turn(
+        req: S26UltraBridgeRequest,
+        device: AuthenticatedDevice,
+        target_type: str,
+    ) -> S26UltraBridgeResponse:
         utterance, silenced = await _resolve_bridge_text(
             text=req.text,
             audio_b64=req.audio_base64,
             mime_type=req.mime_type,
             sample_rate=req.sample_rate,
         )
-        pending_notifs, queued_calls = _pop_s26_pending_payload(device.device_id)
+        pending_notifs, queued_actions = _pop_mobile_pending_payload(device.device_id, target_type)
 
         if silenced or utterance is None:
             return S26UltraBridgeResponse(
@@ -1043,28 +1076,20 @@ def create_app(
                 tokens_used=0,
                 silence_filtered=True,
                 pending_notifications=pending_notifs,
-                queued_phone_actions=queued_calls,
+                queued_phone_actions=queued_actions,
             )
 
         gw_req = GatewayMessageRequest(
             text=utterance,
             device_id=device.device_id,
-            device_type="samsung-s26-ultra",
+            device_type=target_type,
             room=req.room if req.room is not None else device.room,
             modality="voice_transcript" if req.audio_base64 else "text",
         )
         resp = await _execute_turn(device, gw_req)
 
-        # Pop any newly queued phone calls if this turn confirmed one
-        queued_calls.extend(
-            {
-                "action_id": a.action_id,
-                "action_type": a.action_type,
-                "payload": a.payload,
-                "created_at": a.created_at,
-            }
-            for a in roxy_brain.tasks.pop_queued_device_actions("samsung-s26-ultra")
-        )
+        _, newly_queued = _pop_mobile_pending_payload(device.device_id, target_type)
+        queued_actions.extend(newly_queued)
 
         audio_b64_out: str | None = None
         mime_out: str | None = None
@@ -1089,8 +1114,40 @@ def create_app(
             audio_base64=audio_b64_out,
             mime_type=mime_out,
             pending_notifications=pending_notifs,
-            queued_phone_actions=queued_calls,
+            queued_phone_actions=queued_actions,
         )
+
+    @app.get("/v1/bridges/mobile/poll")
+    async def mobile_bridge_poll(
+        device: Annotated[AuthenticatedDevice, Depends(require_device)],
+    ) -> dict[str, Any]:
+        """Zero-LLM background poll for S26 Ultra & Tab S12 Ultra notifications and OS actions."""
+        target_type = (
+            device.device_type
+            if device.device_type in {"samsung-s26-ultra", "samsung-tab-s12"}
+            else "samsung-s26-ultra"
+        )
+        pending_notifs, actions = _pop_mobile_pending_payload(device.device_id, target_type)
+        return {
+            "device_id": device.device_id,
+            "device_type": target_type,
+            "pending_notifications": pending_notifs,
+            "queued_phone_actions": actions,
+            "has_actions": bool(actions),
+        }
+
+    @app.post("/v1/bridges/mobile", response_model=S26UltraBridgeResponse)
+    async def mobile_bridge_turn(
+        req: S26UltraBridgeRequest,
+        device: Annotated[AuthenticatedDevice, Depends(require_device)],
+    ) -> S26UltraBridgeResponse:
+        """Unified single-round-trip voice/text turn for S26 Ultra & Tab S12 Ultra System Assistant."""
+        target_type = (
+            device.device_type
+            if device.device_type in {"samsung-s26-ultra", "samsung-tab-s12"}
+            else "samsung-s26-ultra"
+        )
+        return await _run_mobile_bridge_turn(req, device, target_type)
 
     @app.get("/v1/voice/presets", dependencies=[Depends(require_admin_or_device)])
     async def list_voice_presets() -> dict[str, Any]:
@@ -1235,7 +1292,7 @@ def create_app(
                 await websocket.send_json(
                     {"type": "proactive_push", "payload": pending.model_dump(mode="json")}
                 )
-            if device.device_type in {"google-android-tv", "samsung-s26-ultra"} and not device.device_id.endswith("-web"):
+            if device.device_type in {"google-android-tv", "samsung-s26-ultra", "samsung-tab-s12"} and not device.device_id.endswith("-web"):
                 await dispatch_device_actions_ws(device.device_type)
 
             while True:

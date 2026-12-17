@@ -212,6 +212,11 @@ This document records:
 - **Placement Decision:** Checked `docs/MODULES_ROADMAP.md` and inserted **Module 15: Hands-Free Mobile Wake Word & Android System Assistant ("Hey ROXY")** (`IDEA-012`) right after Dual Calendar (Module 14), shifting OmniRoute 2.0 (`IDEA-011`) to **Module 16** and Obsidian (`IDEA-005`) to **Module 17**.
 - **Chosen Path & Why:** Directly builds on Module 13's `/v1/bridges/s26-ultra` contract and Tasker/MacroDroid OS bridge while keeping hardware reality clear (user apps provide `VoiceInteractionService` / side-button replacement + foreground wake word, whereas true screen-off 0%-battery DSP hotword is restricted to OEM system-signed apps on Android).
 
+### DEC-026 — Merging Module 15 Into the Unified Single "ROXY" Android APK (`android/s26-companion/`)
+- **Date:** 2026-12-17 (Module 15 Execution)
+- **Context:** Installing a separate companion APK alongside the Samsung Browser PWA caused multiple ROXY launcher icons (plus Samsung's `user 95` Dual App clone). User requested keeping everything inside one unified ROXY app.
+- **Chosen Path & Why:** Embedded the `/ui/` WebView (`MainActivity`), `RoxyPhoneService`, `RoxyVoiceInteractionService` / `RoxyAssistActivity`, `RoxyAssistTileService`, `RoxyWakeWordMonitor`, and `OsActionExecutor` inside the single `dev.ramprakashraja.roxy.phone` APK with `--user 0` installation and Phone (`s26-ultra-bridge`) vs. Tablet (`tab-s12-ultra-bridge`) role switching.
+
 ---
 
 ## Part 2: Tracked Issues (Common Anticipated Issues & Live Bugs)
@@ -443,3 +448,11 @@ This document records:
   2. Background Tasker/MacroDroid polling on `GET /v1/bridges/s26-ultra/poll` would reset `InactivityWatchdog` unless explicitly excluded.
   3. Launching `/ui/?action=listen` or `?action=hud` could re-trigger on browser reload if query params stay in the address bar.
 - **Resolution:** Exempted `/.well-known/assetlinks.json` from `rate_limit_middleware`, excluded `/v1/bridges/s26-ultra/poll` from `watchdog.record_activity`, cleaned launch query params via `window.history.replaceState` inside `handleLaunchAction`, and verified all cases in `tests/test_module13_android.py`.
+
+### ISSUE-034 — Post-Module 15 Audit: Android 14 Boot Microphone FGS Restrictions, Samsung `user 95` Clones & Bridge Dedup
+- **Status:** `RESOLVED` (Module 15 — 2026-12-17)
+- **Context / Risks:**
+  1. Starting a foreground service declared with `foregroundServiceType="dataSync|microphone"` from `BOOT_COMPLETED` throws `ForegroundServiceStartNotAllowedException` on Android 14+ when microphone FGS isn't user-initiated.
+  2. Default `adb install` on Samsung One UI installs APKs onto `User 95: DUAL_APP` (Dual Messenger), creating duplicate launcher icons, and launching `RoxyAssistActivity` while `RoxyWakeWordMonitor` holds the mic causes audio contention.
+  3. Duplicating `/v1/bridges/s26-ultra` and `/v1/bridges/mobile` turn code risks drift between phone and tablet behavior.
+- **Resolution:** Guarded `promoteForeground(..., withMicrophone=false)` on boot in `RoxyPhoneService.java` (promoting `FOREGROUND_SERVICE_TYPE_MICROPHONE` only on explicit foreground toggle), enforced `--user 0` installs + Dual App uninstall, coordinated `ACTION_PAUSE_WAKE` / `ACTION_RESUME_WAKE` around `RoxyAssistActivity` recording, consolidated both mobile endpoints via `_run_mobile_bridge_turn` in `src/roxy/gateway/app.py`, and verified in `tests/test_module15_mobile_assistant.py`.

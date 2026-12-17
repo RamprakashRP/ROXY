@@ -84,6 +84,14 @@ _TV_PLAY_MEDIA_RE = re.compile(
     r"^\s*(?:please\s+)?(?:play|watch|stream|listen\s+to)\s+(.+?)(?:\s+(?:on|from|in)\s+([A-Za-z0-9.+_' -]{2,40}?))?\s+(?:on|in)\s+(?:the\s+)?tv\s*[!.]*\s*$",
     re.IGNORECASE,
 )
+_MOBILE_OPEN_APP_RE = re.compile(
+    r"^\s*(?:please\s+)?(?:open|launch|start)\s+([A-Za-z0-9.+_' -]{2,40}?)\s+(?:on|in)\s+(?:my\s+)?(phone|s26(?:\s+ultra)?|tablet|tab(?:\s+s12)?)\s*[!.]*\s*$",
+    re.IGNORECASE,
+)
+_MOBILE_ALARM_RE = re.compile(
+    r"^\s*(?:please\s+)?set\s+(?:a\s+|an\s+)?(?:(phone|tablet|tab)\s+)?alarm(?:\s+on\s+(?:my\s+)?(phone|s26(?:\s+ultra)?|tablet|tab(?:\s+s12)?))?\s+(?:for|at)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?:\s+(?:called|named|for)\s+(.+))?\s*[!.]*\s*$",
+    re.IGNORECASE,
+)
 _ALARM_REMINDER_RE = re.compile(
     r"^\s*(?:please\s+)?(?:set\s+(?:an?\s+)?(alarm|timer)\s+(?:for|in)\s+(.+?)(?:\s+(?:to|for|called|named)\s+(.+))?|remind\s+me\s+(?:(in\s+\d+\s*\w+|at\s+.+?))\s+to\s+(.+?))\s*[!.]*\s*$",
     re.IGNORECASE,
@@ -421,6 +429,58 @@ class LocalTier0Handler:
                         handler_name="local_tv_play_media",
                         tool_results=[res],
                     )
+
+            if mobile_app_match := _MOBILE_OPEN_APP_RE.match(cleaned):
+                app_name = mobile_app_match.group(1).strip()
+                raw_dev = mobile_app_match.group(2).strip().lower()
+                target_kind = "tablet" if "tab" in raw_dev else "phone"
+                res = registry.invoke(
+                    "mobile_os_action",
+                    {"action": "open_app", "target_device": target_kind, "app": app_name},
+                    context,
+                )
+                if res.status == "executed":
+                    dev_label = "Galaxy Tab S12 Ultra" if target_kind == "tablet" else "Samsung S26 Ultra"
+                    return LocalTier0Match(
+                        reply_text=f"Opening {app_name} on your {dev_label}, {persona.honorific}.",
+                        handler_name="local_mobile_open_app",
+                        tool_results=[res],
+                    )
+
+            if mobile_alarm_match := _MOBILE_ALARM_RE.match(cleaned):
+                raw_dev = (mobile_alarm_match.group(1) or mobile_alarm_match.group(2) or "").strip().lower()
+                if raw_dev:
+                    target_kind = "tablet" if "tab" in raw_dev else "phone"
+                    hour = int(mobile_alarm_match.group(3))
+                    minute = int(mobile_alarm_match.group(4) or 0)
+                    ampm = (mobile_alarm_match.group(5) or "").lower()
+                    if ampm == "pm" and hour < 12:
+                        hour += 12
+                    elif ampm == "am" and hour == 12:
+                        hour = 0
+                    label = (mobile_alarm_match.group(6) or "ROXY Alarm").strip()
+                    if 0 <= hour <= 23 and 0 <= minute <= 59:
+                        res = registry.invoke(
+                            "mobile_os_action",
+                            {
+                                "action": "set_alarm",
+                                "target_device": target_kind,
+                                "hour": hour,
+                                "minute": minute,
+                                "label": label,
+                            },
+                            context,
+                        )
+                        if res.status == "executed":
+                            dev_label = "Galaxy Tab S12 Ultra" if target_kind == "tablet" else "Samsung S26 Ultra"
+                            return LocalTier0Match(
+                                reply_text=(
+                                    f"Set a native {hour:02d}:{minute:02d} alarm ('{label}') "
+                                    f"on your {dev_label}, {persona.honorific}."
+                                ),
+                                handler_name="local_mobile_alarm",
+                                tool_results=[res],
+                            )
 
             if rem_match := _ALARM_REMINDER_RE.match(cleaned):
                 if rem_match.group(1):
