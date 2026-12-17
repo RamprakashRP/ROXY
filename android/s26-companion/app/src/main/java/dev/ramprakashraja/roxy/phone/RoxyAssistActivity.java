@@ -1,6 +1,9 @@
 package dev.ramprakashraja.roxy.phone;
 
 import android.Manifest;
+import android.animation.AnimatorSet;
+import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
@@ -11,6 +14,9 @@ import android.media.MediaPlayer;
 import android.media.MediaRecorder;
 import android.os.Build;
 import android.os.Bundle;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import android.util.Base64;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
@@ -32,6 +38,8 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.ArrayList;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 import okhttp3.Call;
@@ -43,8 +51,8 @@ import okhttp3.RequestBody;
 import okhttp3.Response;
 
 /**
- * Translucent bottom-sheet voice overlay launched from System Digital Assistant,
- * Quick Settings Tile, or "Hey ROXY" wake-word detection — works even over locked screens.
+ * Translucent Google-style compact crimson bottom overlay with animated thinking/listening states,
+ * low-latency SpeechRecognizer primary capture (+ WAV fallback), and live OS execution.
  */
 public class RoxyAssistActivity extends Activity {
 
@@ -54,27 +62,35 @@ public class RoxyAssistActivity extends Activity {
     public static final String ACTION_RESUME_WAKE = "dev.ramprakashraja.roxy.phone.RESUME_WAKE";
 
     private static final int SAMPLE_RATE = 16000;
-    private static final int SPEECH_RMS_THRESHOLD = 850;
-    private static final int SILENCE_RMS_THRESHOLD = 450;
-    private static final long SILENCE_STOP_MS = 1250L;
-    private static final long MAX_LISTEN_MS = 8500L;
+    private static final int SPEECH_RMS_THRESHOLD = 700;
+    private static final int SILENCE_RMS_THRESHOLD = 420;
+    private static final long SILENCE_STOP_MS = 750L;
+    private static final long MAX_LISTEN_MS = 7500L;
     private static final MediaType JSON_MEDIA = MediaType.get("application/json; charset=utf-8");
 
     private TextView tvAssistState;
     private TextView tvAssistReply;
-    private TextView tvOrbHint;
+    private TextView tvThinkingLabel;
     private ImageView ivAssistOrb;
     private LinearLayout layoutConfirm;
+    private LinearLayout layoutQuickText;
+    private LinearLayout layoutThinkingAnim;
+    private View dot1;
+    private View dot2;
+    private View dot3;
     private EditText etAssistText;
 
-    private volatile boolean isRecording = false;
+    private SpeechRecognizer speechRecognizer;
+    private volatile boolean isListening = false;
     private volatile boolean stopRequested = false;
     private Thread recordThread;
     private MediaPlayer mediaPlayer;
+    private AnimatorSet thinkingAnimSet;
+    private ObjectAnimator orbPulseAnim;
 
     private final OkHttpClient httpClient = new OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
             .build();
 
     @Override
@@ -88,13 +104,25 @@ public class RoxyAssistActivity extends Activity {
 
         tvAssistState = findViewById(R.id.tvAssistState);
         tvAssistReply = findViewById(R.id.tvAssistReply);
-        tvOrbHint = findViewById(R.id.tvOrbHint);
+        tvThinkingLabel = findViewById(R.id.tvThinkingLabel);
         ivAssistOrb = findViewById(R.id.ivAssistOrb);
         layoutConfirm = findViewById(R.id.layoutConfirm);
+        layoutQuickText = findViewById(R.id.layoutQuickText);
+        layoutThinkingAnim = findViewById(R.id.layoutThinkingAnim);
+        dot1 = findViewById(R.id.dot1);
+        dot2 = findViewById(R.id.dot2);
+        dot3 = findViewById(R.id.dot3);
         etAssistText = findViewById(R.id.etAssistText);
 
         findViewById(R.id.assistRoot).setOnClickListener(v -> finish());
         findViewById(R.id.btnAssistClose).setOnClickListener(v -> finish());
+        findViewById(R.id.btnToggleKeyboard).setOnClickListener(v -> {
+            int next = layoutQuickText.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE;
+            layoutQuickText.setVisibility(next);
+            if (next == View.VISIBLE) {
+                etAssistText.requestFocus();
+            }
+        });
 
         Button btnConfirmYes = findViewById(R.id.btnConfirmYes);
         Button btnConfirmNo = findViewById(R.id.btnConfirmNo);
@@ -118,10 +146,10 @@ public class RoxyAssistActivity extends Activity {
         });
 
         ivAssistOrb.setOnClickListener(v -> {
-            if (isRecording) {
-                stopRequested = true;
+            if (isListening) {
+                stopListeningEarly();
             } else {
-                startVoiceCapture();
+                startFastVoiceCapture();
             }
         });
 
@@ -139,12 +167,12 @@ public class RoxyAssistActivity extends Activity {
         if (!RoxyConfig.hasCredentials(this)) {
             tvAssistState.setText("Bridge not paired yet.");
             tvAssistReply.setVisibility(View.VISIBLE);
-            tvAssistReply.setText("Open the ROXY app -> Bridge tab to pair once first.");
+            tvAssistReply.setText("Open the ROXY app → Bridge tab to pair once first.");
             return;
         }
         boolean autoListen = intent == null || intent.getBooleanExtra(EXTRA_AUTO_LISTEN, true);
         if (autoListen) {
-            startVoiceCapture();
+            startFastVoiceCapture();
         }
     }
 
@@ -154,10 +182,31 @@ public class RoxyAssistActivity extends Activity {
             return;
         }
         etAssistText.setText("");
-        if (isRecording) {
-            stopRequested = true;
-        }
+        stopAllCapture();
         sendTextTurn(text);
+    }
+
+    private void stopListeningEarly() {
+        stopRequested = true;
+        if (speechRecognizer != null) {
+            try {
+                speechRecognizer.stopListening();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private void stopAllCapture() {
+        stopRequested = true;
+        isListening = false;
+        if (speechRecognizer != null) {
+            try {
+                speechRecognizer.cancel();
+                speechRecognizer.destroy();
+            } catch (Exception ignored) {
+            }
+            speechRecognizer = null;
+        }
     }
 
     private void notifyWakeMonitor(String action) {
@@ -171,26 +220,185 @@ public class RoxyAssistActivity extends Activity {
         }
     }
 
-    @SuppressLint("MissingPermission")
-    private void startVoiceCapture() {
-        if (isRecording) {
+    private void startListeningAnimation() {
+        stopThinkingAnimation();
+        orbPulseAnim = ObjectAnimator.ofFloat(ivAssistOrb, "alpha", 1.0f, 0.55f);
+        orbPulseAnim.setDuration(550);
+        orbPulseAnim.setRepeatMode(ValueAnimator.REVERSE);
+        orbPulseAnim.setRepeatCount(ValueAnimator.INFINITE);
+        orbPulseAnim.start();
+    }
+
+    private void startThinkingAnimation(String label) {
+        stopListeningAnimation();
+        tvThinkingLabel.setText(label);
+        layoutThinkingAnim.setVisibility(View.VISIBLE);
+
+        ObjectAnimator a1 = ObjectAnimator.ofFloat(dot1, "translationY", 0f, -10f, 0f);
+        a1.setDuration(600);
+        a1.setRepeatCount(ValueAnimator.INFINITE);
+
+        ObjectAnimator a2 = ObjectAnimator.ofFloat(dot2, "translationY", 0f, -10f, 0f);
+        a2.setDuration(600);
+        a2.setStartDelay(150);
+        a2.setRepeatCount(ValueAnimator.INFINITE);
+
+        ObjectAnimator a3 = ObjectAnimator.ofFloat(dot3, "translationY", 0f, -10f, 0f);
+        a3.setDuration(600);
+        a3.setStartDelay(300);
+        a3.setRepeatCount(ValueAnimator.INFINITE);
+
+        orbPulseAnim = ObjectAnimator.ofFloat(ivAssistOrb, "rotation", 0f, 360f);
+        orbPulseAnim.setDuration(1400);
+        orbPulseAnim.setRepeatCount(ValueAnimator.INFINITE);
+        orbPulseAnim.start();
+
+        thinkingAnimSet = new AnimatorSet();
+        thinkingAnimSet.playTogether(a1, a2, a3);
+        thinkingAnimSet.start();
+    }
+
+    private void stopListeningAnimation() {
+        if (orbPulseAnim != null) {
+            orbPulseAnim.cancel();
+            orbPulseAnim = null;
+        }
+        ivAssistOrb.setAlpha(1.0f);
+        ivAssistOrb.setRotation(0f);
+        ivAssistOrb.setScaleX(1.0f);
+        ivAssistOrb.setScaleY(1.0f);
+    }
+
+    private void stopThinkingAnimation() {
+        layoutThinkingAnim.setVisibility(View.GONE);
+        if (thinkingAnimSet != null) {
+            thinkingAnimSet.cancel();
+            thinkingAnimSet = null;
+        }
+        dot1.setTranslationY(0f);
+        dot2.setTranslationY(0f);
+        dot3.setTranslationY(0f);
+        stopListeningAnimation();
+    }
+
+    private void startFastVoiceCapture() {
+        if (isListening) {
             return;
         }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED) {
             tvAssistState.setText("Microphone permission missing.");
-            tvAssistReply.setVisibility(View.VISIBLE);
-            tvAssistReply.setText("Grant RECORD_AUDIO in ROXY app -> Bridge tab, or type below.");
             return;
         }
 
         stopMediaPlayer();
         notifyWakeMonitor(ACTION_PAUSE_WAKE);
-        isRecording = true;
+        isListening = true;
         stopRequested = false;
         layoutConfirm.setVisibility(View.GONE);
+        tvAssistReply.setVisibility(View.GONE);
         tvAssistState.setText("Listening, Sir...");
-        tvOrbHint.setText("Tap orb anytime to send immediately");
+        startListeningAnimation();
+
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            startWavFallbackCapture();
+            return;
+        }
+
+        try {
+            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+            speechRecognizer.setRecognitionListener(new RecognitionListener() {
+                @Override
+                public void onReadyForSpeech(Bundle params) {
+                }
+
+                @Override
+                public void onBeginningOfSpeech() {
+                }
+
+                @Override
+                public void onRmsChanged(float rmsdB) {
+                    float norm = Math.max(0.0f, Math.min(1.0f, (rmsdB + 2.0f) / 12.0f));
+                    float scale = 1.0f + (norm * 0.28f);
+                    ivAssistOrb.setScaleX(scale);
+                    ivAssistOrb.setScaleY(scale);
+                }
+
+                @Override
+                public void onBufferReceived(byte[] buffer) {
+                }
+
+                @Override
+                public void onEndOfSpeech() {
+                    isListening = false;
+                    startThinkingAnimation("Processing...");
+                }
+
+                @Override
+                public void onError(int error) {
+                    isListening = false;
+                    stopAllCapture();
+                    if (error == SpeechRecognizer.ERROR_NO_MATCH
+                            || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                        stopThinkingAnimation();
+                        tvAssistState.setText("Tap orb to speak again.");
+                        notifyWakeMonitor(ACTION_RESUME_WAKE);
+                    } else {
+                        // Fall back automatically to WAV upload if Android STT errored
+                        startWavFallbackCapture();
+                    }
+                }
+
+                @Override
+                public void onResults(Bundle results) {
+                    isListening = false;
+                    ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    String spoken = (matches != null && !matches.isEmpty()) ? matches.get(0).trim() : "";
+                    stopAllCapture();
+                    if (spoken.isEmpty()) {
+                        stopThinkingAnimation();
+                        tvAssistState.setText("Tap orb to speak again.");
+                        notifyWakeMonitor(ACTION_RESUME_WAKE);
+                        return;
+                    }
+                    tvAssistState.setText("\"" + spoken + "\"");
+                    sendTextTurn(spoken);
+                }
+
+                @Override
+                public void onPartialResults(Bundle partialResults) {
+                    ArrayList<String> partial = partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (partial != null && !partial.isEmpty() && !partial.get(0).trim().isEmpty()) {
+                        tvAssistState.setText("\"" + partial.get(0).trim() + "\"");
+                    }
+                }
+
+                @Override
+                public void onEvent(int eventType, Bundle params) {
+                }
+            });
+
+            Intent sttIntent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            sttIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            sttIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.US.toString());
+            sttIntent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+            sttIntent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 750L);
+            sttIntent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 700L);
+            speechRecognizer.startListening(sttIntent);
+        } catch (Exception e) {
+            stopAllCapture();
+            startWavFallbackCapture();
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private void startWavFallbackCapture() {
+        isListening = true;
+        stopRequested = false;
+        runOnUiThread(() -> {
+            tvAssistState.setText("Listening, Sir...");
+            startListeningAnimation();
+        });
 
         recordThread = new Thread(() -> {
             int minBuf = AudioRecord.getMinBufferSize(
@@ -210,11 +418,14 @@ public class RoxyAssistActivity extends Activity {
                         bufSize
                 );
                 if (recorder.getState() != AudioRecord.STATE_INITIALIZED) {
-                    runOnUiThread(() -> tvAssistState.setText("Mic unavailable — please type below."));
+                    runOnUiThread(() -> {
+                        stopThinkingAnimation();
+                        tvAssistState.setText("Mic unavailable — tap ⌨ to type.");
+                    });
                     return;
                 }
                 recorder.startRecording();
-                short[] frame = new short[640]; // 40ms at 16kHz
+                short[] frame = new short[640];
                 long startMs = System.currentTimeMillis();
                 boolean speechStarted = false;
                 long silenceSinceMs = 0L;
@@ -234,7 +445,7 @@ public class RoxyAssistActivity extends Activity {
                     pcmStream.write(bb.array());
 
                     double rms = Math.sqrt(sumSq / read);
-                    float scale = (float) Math.min(1.35, 1.0 + (rms / 4500.0));
+                    float scale = (float) Math.min(1.30, 1.0 + (rms / 4000.0));
                     runOnUiThread(() -> {
                         ivAssistOrb.setScaleX(scale);
                         ivAssistOrb.setScaleY(scale);
@@ -256,13 +467,12 @@ public class RoxyAssistActivity extends Activity {
                     }
                 }
             } catch (Exception e) {
-                runOnUiThread(() -> tvAssistState.setText("Mic error: " + e.getMessage()));
-            } finally {
-                isRecording = false;
                 runOnUiThread(() -> {
-                    ivAssistOrb.setScaleX(1.0f);
-                    ivAssistOrb.setScaleY(1.0f);
+                    stopThinkingAnimation();
+                    tvAssistState.setText("Mic error: " + e.getMessage());
                 });
+            } finally {
+                isListening = false;
                 if (recorder != null) {
                     try {
                         recorder.stop();
@@ -274,7 +484,10 @@ public class RoxyAssistActivity extends Activity {
 
             byte[] pcm = pcmStream.toByteArray();
             if (pcm.length < 3200) {
-                runOnUiThread(() -> tvAssistState.setText("Tap the red orb to speak or type below."));
+                runOnUiThread(() -> {
+                    stopThinkingAnimation();
+                    tvAssistState.setText("Tap orb to speak again.");
+                });
                 notifyWakeMonitor(ACTION_RESUME_WAKE);
                 return;
             }
@@ -294,7 +507,8 @@ public class RoxyAssistActivity extends Activity {
             body.put("include_audio", true);
             dispatchBridgeTurn(body, "Thinking...");
         } catch (Exception e) {
-            tvAssistState.setText("Failed to encode audio turn.");
+            stopThinkingAnimation();
+            tvAssistState.setText("Failed to encode audio.");
             notifyWakeMonitor(ACTION_RESUME_WAKE);
         }
     }
@@ -304,16 +518,17 @@ public class RoxyAssistActivity extends Activity {
             JSONObject body = new JSONObject();
             body.put("text", text);
             body.put("include_audio", true);
-            dispatchBridgeTurn(body, "Processing \"" + text + "\"...");
+            dispatchBridgeTurn(body, "Thinking...");
         } catch (Exception e) {
+            stopThinkingAnimation();
             tvAssistState.setText("Failed to build request.");
         }
     }
 
-    private void dispatchBridgeTurn(JSONObject body, String statusBanner) {
+    private void dispatchBridgeTurn(JSONObject body, String thinkingLabel) {
         String gatewayUrl = RoxyConfig.getGatewayUrl(this);
         String token = RoxyConfig.getDeviceToken(this);
-        runOnUiThread(() -> tvAssistState.setText(statusBanner));
+        runOnUiThread(() -> startThinkingAnimation(thinkingLabel));
 
         Request req = new Request.Builder()
                 .url(gatewayUrl + "/v1/bridges/mobile")
@@ -325,7 +540,10 @@ public class RoxyAssistActivity extends Activity {
             @Override
             public void onFailure(Call call, IOException e) {
                 notifyWakeMonitor(ACTION_RESUME_WAKE);
-                runOnUiThread(() -> tvAssistState.setText("Network error: " + e.getMessage()));
+                runOnUiThread(() -> {
+                    stopThinkingAnimation();
+                    tvAssistState.setText("Network error: " + e.getMessage());
+                });
             }
 
             @Override
@@ -333,7 +551,10 @@ public class RoxyAssistActivity extends Activity {
                 notifyWakeMonitor(ACTION_RESUME_WAKE);
                 String raw = response.body() != null ? response.body().string() : "";
                 if (!response.isSuccessful()) {
-                    runOnUiThread(() -> tvAssistState.setText("Gateway HTTP " + response.code()));
+                    runOnUiThread(() -> {
+                        stopThinkingAnimation();
+                        tvAssistState.setText("Gateway HTTP " + response.code());
+                    });
                     return;
                 }
                 try {
@@ -363,8 +584,9 @@ public class RoxyAssistActivity extends Activity {
                     }
 
                     runOnUiThread(() -> {
+                        stopThinkingAnimation();
                         if (silenced) {
-                            tvAssistState.setText("Didn't catch speech — tap orb to try again.");
+                            tvAssistState.setText("Didn't catch speech — tap orb to retry.");
                             return;
                         }
                         tvAssistState.setText("ROXY");
@@ -376,7 +598,10 @@ public class RoxyAssistActivity extends Activity {
                         }
                     });
                 } catch (Exception ex) {
-                    runOnUiThread(() -> tvAssistState.setText("Invalid response from ROXY."));
+                    runOnUiThread(() -> {
+                        stopThinkingAnimation();
+                        tvAssistState.setText("Invalid response from ROXY.");
+                    });
                 }
             }
         });
@@ -436,7 +661,8 @@ public class RoxyAssistActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        stopRequested = true;
+        stopAllCapture();
+        stopThinkingAnimation();
         stopMediaPlayer();
         notifyWakeMonitor(ACTION_RESUME_WAKE);
         super.onDestroy();

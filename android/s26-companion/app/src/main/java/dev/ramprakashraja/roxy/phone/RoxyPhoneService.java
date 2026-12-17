@@ -131,7 +131,10 @@ public class RoxyPhoneService extends Service {
         String action = intent != null ? intent.getAction() : null;
         if (ACTION_RECONNECT.equals(action)) {
             reconnectDelayMs = 2000;
-        } else if (ACTION_ENABLE_WAKE.equals(action)) {
+            connectWebSocket();
+            return START_STICKY;
+        }
+        if (ACTION_ENABLE_WAKE.equals(action)) {
             RoxyConfig.setWakeWordEnabled(this, true);
             promoteForeground(RoxyConfig.getStatusText(this), true);
             wakeMonitor.start();
@@ -149,14 +152,9 @@ public class RoxyPhoneService extends Service {
             return START_STICKY;
         }
 
-        if (RoxyConfig.isWakeWordEnabled(this) && !RoxyAssistActivity.ACTION_PAUSE_WAKE.equals(action)) {
-            // Only activate mic FGS when explicitly requested from foreground or if already allowed
-            if (ACTION_ENABLE_WAKE.equals(action)) {
-                wakeMonitor.start();
-            }
+        if (activeSocket == null) {
+            connectWebSocket();
         }
-
-        connectWebSocket();
         return START_STICKY;
     }
 

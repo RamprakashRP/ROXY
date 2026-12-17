@@ -53,7 +53,12 @@ _TOOL_INTENT_SIGNAL = re.compile(
     r"remember|recall|memory|memories|forget|note|"
     r"profile|about me|my name|my goal|my schedule|my device|"
     r"alarm|alarms|reminder|reminders|remind|timer|timers|calendar|event|events|briefing|"
-    r"tv|call|phone|dial|search|look up|lookup|web|"
+    r"tv|television|roku|streamer|call|phone|tablet|tab|s26|mobile|dial|search|look up|lookup|web|"
+    r"volume|mute|unmute|sound|audio|loud|louder|quiet|quieter|softer|"
+    r"brightness|bright|brighter|dim|dimmer|screen|flashlight|torch|light|dnd|disturb|silent|"
+    r"open|launch|start|close|app|settings|spotify|youtube|whatsapp|instagram|netflix|chrome|gmail|maps|camera|"
+    r"pause|play|resume|stop|next|previous|skip|rewind|fast|music|song|track|media|video|movie|series|watch|stream|"
+    r"turn|switch|reduce|lower|decrease|increase|raise|set|adjust|control|"
     r"deal|deals|offer|offers|discount|coupon|marketplace|auction|cheap|cheapest|price|compare|watch"
     r")\b",
     re.IGNORECASE,

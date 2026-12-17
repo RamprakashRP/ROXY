@@ -3,10 +3,10 @@
     android:id="@+id/assistRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#88000000"
+    android:background="#22000000"
     android:gravity="bottom"
     android:orientation="vertical"
-    android:padding="12dp">
+    android:padding="14dp">
 
     <LinearLayout
         android:id="@+id/assistSheet"
@@ -16,8 +16,9 @@
         android:clickable="true"
         android:focusable="true"
         android:orientation="vertical"
-        android:padding="20dp">
+        android:padding="16dp">
 
+        <!-- Sleek Compact Header -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -29,44 +30,115 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:letterSpacing="0.14"
-                android:text="ROXY // VOICE ASSIST"
-                android:textColor="#FF0000"
-                android:textSize="12sp"
+                android:text="ROXY"
+                android:textColor="#FF2222"
+                android:textSize="11sp"
                 android:textStyle="bold" />
 
             <Button
-                android:id="@+id/btnAssistClose"
-                android:layout_width="wrap_content"
-                android:layout_height="30dp"
+                android:id="@+id/btnToggleKeyboard"
+                android:layout_width="32dp"
+                android:layout_height="28dp"
+                android:layout_marginEnd="6dp"
                 android:background="@drawable/btn_secondary_bg"
-                android:minWidth="56dp"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
-                android:text="Close"
-                android:textAllCaps="false"
+                android:padding="0dp"
+                android:text="⌨"
+                android:textColor="#D0D0DC"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btnAssistClose"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:background="@drawable/btn_secondary_bg"
+                android:padding="0dp"
+                android:text="✕"
                 android:textColor="#D0D0DC"
                 android:textSize="11sp" />
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/tvAssistState"
+        <!-- Primary Compact Row: Animated Crimson Orb + Live Status/Transcript -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:text="Listening for your command, Sir..."
-            android:textColor="#FFFFFF"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/tvAssistReply"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text=""
-            android:textColor="#D8D8E6"
-            android:textSize="14sp"
-            android:visibility="gone" />
+            <ImageView
+                android:id="@+id/ivAssistOrb"
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:layout_marginEnd="14dp"
+                android:contentDescription="ROXY Voice Orb"
+                android:src="@drawable/ic_launcher" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvAssistState"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Listening, Sir..."
+                    android:textColor="#FFFFFF"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <!-- Animated 3-Dot Thinking / Wave Loader -->
+                <LinearLayout
+                    android:id="@+id/layoutThinkingAnim"
+                    android:layout_width="wrap_content"
+                    android:layout_height="18dp"
+                    android:layout_marginTop="6dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <View
+                        android:id="@+id/dot1"
+                        android:layout_width="8dp"
+                        android:layout_height="8dp"
+                        android:layout_marginEnd="6dp"
+                        android:background="@drawable/btn_bg" />
+
+                    <View
+                        android:id="@+id/dot2"
+                        android:layout_width="8dp"
+                        android:layout_height="8dp"
+                        android:layout_marginEnd="6dp"
+                        android:background="@drawable/btn_bg" />
+
+                    <View
+                        android:id="@+id/dot3"
+                        android:layout_width="8dp"
+                        android:layout_height="8dp"
+                        android:layout_marginEnd="8dp"
+                        android:background="@drawable/btn_bg" />
+
+                    <TextView
+                        android:id="@+id/tvThinkingLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Thinking..."
+                        android:textColor="#FF6B6B"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvAssistReply"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text=""
+                    android:textColor="#E4E4F0"
+                    android:textSize="13sp"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </LinearLayout>
 
         <!-- Interactive Tier 2 Confirmation Row -->
         <LinearLayout
@@ -80,7 +152,7 @@
             <Button
                 android:id="@+id/btnConfirmYes"
                 android:layout_width="0dp"
-                android:layout_height="44dp"
+                android:layout_height="40dp"
                 android:layout_marginEnd="8dp"
                 android:layout_weight="1"
                 android:background="@drawable/btn_bg"
@@ -92,7 +164,7 @@
             <Button
                 android:id="@+id/btnConfirmNo"
                 android:layout_width="0dp"
-                android:layout_height="44dp"
+                android:layout_height="40dp"
                 android:layout_weight="1"
                 android:background="@drawable/btn_secondary_bg"
                 android:text="Cancel"
@@ -100,66 +172,44 @@
                 android:textColor="#E2E2EA" />
         </LinearLayout>
 
-        <!-- Glowing Red Orb Button -->
+        <!-- Collapsible Quick Text Bar (hidden unless ⌨ tapped) -->
         <LinearLayout
+            android:id="@+id/layoutQuickText"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:gravity="center"
-            android:orientation="vertical">
-
-            <ImageView
-                android:id="@+id/ivAssistOrb"
-                android:layout_width="76dp"
-                android:layout_height="76dp"
-                android:contentDescription="ROXY Voice Orb"
-                android:src="@drawable/ic_launcher" />
-
-            <TextView
-                android:id="@+id/tvOrbHint"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:text="Tap orb to send or speak again"
-                android:textColor="#88889A"
-                android:textSize="11sp" />
-        </LinearLayout>
-
-        <!-- Quick Text Fallback -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
+            android:layout_marginTop="12dp"
             android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:visibility="gone">
 
             <EditText
                 android:id="@+id/etAssistText"
                 android:layout_width="0dp"
-                android:layout_height="42dp"
+                android:layout_height="38dp"
                 android:layout_marginEnd="8dp"
                 android:layout_weight="1"
                 android:background="@drawable/input_bg"
-                android:hint="Or type a quick command..."
+                android:hint="Type a command..."
                 android:imeOptions="actionSend"
                 android:inputType="text"
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"
                 android:textColor="#FFFFFF"
-                android:textColorHint="#666677"
+                android:textColorHint="#77778A"
                 android:textSize="13sp" />
 
             <Button
                 android:id="@+id/btnAssistSend"
                 android:layout_width="wrap_content"
-                android:layout_height="42dp"
+                android:layout_height="38dp"
                 android:background="@drawable/btn_bg"
-                android:minWidth="64dp"
+                android:minWidth="58dp"
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"
                 android:text="Send"
                 android:textAllCaps="false"
                 android:textColor="#FFFFFF"
+                android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
 

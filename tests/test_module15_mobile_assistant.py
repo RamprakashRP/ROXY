@@ -215,4 +215,20 @@ def test_tier0_phone_volume_brightness_flashlight_dnd_and_media() -> None:
     ]
     assert actions[1].payload["level"] == 35
 
+    # Conversational wake/polite phrasing + cross-device TV control from phone
+    t_polite = brain.process_turn("Hey Roxy, could you reduce the volume please?")
+    assert t_polite.route.tier.value == "local"
+    assert llm.calls == 0
+
+    t_tv = brain.process_turn("Hey Roxy, lower the tv volume")
+    assert t_tv.route.tier.value == "local"
+    assert llm.calls == 0
+    tv_actions = brain.tasks.pop_queued_device_actions("google-android-tv")
+    assert len(tv_actions) == 1
+    assert tv_actions[0].payload["command"] == "volume_down"
+
+    # HybridRouter must keep tools attached for natural phone/hardware/TV phrasings
+    assert brain.router.needs_tools("can you make my screen dimmer and open spotify")
+    assert brain.router.needs_tools("please pause what is playing on my tv")
+
     brain.memory.store.close()

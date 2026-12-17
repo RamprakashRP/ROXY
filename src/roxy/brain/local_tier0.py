@@ -80,6 +80,15 @@ _TV_OPEN_APP_RE = re.compile(
     r"^\s*(?:please\s+)?(?:open|launch|start)\s+([A-Za-z0-9.+_' -]{2,40}?)\s+(?:on|in)\s+(?:the\s+)?tv\s*[!.]*\s*$",
     re.IGNORECASE,
 )
+_TV_MEDIA_VOLUME_RE = re.compile(
+    r"^\s*(?:(?:(volume\s+up|increase|raise|turn\s+up)|(volume\s+down|reduce|lower|decrease|turn\s+down))\s+(?:the\s+)?tv(?:'s)?\s+volume(?:\s+on\s+(?:the\s+)?tv)?)\s*[!.]*\s*$",
+    re.IGNORECASE,
+)
+_CMD_WAKE_PREFIX_RE = re.compile(
+    r"^(?:(?:hey|ok|okay|hi)\s+roxy[,:\s]+|roxy[,:\s]+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+|just\s+)*",
+    re.IGNORECASE,
+)
+_CMD_POLITE_SUFFIX_RE = re.compile(r"(?:\s+(?:please|right\s+now|now))?[.!?,\s]+$", re.IGNORECASE)
 _TV_PLAY_MEDIA_RE = re.compile(
     r"^\s*(?:please\s+)?(?:play|watch|stream|listen\s+to)\s+(.+?)(?:\s+(?:on|from|in)\s+([A-Za-z0-9.+_' -]{2,40}?))?\s+(?:on|in)\s+(?:the\s+)?tv\s*[!.]*\s*$",
     re.IGNORECASE,
@@ -384,7 +393,8 @@ class LocalTier0Handler:
                 )
 
         if context.tasks is not None:
-            if tv_match := _TV_POWER_RE.match(cleaned):
+            cmd_text = _CMD_POLITE_SUFFIX_RE.sub("", _CMD_WAKE_PREFIX_RE.sub("", cleaned).strip()).strip() or cleaned
+            if tv_match := _TV_POWER_RE.match(cmd_text):
                 action = next(g for g in tv_match.groups() if g).lower()
                 res = registry.invoke("control_tv", {"action": action}, context)
                 if res.status == "executed":
@@ -395,7 +405,7 @@ class LocalTier0Handler:
                         tool_results=[res],
                     )
 
-            if media_match := _TV_MEDIA_RE.match(cleaned):
+            if media_match := _TV_MEDIA_RE.match(cmd_text):
                 raw_cmd = next(g for g in media_match.groups() if g).lower()
                 action = "select" if raw_cmd == "ok" else raw_cmd.replace(" ", "_")
                 res = registry.invoke("control_tv", {"action": action}, context)
@@ -407,7 +417,18 @@ class LocalTier0Handler:
                         tool_results=[res],
                     )
 
-            if app_match := _TV_OPEN_APP_RE.match(cleaned):
+            if tv_vol_match := _TV_MEDIA_VOLUME_RE.match(cmd_text):
+                action = "volume_up" if tv_vol_match.group(1) else "volume_down"
+                res = registry.invoke("control_tv", {"action": action}, context)
+                if res.status == "executed":
+                    reply = f"Done—queued TV {action.replace('_', ' ')}, {persona.honorific}."
+                    return LocalTier0Match(
+                        reply_text=reply,
+                        handler_name="local_tv_media",
+                        tool_results=[res],
+                    )
+
+            if app_match := _TV_OPEN_APP_RE.match(cmd_text):
                 app_name = app_match.group(1).strip()
                 if app_name.lower() == "settings":
                     res = registry.invoke("control_tv", {"action": "settings"}, context)
@@ -422,7 +443,7 @@ class LocalTier0Handler:
                         tool_results=[res],
                     )
 
-            if play_match := _TV_PLAY_MEDIA_RE.match(cleaned):
+            if play_match := _TV_PLAY_MEDIA_RE.match(cmd_text):
                 media_query = play_match.group(1).strip()
                 app_name = (play_match.group(2) or "").strip() or None
                 tool_args: dict[str, str] = {"action": "play_media", "query": media_query}
@@ -438,7 +459,7 @@ class LocalTier0Handler:
                         tool_results=[res],
                     )
 
-            if mobile_app_match := _MOBILE_OPEN_APP_RE.match(cleaned):
+            if mobile_app_match := _MOBILE_OPEN_APP_RE.match(cmd_text):
                 app_name = mobile_app_match.group(1).strip()
                 raw_dev = mobile_app_match.group(2).strip().lower()
                 target_kind = "tablet" if "tab" in raw_dev else "phone"
@@ -455,7 +476,7 @@ class LocalTier0Handler:
                         tool_results=[res],
                     )
 
-            if mobile_alarm_match := _MOBILE_ALARM_RE.match(cleaned):
+            if mobile_alarm_match := _MOBILE_ALARM_RE.match(cmd_text):
                 raw_dev = (mobile_alarm_match.group(1) or mobile_alarm_match.group(2) or "").strip().lower()
                 if raw_dev:
                     target_kind = "tablet" if "tab" in raw_dev else "phone"
@@ -490,7 +511,7 @@ class LocalTier0Handler:
                                 tool_results=[res],
                             )
 
-            if mobile_vol_match := _MOBILE_VOLUME_RE.match(cleaned):
+            if "tv" not in cmd_text.lower() and (mobile_vol_match := _MOBILE_VOLUME_RE.match(cmd_text)):
                 raw_dev = (mobile_vol_match.group(7) or "").strip().lower()
                 tool_args: dict[str, object] = {}
                 if raw_dev:
@@ -520,7 +541,7 @@ class LocalTier0Handler:
                         tool_results=[res],
                     )
 
-            if hw_match := _MOBILE_HARDWARE_RE.match(cleaned):
+            if hw_match := _MOBILE_HARDWARE_RE.match(cmd_text):
                 raw_dev = (hw_match.group(9) or "").strip().lower()
                 hw_args: dict[str, object] = {}
                 if raw_dev:
