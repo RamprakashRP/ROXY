@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ROXY TV Companion</string>
+    <string name="accessibility_label">ROXY TV Remote Control</string>
+    <string name="accessibility_description">Allows ROXY to navigate Home, Back, and Sleep directly on Google TV Streamer 4K without an external laptop or ADB.</string>
+</resources>

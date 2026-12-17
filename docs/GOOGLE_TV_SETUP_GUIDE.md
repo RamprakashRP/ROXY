@@ -1,108 +1,57 @@
-# ROXY — Google Android TV Live Setup Guide
+# ROXY — Google TV Streamer (4K) Setup Guide
 
-Because ROXY Gateway runs in the Azure cloud (`https://roxy.ramprakashraja.dev`) while your Google TV sits on your local bedroom Wi-Fi, **nothing on your home router needs port forwarding**. Instead, a lightweight local bridge (`roxy-tv` / `python -m roxy.clients.android_tv`) polls `GET /v1/devices/google-android-tv/actions` over HTTPS and executes allowlisted `adb` keyevents directly on your bedroom Wi-Fi.
+ROXY supports your **Google TV Streamer (4K)** (`Android 14`) completely **standalone** via the **ROXY TV Companion APK** (`android/tv-companion/`) — **no external laptop, no always-on phone, and no continuous ADB connection required.**
 
-> Zero-token bonus: Polling `/v1/devices/google-android-tv/actions` does **not** wake any LLM and does **not** reset the Module 12 inactivity watchdog.
-
----
-
-## Step 1 — Enable ADB Debugging on Your Google Android TV
-
-1. On your Google TV remote, open **Settings** (gear icon) -> **System** -> **About**.
-2. Scroll down to **Android TV OS build** and press **Select / OK 7 times** until it says *"You are now a developer!"*.
-3. Go back to **Settings** -> **System** -> **Developer options** and turn **ON**:
-   - **USB debugging** (also turns on Network/ADB debugging over Wi-Fi on most Google TVs; if you see a separate **Network debugging** or **ADB over Wi-Fi** toggle, turn that ON too).
-4. Optional (for reliable **"Turn on TV"** from standby):
-   - In TV **Settings -> Network & Internet** (or **System -> Power & Energy**), enable **Wake on Wi-Fi / Networked Standby** if your TV brand offers it.
-   - Note your TV's **IP Address** (e.g. `192.168.1.50`) and **Wi-Fi MAC Address** (for Wake-on-LAN) in **Settings -> Network & Internet** (click your connected Wi-Fi name) or **Settings -> System -> About -> Status**.
-   - *(Tip: Set a DHCP reservation for your TV in your router so its IP never changes.)*
+> **Zero-token & Instant:** The app holds one lightweight `WSS /v1/ws` WebSocket directly to `https://roxy.ramprakashraja.dev`. Commands from your S26 Ultra, Tab S12 Ultra, Echo Dot, Meta Glasses, or Laptop execute in **<50ms** without resetting the Module 12 inactivity watchdog or spending LLM credits.
 
 ---
 
-## Step 2 — Accept the ADB RSA Trust Prompt Once (From HP OMEN 16)
+## Step 1 — Enable "Google TV" Software Volume (For Non-CEC RCA TVs)
 
-Your HP OMEN 16 already has Android Platform Tools (`adb`) installed. In PowerShell on your laptop (connected to the **same Wi-Fi** as the TV):
-
-```powershell
-adb connect <TV_IP>:5555
-```
-
-Look at your **TV screen** right away and check **"Always allow from this computer"** -> **Allow / OK**.
-
-Verify connection:
-```powershell
-adb devices
-# Should show: <TV_IP>:5555    device   (NOT "unauthorized")
-```
-
-Quick manual sanity test (volume up):
-```powershell
-adb -s <TV_IP>:5555 shell input keyevent 24
-```
+If your Google TV Streamer is plugged into an older RCA TV without HDMI-CEC:
+1. On the Streamer, open **Settings** -> **Remotes & Accessories** -> **Set up remote buttons** -> **Volume control**.
+2. Choose **Google TV** (instead of Auto/CEC or RCA IR).
+   - That lets ROXY adjust HDMI audio volume & mute in software cleanly (`AudioManager.STREAM_MUSIC`) from anywhere without needing an IR blaster!
+3. *(Optional hardware note for RCA power: Because older RCA TVs lack HDMI-CEC power-on/off over the HDMI cable, ROXY's `"TV off"` pauses media and sleeps/homes the Streamer. To physically click the RCA panel's infrared power button on/off, pair a $10–$15 Wi-Fi IR Blaster like BroadLink RM4 Mini / SwitchBot Hub Mini with Alexa/Echo Dot.)*
 
 ---
 
-## Step 3 — Register `bedroom-google-tv` on ROXY Gateway
+## Step 2 — Build & Sideload the Standalone APK Once
 
-Run this once in PowerShell (substituting your `ROXY_GATEWAY_ADMIN_KEY` from `.env`):
+Built APK location:
+`android/tv-companion/app/build/outputs/apk/debug/app-debug.apk`
 
-```powershell
-$body = @{
-    device_id   = "bedroom-google-tv"
-    device_name = "Bedroom Google TV"
-    device_type = "google-android-tv"
-    room        = "bedroom"
-} | ConvertTo-Json
-
-$resp = Invoke-RestMethod `
-    -Method Post `
-    -Uri "https://roxy.ramprakashraja.dev/v1/devices/register" `
-    -Headers @{ "X-Admin-Key" = "<YOUR_ROXY_GATEWAY_ADMIN_KEY>" } `
-    -ContentType "application/json" `
-    -Body $body
-
-$resp.bearer_token
-```
-
-Save the printed `bearer_token` (or store it in local `.env` as `ROXY_TV_DEVICE_TOKEN`).
-
----
-
-## Step 4 — Start the ROXY Google TV Bridge
-
-Start the bridge from your project root (`--connect-now` connects ADB immediately on launch):
-```powershell
-.\.venv\Scripts\python.exe -m roxy.clients.android_tv `
-    --url "https://roxy.ramprakashraja.dev" `
-    --token "<YOUR_TV_BEARER_TOKEN>" `
-    --tv-ip "<TV_IP>" `
-    --tv-mac "<OPTIONAL_TV_MAC>" `
-    --connect-now
-```
-
-*(If you put `ROXY_PUBLIC_URL`, `ROXY_TV_DEVICE_TOKEN`, `ROXY_TV_ADB_TARGET`, and optionally `ROXY_TV_MAC_ADDRESS` in `.env`, running `.\.venv\Scripts\roxy-tv.exe --connect-now` reads them automatically!)*
-
----
-
-## Step 5 — Test End-to-End Across All Paired Devices
-
-From your **Samsung S26 Ultra**, **Galaxy Tab S12 Ultra**, or **HP OMEN 16** ROXY app:
-- Tap **Vol + / Mute / Play-Pause / Home / Back / Off / On** in the Bedroom TV remote strip, **or**
-- Say / type `"mute the tv"`, `"pause the tv"`, `"turn off the tv"`, or `"go home on tv"` (handled at **Tier 0 = 0 LLM tokens!**).
-
----
-
-## Optional: Run Without Your Laptop (Android Termux on S26 Ultra / Tab S12 Ultra)
-
-If you want TV control even when your HP OMEN 16 is off:
-1. Install **Termux** on your phone/tablet (from F-Droid / GitHub releases) and run:
-   ```bash
-   pkg update && pkg install -y python android-tools git
-   git clone https://github.com/RamprakashRP/ROXY.git && cd ROXY
-   pip install httpx python-dotenv
-   adb connect <TV_IP>:5555
-   PYTHONPATH=src python -m roxy.clients.android_tv \
-       --url "https://roxy.ramprakashraja.dev" \
-       --token "<YOUR_TV_BEARER_TOKEN>" \
-       --tv-ip "<TV_IP>"
+### Easy Install Method A (ADB Over Wi-Fi — One Time Only, Disconnect Afterward!)
+1. On the Google TV Streamer: **Settings** -> **System** -> **About** -> click **Android TV OS build** **7 times**.
+2. **Settings** -> **System** -> **Developer options** -> enable **Wireless debugging**, open it, and select **Pair device with pairing code**.
+3. On your laptop PowerShell (same Wi-Fi):
+   ```powershell
+   adb pair <STREAMER_IP>:<PAIR_PORT>
+   # Enter the 6-digit pairing code shown on TV
+   adb connect <STREAMER_IP>:<CONNECT_PORT>
+   adb install -r android\tv-companion\app\build\outputs\apk\debug\app-debug.apk
+   adb disconnect
    ```
+   You can turn Wireless Debugging back **OFF** afterward — **ROXY TV Companion never needs ADB again!**
+
+### Easy Install Method B (Zero ADB — Send Files to TV / Downloader)
+- Transfer `app-debug.apk` directly to the Streamer using **Send Files to TV** (Play Store on TV & phone) and open it to install.
+
+---
+
+## Step 3 — Pair Directly Inside the App on Your TV Screen
+
+1. Open **ROXY TV Companion** from your Google TV Apps row.
+2. Verify Gateway URL is `https://roxy.ramprakashraja.dev`.
+3. Under **Quick Pair**, enter your `ROXY_GATEWAY_ADMIN_KEY` once and click **Pair Streamer** *(the admin key is used once over HTTPS to register `streamer-4k` and is NOT saved; only the scoped `bearer_token` is persisted)*.
+4. Click **Enable Accessibility** and turn on **ROXY TV Remote Control** (enables `Back` and `Sleep / Lock Screen` directly on Android 14).
+5. Test **Vol +**, **Mute**, and **Home** right inside the app, then leave it running — it auto-starts on Streamer reboot!
+
+---
+
+## Fallback Bridge (`roxy-tv` Python ADB Worker)
+
+If you ever control a legacy Android TV over static TCP ADB (`:5555`) from Windows/Linux/Termux, use:
+```powershell
+.\.venv\Scripts\roxy-tv.exe --url "https://roxy.ramprakashraja.dev" --token "<TV_TOKEN>" --tv-ip "<TV_IP>" --connect-now
+```

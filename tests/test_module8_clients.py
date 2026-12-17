@@ -386,3 +386,54 @@ def test_android_tv_auto_reconnect_wol_and_tier0_navigation(monkeypatch: pytest.
     )
     assert exit_code == 0
     brain.memory.store.close()
+
+
+def test_websocket_tv_action_instant_dispatch_and_reconnect_flush() -> None:
+    client, brain, admin = _setup_app()
+    t_tv = _reg(client, admin, "streamer-4k", "google-android-tv")
+    t_phone = _reg(client, admin, "s26-ws", "samsung-s26-ultra")
+
+    # 1. Queue an action while TV is offline -> delivered immediately when TV opens WebSocket
+    pre_res = client.post(
+        "/v1/ui/tv",
+        headers={"Authorization": f"Bearer {t_phone}"},
+        json={"command": "mute", "room": "bedroom"},
+    )
+    assert pre_res.status_code == 200
+
+    with client.websocket_connect(f"/v1/ws?token={t_tv}") as tv_ws:
+        offline_msg = tv_ws.receive_json()
+        assert offline_msg["type"] == "device_action"
+        assert offline_msg["payload"]["payload"]["command"] == "mute"
+
+        # 2. Live UI button press pushes over WebSocket instantaneously
+        live_ui = client.post(
+            "/v1/ui/tv",
+            headers={"Authorization": f"Bearer {t_phone}"},
+            json={"command": "volume_up", "room": "bedroom"},
+        )
+        assert live_ui.status_code == 200
+        live_msg = tv_ws.receive_json()
+        assert live_msg["type"] == "device_action"
+        assert live_msg["payload"]["payload"]["command"] == "volume_up"
+
+        # 3. Voice/chat TV command ("pause the tv") pushes over WebSocket instantaneously
+        chat_tv = client.post(
+            "/v1/chat",
+            headers={"Authorization": f"Bearer {t_phone}"},
+            json={"text": "pause the tv", "device_id": "s26-ws", "device_type": "samsung-s26-ultra", "room": "bedroom"},
+        )
+        assert chat_tv.status_code == 200
+        chat_msg = tv_ws.receive_json()
+        assert chat_msg["type"] == "device_action"
+        assert chat_msg["payload"]["payload"]["command"] == "pause"
+
+        # Queue is already marked dispatched so HTTP poll returns empty (no duplicate execution!)
+        rem = client.get(
+            "/v1/devices/google-android-tv/actions",
+            headers={"Authorization": f"Bearer {t_tv}"},
+        )
+        assert rem.status_code == 200
+        assert rem.json() == []
+
+    brain.memory.store.close()

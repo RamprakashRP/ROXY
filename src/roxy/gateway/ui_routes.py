@@ -265,6 +265,9 @@ def register_ui_routes(
             target_device_type="google-android-tv",
             payload={"command": cmd, "room": req.room or device.room or "bedroom"},
         )
+        ws_dispatcher = getattr(app.state, "dispatch_tv_actions_ws", None)
+        if ws_dispatcher is not None:
+            await ws_dispatcher()
         return {
             "queued": True,
             "action_id": rec.action_id,

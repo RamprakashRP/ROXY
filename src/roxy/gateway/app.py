@@ -306,6 +306,45 @@ def create_app(
     app.state.calendar_sync = calendar_sync
     app.state.watchdog = watchdog
 
+    async def dispatch_tv_actions_ws() -> int:
+        """Push queued `google-android-tv` actions directly over WebSocket if connected."""
+        online_ids = connections.online_device_ids()
+        if not online_ids:
+            return 0
+        tv_device_ids = [
+            d.device_id
+            for d in registry_store.list_devices()
+            if d.device_type == "google-android-tv" and d.device_id in online_ids
+        ]
+        if not tv_device_ids:
+            return 0
+        queued = roxy_brain.tasks.peek_queued_device_actions("google-android-tv")
+        if not queued:
+            return 0
+        delivered_ids: list[str] = []
+        for action in queued:
+            msg = {
+                "type": "device_action",
+                "payload": {
+                    "action_id": action.action_id,
+                    "action_type": action.action_type,
+                    "target_device_type": action.target_device_type,
+                    "payload": action.payload,
+                    "created_at": action.created_at,
+                },
+            }
+            sent_any = False
+            for tv_id in tv_device_ids:
+                if await connections.send_json(tv_id, msg):
+                    sent_any = True
+            if sent_any:
+                delivered_ids.append(action.action_id)
+        if delivered_ids:
+            roxy_brain.tasks.mark_device_actions_dispatched(delivered_ids)
+        return len(delivered_ids)
+
+    app.state.dispatch_tv_actions_ws = dispatch_tv_actions_ws
+
     def require_admin(
         x_admin_key: Annotated[str | None, Header(alias="X-Admin-Key")] = None,
     ) -> None:
@@ -433,6 +472,9 @@ def create_app(
                 target_id,
                 {"type": "turn_response", "payload": response.model_dump(mode="json")},
             )
+
+        if turn_result.tool_results:
+            await dispatch_tv_actions_ws()
 
         watchdog.record_activity(f"turn:{effective_device_id}")
         return response
@@ -1070,6 +1112,8 @@ def create_app(
                 await websocket.send_json(
                     {"type": "proactive_push", "payload": pending.model_dump(mode="json")}
                 )
+            if device.device_type == "google-android-tv":
+                await dispatch_tv_actions_ws()
 
             while True:
                 data = await websocket.receive_json()

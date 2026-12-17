@@ -34,3 +34,10 @@ runtime_logs/
 Thumbs.db
 .vscode/
 .idea/
+
+# Android / Gradle
+android/**/.gradle/
+android/**/build/
+android/**/local.properties
+*.apk
+*.aab

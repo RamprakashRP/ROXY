@@ -477,6 +477,42 @@ class DailyTaskStore:
             self._conn.commit()
         return DeviceActionRecord(aid, action_type, target_device_type, payload, "queued", now_iso)
 
+    def peek_queued_device_actions(self, target_device_type: str) -> list[DeviceActionRecord]:
+        """Return queued actions without marking them dispatched yet."""
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT * FROM device_action_queue
+                WHERE target_device_type = ? AND status = 'queued'
+                ORDER BY created_at ASC
+                """,
+                (target_device_type,),
+            ).fetchall()
+        return [
+            DeviceActionRecord(
+                action_id=str(r["action_id"]),
+                action_type=str(r["action_type"]),
+                target_device_type=str(r["target_device_type"]),
+                payload=dict(json.loads(str(r["payload_json"]))),
+                status=str(r["status"]),
+                created_at=str(r["created_at"]),
+            )
+            for r in rows
+        ]
+
+    def mark_device_actions_dispatched(self, action_ids: list[str]) -> int:
+        """Mark specific queued actions as dispatched after confirmed live delivery."""
+        if not action_ids:
+            return 0
+        placeholders = ",".join("?" for _ in action_ids)
+        with self._lock:
+            cur = self._conn.execute(
+                f"UPDATE device_action_queue SET status = 'dispatched' WHERE action_id IN ({placeholders}) AND status = 'queued'",
+                tuple(action_ids),
+            )
+            self._conn.commit()
+            return cur.rowcount
+
     def pop_queued_device_actions(self, target_device_type: str) -> list[DeviceActionRecord]:
         with self._lock:
             rows = self._conn.execute(
