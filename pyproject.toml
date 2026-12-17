@@ -30,6 +30,7 @@ dev = [
 [project.scripts]
 roxy-cli = "roxy.cli:main"
 roxy-server = "roxy.gateway.app:run_server"
+roxy-tv-bridge = "roxy.clients.android_tv:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

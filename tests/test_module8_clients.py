@@ -293,3 +293,63 @@ def test_android_tv_adapter_adb_allowlist_and_windows_laptop_sdk() -> None:
     with pytest.raises(ValueError):
         safe_open_url("file:///C:/Windows/System32/calc.exe")
     brain.memory.store.close()
+
+
+def test_android_tv_bridge_cli_runner_and_target_normalization(monkeypatch: pytest.MonkeyPatch) -> None:
+    from roxy.clients import android_tv
+
+    assert android_tv.normalize_adb_target("192.168.1.50") == "192.168.1.50:5555"
+    assert android_tv.normalize_adb_target("192.168.1.50:5556") == "192.168.1.50:5556"
+    with pytest.raises(ValueError):
+        android_tv.normalize_adb_target("   ")
+
+    calls: list[dict[str, Any]] = []
+
+    def fake_loop(
+        client: RoxyDeviceClient,
+        adapter: AndroidTVAdapter,
+        *,
+        interval_seconds: float = 2.5,
+        once: bool = False,
+    ) -> list[dict[str, Any]]:
+        calls.append(
+            {
+                "base_url": client.base_url,
+                "token": client.bearer_token,
+                "device_type": client.device_type,
+                "adb_target": adapter.adb_target,
+                "dry_run": adapter.dry_run,
+                "interval": interval_seconds,
+                "once": once,
+            }
+        )
+        return []
+
+    monkeypatch.setattr(android_tv, "run_tv_bridge_loop", fake_loop)
+    rc = android_tv.main(
+        [
+            "--gateway-url",
+            "https://roxy.ramprakashraja.dev",
+            "--token",
+            "tv-secret-token",
+            "--tv-ip",
+            "192.168.1.77",
+            "--once",
+            "--dry-run",
+        ]
+    )
+    assert rc == 0
+    assert calls == [
+        {
+            "base_url": "https://roxy.ramprakashraja.dev",
+            "token": "tv-secret-token",
+            "device_type": "google-android-tv",
+            "adb_target": "192.168.1.77:5555",
+            "dry_run": True,
+            "interval": 2.5,
+            "once": True,
+        }
+    ]
+
+    with pytest.raises(SystemExit):
+        android_tv.main(["--once"])

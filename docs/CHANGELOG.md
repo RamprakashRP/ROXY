@@ -4,6 +4,13 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Module 11.4 Helper — Runnable Google Android TV ADB Bridge CLI] — 2026-12-16
+### Added / Changed
+- Added runnable polling loop and CLI entrypoint (`main`, `run_tv_bridge_loop`, `normalize_adb_target`, plus `roxy-tv-bridge` script in `pyproject.toml`) to `src/roxy/clients/android_tv.py` so the HP OMEN 16 can bridge `https://roxy.ramprakashraja.dev` to the bedroom Google Android TV over LAN ADB (`--tv-ip`, `--token`, `--dry-run`, `--once`).
+- Added CLI coverage in `tests/test_module8_clients.py` and documented live startup steps in `docs/DEVICE_INTEGRATION_GUIDE.md`.
+
+---
+
 ## [Roadmap Expansion — Modules 14 & 15 Planned (Dual Calendar & OmniRoute 2.0)] — 2026-12-16
 ### Added / Changed
 - Checked `docs/MODULES_ROADMAP.md` per `.agents/rules/03-documentation-and-logging.md` and inserted **Module 14: Unified Dual-Calendar Hub (Google Calendar + Microsoft Outlook / Teams)** (`IDEA-010`) and **Module 15: OmniRoute 2.0 Free-Tier LLM Aggregation & Cost Mesh** (`IDEA-011`) ahead of **Module 16: Optional Knowledge Bridges — Obsidian Markdown Vault Sync** (`IDEA-005`, shifted from Module 14 -> Module 16).
