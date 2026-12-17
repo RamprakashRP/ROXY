@@ -4,6 +4,12 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Live Verification — Google TV Streamer 4K Connected (`streamer-4k`)] — 2026-12-17
+### Added / Changed
+- Verified `streamer-4k` (standalone Android TV APK) connected live via WebSocket alongside `omen16-web`, `s26-ultra-web`, and `tab-s12-ultra-web` (`registered_devices_count: 4` on `https://roxy.ramprakashraja.dev/health`) and updated `11.4` progress in [docs/MODULES_ROADMAP.md](MODULES_ROADMAP.md).
+
+---
+
 ## [Standalone Google TV Streamer 4K Companion APK & Instant WSS Dispatch] — 2026-12-17
 ### Added / Changed
 - Added instant live WebSocket TV action delivery (`dispatch_tv_actions_ws` in `src/roxy/gateway/app.py`, hooked into `_execute_turn`, WebSocket connect flush, and `/v1/ui/tv` in `src/roxy/gateway/ui_routes.py`, backed by atomic `peek_queued_device_actions` / `mark_device_actions_dispatched` in `src/roxy/tasks/store.py`) so connected `google-android-tv` devices execute actions in <50ms with zero polling traffic.

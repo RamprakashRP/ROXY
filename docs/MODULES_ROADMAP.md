@@ -121,7 +121,7 @@ ROXY is built **one cohesive module at a time**. Each module groups related subp
 - [x] **11.1** **Live Cloud Hosting & Domain Routing (`roxy.ramprakashraja.dev`):** Deployed Docker + Caddy Let's Encrypt HTTPS/WSS live on Azure `Standard_B2pts_v2` (`40.85.221.109`) with Name.com `A` record (`/health` & `/ui/` verified `200 OK`)
 - [x] **11.2** **Background Proactive Scheduler Worker:** Run automatic periodic scheduler tick inside Gateway lifespan so due alarms/reminders/briefings push live via WebSocket without manual triggers
 - [x] **11.3** **Live Google Calendar OAuth2 Sync:** Connect real Google Calendar (read upcoming events & create events with Tier 2 confirmation) feeding `build_daily_briefing` and UI calendar panel
-- [ ] **11.4** **Fallback Provider & Multi-Device Pairing Rollout:** Fallback LLM & automated tests verified (`test_module11_golive.py`); ready for live device pairing across HP OMEN 16, S26 Ultra, Tab Ultra, TV, Echo, and Meta
+- [ ] **11.4** **Fallback Provider & Multi-Device Pairing Rollout:** Fallback LLM & automated tests verified (`test_module11_golive.py`); **HP OMEN 16**, **Samsung S26 Ultra**, **Galaxy Tab S12 Ultra**, and **Google TV Streamer 4K (`streamer-4k`)** paired & verified live on `roxy.ramprakashraja.dev`; ready for **Echo Dot**, **Ray-Ban Meta Glasses**, and optional free LLM fallback rollout
 
 ---
 
