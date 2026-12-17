@@ -4,6 +4,12 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Live Verification — Google Calendar OAuth2 Connected (`ramprakashraja1@gmail.com`)] — 2026-12-17
+### Added / Changed
+- Configured `ROXY_GOOGLE_CLIENT_ID`, `ROXY_GOOGLE_CLIENT_SECRET`, `ROXY_PUBLIC_URL=https://roxy.ramprakashraja.dev`, and `ROXY_GOOGLE_CALENDAR_ID=primary` on local & Azure `.env` (`chmod 600`), verified `oauth_token_stored= True` live in `user_preferences` on Azure `roxy_memory.db` after OAuth consent.
+
+---
+
 ## [Google TV Phone-Style Remote, Installed-Apps Discovery & WSS Fix] — 2026-12-17
 ### Added / Changed
 - **Google TV Mobile-Style Remote (`src/roxy/ui/`):** Redesigned `#view-devices` with a swipe + tap **Touch Trackpad / D-Pad**, Google TV pill nav (`Back`, `Home`, `Voice/Search`), horizontal **Volume − / Mute Toggle / Volume +** strip, `⚙ Settings`, transport row, **3 Favorite Apps** dock, and a visual **3-Slot Favorite App Picker** populated by live Streamer apps + curated presets (`sw.js` bumped to `v8` with `cache: "no-store"` + automatic `controllerchange` PWA reload + `Cache-Control: no-cache` in `src/roxy/gateway/app.py`).
