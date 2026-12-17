@@ -206,6 +206,12 @@ This document records:
   1. **Calendar (`14.1`–`14.3`):** Supports both Microsoft Graph API OAuth2 and Outlook Web `.ics` feed URLs because university Microsoft 365 tenants (such as `@uwaterloo.ca`) frequently block third-party Azure AD OAuth app consent, whereas secret `.ics` feeds require zero IT approval.
   2. **OmniRoute 2.0 (`15.1`–`15.3`):** Runs as an internal-only `--profile omniroute` Docker service (`http://omniroute:20128/v1`) or external endpoint without exposing port `20128`, with an explicit `arm64` + `1 GiB` RAM memory audit for the live Azure `B2pts_v2` VM (keeping heavy local ML compressors disabled).
 
+### DEC-025 — Inserting Mobile Wake Word & System Assistant ("Hey ROXY") as Module 15
+- **Date:** 2026-12-17 (Post-Module 14 Dual Calendar)
+- **Context:** User requested hands-free, background voice access on Samsung S26 Ultra and Galaxy Tab S12 Ultra even when the app is closed (like *"Ok Google"* or *"Hi Bixby"*) to run tasks anytime.
+- **Placement Decision:** Checked `docs/MODULES_ROADMAP.md` and inserted **Module 15: Hands-Free Mobile Wake Word & Android System Assistant ("Hey ROXY")** (`IDEA-012`) right after Dual Calendar (Module 14), shifting OmniRoute 2.0 (`IDEA-011`) to **Module 16** and Obsidian (`IDEA-005`) to **Module 17**.
+- **Chosen Path & Why:** Directly builds on Module 13's `/v1/bridges/s26-ultra` contract and Tasker/MacroDroid OS bridge while keeping hardware reality clear (user apps provide `VoiceInteractionService` / side-button replacement + foreground wake word, whereas true screen-off 0%-battery DSP hotword is restricted to OEM system-signed apps on Android).
+
 ---
 
 ## Part 2: Tracked Issues (Common Anticipated Issues & Live Bugs)

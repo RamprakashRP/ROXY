@@ -1005,10 +1005,18 @@ def create_app(
     ) -> dict[str, Any]:
         """Zero-LLM background poll endpoint for Tasker/MacroDroid/Android Quick Actions."""
         pending_notifs, queued_calls = _pop_s26_pending_payload(device.device_id)
+        first_call = queued_calls[0]["payload"] if queued_calls else {}
+        first_notif = pending_notifs[0] if pending_notifs else {}
         return {
             "device_id": device.device_id,
             "pending_notifications": pending_notifs,
             "queued_phone_actions": queued_calls,
+            "has_call": bool(queued_calls),
+            "first_call_contact": first_call.get("contact_name"),
+            "first_call_number": first_call.get("phone_number"),
+            "has_notifications": bool(pending_notifs),
+            "first_notification_title": first_notif.get("title"),
+            "first_notification_message": first_notif.get("message"),
         }
 
     @app.post("/v1/bridges/s26-ultra", response_model=S26UltraBridgeResponse)

@@ -48,10 +48,10 @@ Whenever a new idea, capability, or device integration comes up, we first review
 
 ### IDEA-005 — Optional Obsidian Markdown Vault Sync Bridge
 - **Logged:** 2026-12-16 (Pre-Module 3)
-- **Target Module:** **Shifted to Module 16 (Last)** (Optional Knowledge Bridges — Obsidian Markdown Vault Sync; shifted from Module 14 -> Module 16 when `IDEA-010` Dual Calendar and `IDEA-011` OmniRoute 2.0 were inserted per `DEC-024`)
+- **Target Module:** **Shifted to Module 17 (Last)** (Optional Knowledge Bridges — Obsidian Markdown Vault Sync; shifted from Module 16 -> Module 17 when `IDEA-012` Mobile Wake Word & System Assistant was inserted as Module 15 per `DEC-025`)
 - **Description:** Provide an optional two-way Markdown Vault bridge so the user can view/edit notes and exported personal knowledge in Obsidian on Windows and Samsung S26 Ultra, while keeping Modules 3 & 4 strictly database-native for zero sync conflicts and fast cross-device access.
-- **Dependencies & Placement Rationale:** Placed last (Module 16) after live deployment, cost watchdog (Module 12), Android native companion triggers (Module 13), Unified Dual Calendar (Module 14), and OmniRoute 2.0 LLM pooling (Module 15) so core cross-device workflows are completely live first (`DEC-012`, `DEC-023`, `DEC-024`).
-- **Status:** Scheduled as Module 16.
+- **Dependencies & Placement Rationale:** Placed last (Module 17) after live deployment, cost watchdog (Module 12), Android native companion triggers (Module 13), Unified Dual Calendar (Module 14), Mobile Wake Word Assistant (Module 15), and OmniRoute 2.0 LLM pooling (Module 16) so core cross-device workflows are completely live first (`DEC-012`, `DEC-023`, `DEC-024`, `DEC-025`).
+- **Status:** Scheduled as Module 17.
 
 ### IDEA-006 — Cross-Device App / Web Interface (Replacing CLI for Phone, Tablet & Laptop)
 - **Logged:** 2026-12-16 (Post-Module 9)
@@ -93,9 +93,16 @@ Whenever a new idea, capability, or device integration comes up, we first review
 
 ### IDEA-011 — OmniRoute 2.0 Free-Tier LLM Aggregation & Cost Mesh
 - **Logged:** 2026-12-16 (Post-Module 13 / Live Pairing)
-- **Target Module:** **Inserted as Module 15** (before Obsidian, shifting Obsidian to Module 16 per `DEC-024`)
+- **Target Module:** **Shifted to Module 16** (before Obsidian Module 17; shifted from Module 15 -> Module 16 when `IDEA-012` Mobile Wake Word Assistant was inserted per `DEC-025`)
 - **Description:** Integrate **OmniRoute 2.0** (`diegosouzapw/OmniRoute` OpenAI/Anthropic-compatible gateway on internal port `20128`) behind ROXY's LLM routing tier to pool multiple free-tier LLM API keys and fallback combos (`model: "auto"` across Gemini, Groq, OpenRouter, NVIDIA NIM, Mistral, etc.) for maximum intelligence at near-zero cost, with a strict memory audit for the Azure `B2pts_v2` `1 GiB` RAM (+ `2 GB` swap) ARM64 VM.
-- **Dependencies & Placement Rationale:** Extends Module 2's `OpenAICompatibleLLMClient` & `FallbackLLMClient` without touching core SQLite/device contracts, positioned right after Module 14 daily calendar utility (`DEC-024`).
+- **Dependencies & Placement Rationale:** Extends Module 2's `OpenAICompatibleLLMClient` & `FallbackLLMClient` without touching core SQLite/device contracts (`DEC-024`, `DEC-025`).
+- **Status:** Scheduled as Module 16.
+
+### IDEA-012 — Always-On Mobile Wake Word & System Voice Assistant ("Hey ROXY" on Phone & Tab)
+- **Logged:** 2026-12-17 (Post-Module 14 Dual Calendar)
+- **Target Module:** **Inserted as Module 15** (ahead of OmniRoute 2.0 Module 16 and Obsidian Module 17 per `DEC-025`)
+- **Description:** Build a native Android Assistant companion APK for Samsung S26 Ultra and Galaxy Tab S12 Ultra combining Android's Default Digital Assistant role (`VoiceInteractionService` — triggered from side-button/corner swipe even over locked screens) with a background wake-word `ForegroundService` (*"Hey ROXY"*), executing ROXY tasks, calls, alarms, and TV/calendar commands hands-free even when the app UI is closed.
+- **Dependencies & Placement Rationale:** Directly builds on Module 13 (`/v1/bridges/s26-ultra` & `/poll`) and Module 6 (`VoicePipeline`), completing the full phone/tablet hands-free experience right after Tasker call triggers before moving to backend OmniRoute 2.0 pooling (`DEC-025`).
 - **Status:** Scheduled as Module 15.
 
 ---

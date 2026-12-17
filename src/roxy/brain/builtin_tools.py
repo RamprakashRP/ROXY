@@ -1,5 +1,6 @@
 """Starter Tier 1 and Tier 2 built-in tools for ROXY Module 1 verification."""
 
+import re
 from datetime import datetime
 from typing import Any
 
@@ -308,10 +309,15 @@ def _control_tv(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
     }
 
 
-def _resolve_contact_name(contact_query: str, context: ToolContext) -> tuple[str, str | None]:
+def _resolve_contact(contact_query: str, context: ToolContext) -> tuple[str, str | None, str | None]:
+    raw = contact_query.strip()
+    digits = re.sub(r"[^0-9+]", "", raw)
+    if len(re.sub(r"\D", "", digits)) >= 7 and re.fullmatch(r"[0-9+\-()\s.]+", raw):
+        return raw, None, digits
+
     if context.personal is None:
-        return contact_query, None
-    q = contact_query.strip().lower()
+        return raw, None, None
+    q = raw.lower()
     for person in context.personal.get_profile().people:
         if (
             person.name.lower() == q
@@ -319,8 +325,9 @@ def _resolve_contact_name(contact_query: str, context: ToolContext) -> tuple[str
             or person.relationship.lower() == q
             or q in person.name.lower()
         ):
-            return person.name, person.relationship
-    return contact_query, None
+            clean_num = re.sub(r"[^0-9+]", "", person.phone_number) if person.phone_number else None
+            return person.name, person.relationship, (clean_num or None)
+    return raw, None, None
 
 
 def _place_phone_call(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
@@ -329,17 +336,22 @@ def _place_phone_call(args: dict[str, Any], context: ToolContext) -> dict[str, A
     raw_target = str(args.get("contact", "")).strip()
     if not raw_target:
         raise ValueError("contact is required")
-    resolved_name, relationship = _resolve_contact_name(raw_target, context)
+    resolved_name, relationship, phone_number = _resolve_contact(raw_target, context)
     rec = context.tasks.queue_device_action(
         action_type="phone_call",
         target_device_type="samsung-s26-ultra",
-        payload={"contact_name": resolved_name, "relationship": relationship},
+        payload={
+            "contact_name": resolved_name,
+            "relationship": relationship,
+            "phone_number": phone_number,
+        },
     )
     return {
         "queued": True,
         "action_id": rec.action_id,
         "contact_name": resolved_name,
         "relationship": relationship,
+        "phone_number": phone_number,
         "target_device": "samsung-s26-ultra",
     }
 

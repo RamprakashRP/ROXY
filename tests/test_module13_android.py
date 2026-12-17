@@ -168,5 +168,42 @@ def test_s26_ultra_poll_pops_actions_at_zero_llm_cost_without_resetting_watchdog
     poll2 = client.get("/v1/bridges/s26-ultra/poll", headers=hdrs).json()
     assert poll2["pending_notifications"] == []
     assert poll2["queued_phone_actions"] == []
+    assert poll2["has_call"] is False
+    assert poll2["has_notifications"] is False
+
+    # Saved PersonContact.phone_number stays out of cloud prompts and resolves in call triggers
+    brain.personal.add_person(
+        "Sheerin Suresh Babu",
+        relationship="girlfriend",
+        nickname="Papa",
+        phone_number="+1-519-555-0101",
+    )
+    prompt_slice = brain.personal.selector.select_context(
+        brain.personal.get_profile(), "Call Papa right now"
+    ) or ""
+    assert "+1-519-555-0101" not in prompt_slice
+    assert "5195550101" not in prompt_slice
+
+    r_gate = brain.registry.invoke("place_phone_call", {"contact": "Papa"}, brain.context)
+    assert r_gate.status == "pending_confirmation"
+
+    r_saved = brain.registry.invoke(
+        "place_phone_call", {"contact": "Papa"}, brain.context, confirmed=True
+    )
+    assert r_saved.status == "executed"
+    assert r_saved.output["contact_name"] == "Sheerin Suresh Babu"
+    assert r_saved.output["phone_number"] == "+15195550101"
+
+    r_direct = brain.registry.invoke(
+        "place_phone_call", {"contact": "+1 (519) 555-0199"}, brain.context, confirmed=True
+    )
+    assert r_direct.status == "executed"
+    assert r_direct.output["phone_number"] == "+15195550199"
+
+    poll_calls = client.get("/v1/bridges/s26-ultra/poll", headers=hdrs).json()
+    assert poll_calls["has_call"] is True
+    assert poll_calls["first_call_contact"] == "Sheerin Suresh Babu"
+    assert poll_calls["first_call_number"] == "+15195550101"
+    assert len(poll_calls["queued_phone_actions"]) == 2
 
     brain.memory.store.close()

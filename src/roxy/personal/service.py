@@ -191,6 +191,7 @@ class PersonalProfileService:
         *,
         relationship: str = "contact",
         nickname: str | None = None,
+        phone_number: str | None = None,
         notes: str | None = None,
         sensitivity: SensitivityLevel = "normal",
     ) -> PersonalProfile:
@@ -199,11 +200,17 @@ class PersonalProfileService:
             raise ValueError("Person name cannot be empty")
         profile = self._profile.model_copy(deep=True)
         people_map = {p.name.lower(): p for p in profile.people}
+        existing = people_map.get(cleaned_name.lower())
         people_map[cleaned_name.lower()] = PersonContact(
             name=cleaned_name,
-            relationship=relationship.strip() or "contact",
-            nickname=nickname.strip() if nickname else None,
-            notes=notes.strip() if notes else None,
+            relationship=relationship.strip() or (existing.relationship if existing else "contact"),
+            nickname=nickname.strip() if nickname else (existing.nickname if existing else None),
+            phone_number=(
+                phone_number.strip()
+                if phone_number and phone_number.strip()
+                else (existing.phone_number if existing else None)
+            ),
+            notes=notes.strip() if notes else (existing.notes if existing else None),
             sensitivity=sensitivity,
         )
         profile.people = list(people_map.values())

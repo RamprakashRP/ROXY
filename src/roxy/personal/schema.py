@@ -40,6 +40,7 @@ class PersonContact(BaseModel):
     name: str
     relationship: str = "contact"
     nickname: str | None = None
+    phone_number: str | None = None
     notes: str | None = None
     sensitivity: SensitivityLevel = "normal"
 

@@ -4,6 +4,13 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [S26 Ultra Tasker Call Trigger Complete & Roadmap Module 15 Planned] — 2026-12-17
+### Added / Changed
+- **Tasker / MacroDroid Phone Call Upgrade (`schema.py`, `service.py`, `builtin_tools.py`, `app.py`):** Added private `PersonContact.phone_number` (excluded from cloud LLM prompts), normalized direct/saved number resolution in `_place_phone_call`, added flat convenience fields (`has_call`, `first_call_contact`, `first_call_number`, `has_notifications`, `first_notification_title`, `first_notification_message`) to `GET /v1/bridges/s26-ultra/poll`, added `android/tasker/roxy_tasker_handler.js`, and expanded [docs/ANDROID_COMPANION_GUIDE.md](ANDROID_COMPANION_GUIDE.md).
+- **Planned Module 15 (`IDEA-012`, `DEC-025`):** Checked [docs/MODULES_ROADMAP.md](MODULES_ROADMAP.md) and inserted **Module 15: Hands-Free Mobile Wake Word & Android System Assistant ("Hey ROXY")** ahead of OmniRoute 2.0 (shifted to **Module 16**) and Obsidian (shifted to **Module 17**).
+
+---
+
 ## [Module 14 Complete — Unified Dual-Calendar Hub (Google + Microsoft Outlook / Teams)] — 2026-12-17
 ### Added / Changed
 - Implemented **Module 14.1** (`src/roxy/tasks/outlook_calendar.py`): dual-mode Microsoft Outlook / Teams connector supporting zero-admin-consent private `.ics` feeds (`webcal://` -> `https://` SSRF-safe validation, RFC 5545 folded-line parser, Windows `TZID` -> `ZoneInfo` mapping, daily/weekly `RRULE` + `EXDATE`, masked URL display) AND Microsoft Graph OAuth2 (`Calendars.ReadWrite`).

@@ -37,7 +37,41 @@ If you want a standalone signed Android `.apk` (zero browser badge):
 
 ## 3. Tasker / MacroDroid OS Action Bridge (`S26 Ultra` Phone Calls & Alarms)
 
-Use **`GET /v1/bridges/s26-ultra/poll`** (`Authorization: Bearer <s26_device_token>`) in a MacroDroid/Tasker HTTP action (every 2 min or on notification trigger—zero LLM tokens, does not reset the 7-day inactivity watchdog):
-- **`queued_phone_actions`**: When non-empty (`action_type == "phone_call"`), extract `payload.contact_name` and run Android **Call Contact / `Intent.ACTION_DIAL`** (already confirmation-gated in Tier 2!).
-- **`pending_notifications`**: When non-empty, show high-priority Android notification or vibrate/chime for due alarms.
+ROXY resolves saved contacts (including `phone_number` in `PersonalProfile`) or direct phone numbers (`"Call +1 519-555-0199"`), confirms with Tier 2 safety, and queues the call at `GET /v1/bridges/s26-ultra/poll`.
+
+**Endpoint:** `GET https://roxy.ramprakashraja.dev/v1/bridges/s26-ultra/poll`  
+**Header:** `Authorization: Bearer <YOUR_S26_DEVICE_TOKEN>`  
+*(Zero LLM tokens; does **not** reset the 7-day inactivity watchdog.)*
+
+JSON response helpers returned on every poll:
+- `has_call`: `true` | `false`
+- `first_call_contact`: `"Sheerin Suresh Babu"`
+- `first_call_number`: `"+15195550101"` *(or `null` if only name was stored)*
+- `queued_phone_actions`: full list of queued `phone_call` actions
+- `has_notifications`: `true` | `false`, `first_notification_title`, `first_notification_message`, `pending_notifications`
+
+### Setup A — MacroDroid (Free on Play Store, Fastest)
+1. **Trigger:** `Regular Interval` -> `1 minute` (or `2 minutes`).
+2. **Action 1 — HTTP Request (`GET`):**
+   - URL: `https://roxy.ramprakashraja.dev/v1/bridges/s26-ultra/poll`
+   - Header: `Authorization` = `Bearer <YOUR_S26_DEVICE_TOKEN>`
+   - Save HTTP response in Local Variable `roxy_json`.
+3. **Action 2 — JSON Parse:** Extract `has_call`, `first_call_number`, `first_call_contact`, `has_notifications`, `first_notification_title`, `first_notification_message`.
+4. **Action 3 — Call Action (If `has_call = true`):**
+   - If `first_call_number` is non-empty -> **Make Call** (`{lv=first_call_number}`)
+   - Else -> **Call Contact** / **Launch Shortcut -> Dial `{lv=first_call_contact}`**.
+5. **Action 4 — Notification / Sound (If `has_notifications = true`):** Show Notification (`{lv=first_notification_title}: {lv=first_notification_message}`) with high priority sound.
+
+### Setup B — Tasker (Using Included Script)
+1. Create Global Variable `%ROXY_S26_TOKEN` = `<YOUR_S26_DEVICE_TOKEN>`.
+2. Profile: **Time -> Repeat Every 2 Minutes**.
+3. Task:
+   - **Net -> HTTP Request:** Method `GET`, URL `https://roxy.ramprakashraja.dev/v1/bridges/s26-ultra/poll`, Headers `Authorization:Bearer %ROXY_S26_TOKEN`.
+   - **Code -> JavaScriptlet:** Paste [android/tasker/roxy_tasker_handler.js](../android/tasker/roxy_tasker_handler.js).
+   - **Phone -> Call:** Number `%roxy_dial_number` (check **Auto Dial**) `If %roxy_dial_number Is Set`.
+   - **Alert -> Notify:** Title `%roxy_alert_title`, Text `%roxy_alert_body` `If %roxy_alert_title Is Set`.
+
+### Saving Contact Phone Numbers in ROXY (Private, Never Sent to Cloud LLM Prompts)
+- Any contact's `phone_number` saved on `PersonalProfile` (`add_person(..., phone_number="+1...")`) is excluded from LLM prompts and used **only** inside `queued_phone_actions` when you confirm a call. Direct numbers (*"Call +1 519-555-0199"*) also work immediately without saving.
+
 - **Hands-Free Voice Macro (`POST /v1/bridges/s26-ultra`):** Send `{"text": "<voice_input>", "include_audio": true}` to receive `reply_text`, `audio_base64` MP3, notifications, and confirmed call actions in one round-trip.
