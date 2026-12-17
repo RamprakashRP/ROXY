@@ -10,189 +10,324 @@
         android:layout_height="wrap_content"
         android:orientation="vertical">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="ROXY // GOOGLE TV STREAMER 4K"
-            android:textColor="#FF0000"
-            android:textSize="24sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/statusText"
+        <!-- Header -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="Status: Initializing..."
-            android:textColor="#E5E5E5"
-            android:textSize="16sp" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/accessibilityText"
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="ROXY // STREAMER 4K"
+                android:textColor="#FF0000"
+                android:textSize="26sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/pairedBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="#1A0505"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="5dp"
+                android:text="UNPAIRED"
+                android:textColor="#FF4444"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Paired Live Dashboard View (shown automatically once Bearer token is saved) -->
+        <LinearLayout
+            android:id="@+id/dashboardPanel"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="Accessibility Service: Checking..."
-            android:textColor="#AAAAAA"
-            android:textSize="14sp" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:background="#120404"
-            android:padding="10dp"
-            android:text="RCA TV Tip: In Streamer Settings -> Remotes &amp; Accessories -> Set up remote buttons -> Volume control, choose 'Google TV' so software volume &amp; mute work without IR/CEC."
-            android:textColor="#FFAAAA"
-            android:textSize="13sp" />
-
-        <TextView
-            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="Gateway URL"
-            android:textColor="#CCCCCC"
-            android:textSize="14sp" />
+            android:orientation="vertical"
+            android:visibility="gone">
 
-        <EditText
-            android:id="@+id/gatewayUrlInput"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:background="@drawable/input_bg"
-            android:hint="https://roxy.ramprakashraja.dev"
-            android:inputType="textUri"
-            android:padding="10dp"
-            android:singleLine="true"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#666666" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="#0E0E12"
+                android:orientation="vertical"
+                android:padding="18dp">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="Quick Pair (One-Time Admin Key — not saved)"
-            android:textColor="#CCCCCC"
-            android:textSize="14sp" />
+                <TextView
+                    android:id="@+id/statusText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Status: Connected live via WSS"
+                    android:textColor="#FFFFFF"
+                    android:textSize="17sp"
+                    android:textStyle="bold" />
 
+                <TextView
+                    android:id="@+id/gatewaySummaryText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Gateway: https://roxy.ramprakashraja.dev  |  Device: streamer-4k"
+                    android:textColor="#AAAAAA"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/accessibilityText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Accessibility (D-Pad / Back / Sleep): Checking..."
+                    android:textColor="#FF8888"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:text="Quick TV Controls"
+                android:textColor="#CCCCCC"
+                android:textSize="14sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/testVolUpBtn"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:background="@drawable/btn_bg"
+                    android:paddingVertical="12dp"
+                    android:text="Vol +"
+                    android:textColor="#FFFFFF" />
+
+                <Button
+                    android:id="@+id/testVolDownBtn"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/btn_bg"
+                    android:paddingVertical="12dp"
+                    android:text="Vol -"
+                    android:textColor="#FFFFFF" />
+
+                <Button
+                    android:id="@+id/testMuteBtn"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/btn_bg"
+                    android:paddingVertical="12dp"
+                    android:text="Mute / Unmute"
+                    android:textColor="#FFFFFF" />
+
+                <Button
+                    android:id="@+id/testPlayPauseBtn"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/btn_bg"
+                    android:paddingVertical="12dp"
+                    android:text="Play / Pause"
+                    android:textColor="#FFFFFF" />
+
+                <Button
+                    android:id="@+id/testHomeBtn"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/btn_bg"
+                    android:paddingVertical="12dp"
+                    android:text="Home"
+                    android:textColor="#FFFFFF" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/reconnectBtn"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/btn_bg"
+                    android:paddingHorizontal="18dp"
+                    android:paddingVertical="10dp"
+                    android:text="Reconnect Bridge"
+                    android:textColor="#FFFFFF" />
+
+                <Button
+                    android:id="@+id/accessibilityBtn"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:background="@drawable/btn_bg"
+                    android:paddingHorizontal="18dp"
+                    android:paddingVertical="10dp"
+                    android:text="Accessibility Settings"
+                    android:textColor="#FFFFFF" />
+
+                <Button
+                    android:id="@+id/toggleSetupBtn"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:background="@drawable/btn_bg"
+                    android:paddingHorizontal="18dp"
+                    android:paddingVertical="10dp"
+                    android:text="Pairing &amp; Setup"
+                    android:textColor="#FFFFFF" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Setup / Pairing Form (shown automatically only when unpaired, or via 'Pairing & Setup') -->
         <LinearLayout
+            android:id="@+id/setupPanel"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:orientation="horizontal">
+            android:layout_marginTop="16dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/setupStatusText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Enter your ROXY Admin Key once (not stored) or paste a device token."
+                android:textColor="#CCCCCC"
+                android:textSize="14sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="#120404"
+                android:padding="10dp"
+                android:text="RCA TV Tip: Set Streamer Settings -> Remotes &amp; Accessories -> Set up remote buttons -> Volume control -> 'Google TV' so software volume &amp; mute toggle work."
+                android:textColor="#FFAAAA"
+                android:textSize="13sp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:text="Gateway URL"
+                android:textColor="#CCCCCC"
+                android:textSize="14sp" />
 
             <EditText
-                android:id="@+id/adminKeyInput"
-                android:layout_width="0dp"
+                android:id="@+id/gatewayUrlInput"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
+                android:layout_marginTop="4dp"
                 android:background="@drawable/input_bg"
-                android:hint="Enter ROXY_GATEWAY_ADMIN_KEY"
-                android:inputType="textPassword"
+                android:hint="https://roxy.ramprakashraja.dev"
+                android:inputType="textUri"
                 android:padding="10dp"
                 android:singleLine="true"
                 android:textColor="#FFFFFF"
                 android:textColorHint="#666666" />
 
-            <Button
-                android:id="@+id/pairAdminBtn"
+            <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:background="@drawable/btn_bg"
-                android:paddingHorizontal="18dp"
-                android:paddingVertical="10dp"
-                android:text="Pair Streamer"
-                android:textColor="#FFFFFF" />
-        </LinearLayout>
+                android:layout_marginTop="12dp"
+                android:text="Quick Pair (One-Time Admin Key — exchanges for scoped device token)"
+                android:textColor="#CCCCCC"
+                android:textSize="14sp" />
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="Or Device Bearer Token"
-            android:textColor="#CCCCCC"
-            android:textSize="14sp" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:orientation="horizontal">
-
-            <EditText
-                android:id="@+id/tokenInput"
-                android:layout_width="0dp"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:background="@drawable/input_bg"
-                android:hint="Device Bearer token"
-                android:inputType="textPassword"
-                android:padding="10dp"
-                android:singleLine="true"
-                android:textColor="#FFFFFF"
-                android:textColorHint="#666666" />
+                android:layout_marginTop="4dp"
+                android:orientation="horizontal">
 
-            <Button
-                android:id="@+id/saveConnectBtn"
+                <EditText
+                    android:id="@+id/adminKeyInput"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:background="@drawable/input_bg"
+                    android:hint="Enter ROXY_GATEWAY_ADMIN_KEY"
+                    android:inputType="textPassword"
+                    android:padding="10dp"
+                    android:singleLine="true"
+                    android:textColor="#FFFFFF"
+                    android:textColorHint="#666666" />
+
+                <Button
+                    android:id="@+id/pairAdminBtn"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:background="@drawable/btn_bg"
+                    android:paddingHorizontal="18dp"
+                    android:paddingVertical="10dp"
+                    android:text="Pair Streamer"
+                    android:textColor="#FFFFFF" />
+            </LinearLayout>
+
+            <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:background="@drawable/btn_bg"
-                android:paddingHorizontal="18dp"
-                android:paddingVertical="10dp"
-                android:text="Save &amp; Connect"
-                android:textColor="#FFFFFF" />
-        </LinearLayout>
+                android:layout_marginTop="12dp"
+                android:text="Or Device Bearer Token"
+                android:textColor="#CCCCCC"
+                android:textSize="14sp" />
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:orientation="horizontal">
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:orientation="horizontal">
+
+                <EditText
+                    android:id="@+id/tokenInput"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:background="@drawable/input_bg"
+                    android:hint="Device Bearer token"
+                    android:inputType="textPassword"
+                    android:padding="10dp"
+                    android:singleLine="true"
+                    android:textColor="#FFFFFF"
+                    android:textColorHint="#666666" />
+
+                <Button
+                    android:id="@+id/saveConnectBtn"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:background="@drawable/btn_bg"
+                    android:paddingHorizontal="18dp"
+                    android:paddingVertical="10dp"
+                    android:text="Save &amp; Connect"
+                    android:textColor="#FFFFFF" />
+            </LinearLayout>
 
             <Button
-                android:id="@+id/accessibilityBtn"
+                android:id="@+id/unpairBtn"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:background="@drawable/btn_bg"
-                android:paddingHorizontal="16dp"
-                android:paddingVertical="10dp"
-                android:text="Enable Accessibility"
-                android:textColor="#FFFFFF" />
-
-            <Button
-                android:id="@+id/testVolUpBtn"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:background="@drawable/btn_bg"
-                android:paddingHorizontal="16dp"
-                android:paddingVertical="10dp"
-                android:text="Test Vol +"
-                android:textColor="#FFFFFF" />
-
-            <Button
-                android:id="@+id/testMuteBtn"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:background="@drawable/btn_bg"
-                android:paddingHorizontal="16dp"
-                android:paddingVertical="10dp"
-                android:text="Test Mute"
-                android:textColor="#FFFFFF" />
-
-            <Button
-                android:id="@+id/testHomeBtn"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
+                android:layout_marginTop="14dp"
                 android:background="@drawable/btn_bg"
                 android:paddingHorizontal="16dp"
-                android:paddingVertical="10dp"
-                android:text="Test Home"
-                android:textColor="#FFFFFF" />
+                android:paddingVertical="8dp"
+                android:text="Clear Saved Token"
+                android:textColor="#FF7777"
+                android:visibility="gone" />
         </LinearLayout>
 
     </LinearLayout>

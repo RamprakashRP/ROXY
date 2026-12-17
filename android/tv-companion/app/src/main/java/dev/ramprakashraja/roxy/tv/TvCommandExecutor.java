@@ -27,6 +27,8 @@ import org.json.JSONObject;
 
 public final class TvCommandExecutor {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static volatile boolean localMuted = false;
+    private static volatile int savedPreMuteVolume = -1;
 
     private static final Map<String, String[]> KNOWN_TV_PACKAGES = new LinkedHashMap<>();
 
@@ -76,6 +78,7 @@ public final class TvCommandExecutor {
         switch (cmd) {
             case "volume_up":
                 if (audio != null) {
+                    localMuted = false;
                     audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI);
                 }
                 return "Volume raised";
@@ -87,28 +90,13 @@ public final class TvCommandExecutor {
                 return "Volume lowered";
 
             case "mute_toggle":
-                if (audio != null) {
-                    boolean wasMuted = audio.isStreamMute(AudioManager.STREAM_MUSIC);
-                    audio.adjustStreamVolume(
-                            AudioManager.STREAM_MUSIC,
-                            wasMuted ? AudioManager.ADJUST_UNMUTE : AudioManager.ADJUST_MUTE,
-                            AudioManager.FLAG_SHOW_UI
-                    );
-                    return wasMuted ? "Unmuted audio" : "Muted audio";
-                }
-                return "Audio service unavailable";
+                return toggleMute(audio);
 
             case "mute":
-                if (audio != null) {
-                    audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, AudioManager.FLAG_SHOW_UI);
-                }
-                return "Muted audio";
+                return setMuted(audio, true);
 
             case "unmute":
-                if (audio != null) {
-                    audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, AudioManager.FLAG_SHOW_UI);
-                }
-                return "Unmuted audio";
+                return setMuted(audio, false);
 
             case "play":
                 dispatchMediaKey(audio, KeyEvent.KEYCODE_MEDIA_PLAY);
@@ -188,6 +176,45 @@ public final class TvCommandExecutor {
 
     public static void showToast(Context ctx, String text) {
         MAIN.post(() -> Toast.makeText(ctx.getApplicationContext(), text, Toast.LENGTH_LONG).show());
+    }
+
+    private static String toggleMute(AudioManager audio) {
+        if (audio == null) {
+            return "Audio service unavailable";
+        }
+        int currentVol = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+        boolean shouldUnmute = audio.isStreamMute(AudioManager.STREAM_MUSIC) || localMuted || currentVol == 0;
+        return setMuted(audio, !shouldUnmute);
+    }
+
+    private static String setMuted(AudioManager audio, boolean mute) {
+        if (audio == null) {
+            return "Audio service unavailable";
+        }
+        if (mute) {
+            int currentVol = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+            if (currentVol > 0) {
+                savedPreMuteVolume = currentVol;
+            }
+            audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, AudioManager.FLAG_SHOW_UI);
+            if (!audio.isStreamMute(AudioManager.STREAM_MUSIC)) {
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_TOGGLE_MUTE, AudioManager.FLAG_SHOW_UI);
+            }
+            localMuted = true;
+            return "Muted audio";
+        }
+
+        audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, AudioManager.FLAG_SHOW_UI);
+        if (audio.isStreamMute(AudioManager.STREAM_MUSIC)) {
+            audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_TOGGLE_MUTE, AudioManager.FLAG_SHOW_UI);
+        }
+        if (audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) {
+            int maxVol = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+            int restore = savedPreMuteVolume > 0 ? savedPreMuteVolume : Math.max(1, maxVol / 3);
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, Math.min(maxVol, restore), AudioManager.FLAG_SHOW_UI);
+        }
+        localMuted = false;
+        return "Unmuted audio";
     }
 
     private static String runAccessibilityAction(Context ctx, int globalAction, String okMsg, String missingMsg) {

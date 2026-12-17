@@ -4,6 +4,14 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [TV Companion Paired Dashboard & Bulletproof Mute Toggle] — 2026-12-17
+### Added / Changed
+- **Paired Connected Dashboard (`MainActivity.java` + `activity_main.xml`):** Opening **ROXY TV Companion** when a scoped device Bearer token is already saved now launches straight into a crimson-accented **PAIRED Live Dashboard** (showing live WSS status, Gateway/device summary, Accessibility indicator, Quick TV test buttons, and `Reconnect Bridge`), keeping the Pairing/Admin form tucked behind a **Pairing & Setup** toggle.
+- **Bulletproof Mute / Unmute Toggle (`TvCommandExecutor.java`):** `mute_toggle` and `unmute` now combine `AudioManager.isStreamMute(STREAM_MUSIC)`, local tracked mute state, `ADJUST_TOGGLE_MUTE` fallback, and pre-mute volume restoration (`savedPreMuteVolume`) so repeated Mute clicks unmute reliably on Google TV Streamer 4K HDMI audio.
+- **Auto-Restart on APK Upgrade (`AndroidManifest.xml` + `BootReceiver.java`):** Added `Intent.ACTION_MY_PACKAGE_REPLACED` so `RoxyTvService` restarts automatically after `adb install -r` upgrades.
+
+---
+
 ## [Physical TV Remote UI, Mute Toggle Fix, App & Media Launching] — 2026-12-17
 ### Added / Changed
 - **Fixed Mute/Unmute Toggle:** Added `mute_toggle` command (`AudioManager.isStreamMute` toggle inside `TvCommandExecutor.java`) and updated all UI Mute buttons (`src/roxy/ui/index.html`, `android/tv-companion/.../MainActivity.java`) so pressing Mute again unmutes cleanly.
