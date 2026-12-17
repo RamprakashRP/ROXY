@@ -4,6 +4,14 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Native Samsung S26 Ultra Phone Bridge APK & Live ADB Setup] — 2026-12-17
+### Added / Changed
+- **Native S26 Companion APK (`android/s26-companion/`):** Built `dev.ramprakashraja.roxy.phone` (`RoxyPhoneService`, `PhoneCallExecutor`, `RoxyConfig`, `BootReceiver`, `MainActivity`) modeled on the proven TV companion architecture. Maintains a persistent `WSS /v1/ws` link as `s26-ultra-bridge` (plus catch-up `GET /v1/bridges/s26-ultra/poll` with action-ID deduplication), resolves numbers from memory or local `ContactsContract`, and places calls hands-free via `TelecomManager.placeCall` (with `ACTION_CALL` / tap-to-dial notification fallback).
+- **WebSocket Dispatch Generalization (`src/roxy/gateway/app.py`):** Generalized `dispatch_tv_actions_ws` -> `dispatch_device_actions_ws(target_device_type)` to push both `google-android-tv` and `samsung-s26-ultra` actions instantaneously over WebSocket while skipping `*-web` PWA clients (`not d.device_id.endswith("-web")`) so calls never route to browser tabs.
+- **S26 Ultra Live Provisioning & Verification (`tests/test_module13_android.py`):** Installed and pre-granted runtime permissions (`CALL_PHONE`, `READ_CONTACTS`, `POST_NOTIFICATIONS`, `SYSTEM_ALERT_WINDOW`, Doze exemption) via live wireless ADB (`10.0.0.199:44361`), and added WebSocket `s26-ultra-bridge` vs `s26-ultra-web` isolation tests.
+
+---
+
 ## [S26 Ultra Tasker Call Trigger Complete & Roadmap Module 15 Planned] — 2026-12-17
 ### Added / Changed
 - **Tasker / MacroDroid Phone Call Upgrade (`schema.py`, `service.py`, `builtin_tools.py`, `app.py`):** Added private `PersonContact.phone_number` (excluded from cloud LLM prompts), normalized direct/saved number resolution in `_place_phone_call`, added flat convenience fields (`has_call`, `first_call_contact`, `first_call_number`, `has_notifications`, `first_notification_title`, `first_notification_message`) to `GET /v1/bridges/s26-ultra/poll`, added `android/tasker/roxy_tasker_handler.js`, and expanded [docs/ANDROID_COMPANION_GUIDE.md](ANDROID_COMPANION_GUIDE.md).

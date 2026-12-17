@@ -207,3 +207,71 @@ def test_s26_ultra_poll_pops_actions_at_zero_llm_cost_without_resetting_watchdog
     assert len(poll_calls["queued_phone_actions"]) == 2
 
     brain.memory.store.close()
+
+
+def test_s26_bridge_websocket_receives_phone_calls_and_web_pwa_does_not_steal() -> None:
+    s = _settings()
+    brain = RoxyBrain(settings=s, llm_client=AndroidFakeLLM())
+    client = TestClient(create_app(settings=s, brain=brain))
+
+    reg_web = client.post(
+        "/v1/devices/register",
+        headers={"X-Admin-Key": "mod13-admin"},
+        json={
+            "device_id": "s26-ultra-web",
+            "device_name": "S26 PWA",
+            "device_type": "samsung-s26-ultra",
+            "room": "bedroom",
+        },
+    )
+    reg_bridge = client.post(
+        "/v1/devices/register",
+        headers={"X-Admin-Key": "mod13-admin"},
+        json={
+            "device_id": "s26-ultra-bridge",
+            "device_name": "Samsung S26 Ultra Bridge",
+            "device_type": "samsung-s26-ultra",
+            "room": "bedroom",
+        },
+    )
+    assert reg_web.status_code == 201
+    assert reg_bridge.status_code == 201
+    web_token = reg_web.json()["bearer_token"]
+    bridge_token = reg_bridge.json()["bearer_token"]
+
+    brain.personal.add_person(
+        "Sheerin Suresh Babu",
+        relationship="girlfriend",
+        nickname="Papa",
+        phone_number="+1-519-555-0101",
+    )
+
+    with (
+        client.websocket_connect("/v1/ws", headers={"Authorization": f"Bearer {web_token}"}) as ws_web,
+        client.websocket_connect("/v1/ws", headers={"Authorization": f"Bearer {bridge_token}"}) as ws_bridge,
+    ):
+        brain.tasks.queue_device_action(
+            action_type="phone_call",
+            target_device_type="samsung-s26-ultra",
+            payload={
+                "contact_name": "Sheerin Suresh Babu",
+                "relationship": "girlfriend",
+                "phone_number": "+15195550101",
+            },
+        )
+        # Re-open bridge socket after queueing OR dispatch via gateway helper
+        import asyncio
+        sent = asyncio.run(client.app.state.dispatch_device_actions_ws("samsung-s26-ultra"))
+        assert sent == 1
+
+        frame = ws_bridge.receive_json()
+        assert frame["type"] == "device_action"
+        assert frame["payload"]["action_type"] == "phone_call"
+        assert frame["payload"]["payload"]["phone_number"] == "+15195550101"
+
+        # Verify web PWA was NOT sent the phone_call action (send ping -> gets pong, no device_action)
+        ws_web.send_json({"type": "ping"})
+        pong = ws_web.receive_json()
+        assert pong["type"] == "pong"
+
+    brain.memory.store.close()

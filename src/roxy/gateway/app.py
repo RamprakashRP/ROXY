@@ -344,19 +344,21 @@ def create_app(
     app.state.calendar_hub = calendar_hub
     app.state.watchdog = watchdog
 
-    async def dispatch_tv_actions_ws() -> int:
-        """Push queued `google-android-tv` actions directly over WebSocket if connected."""
+    async def dispatch_device_actions_ws(target_device_type: str) -> int:
+        """Push queued actions to native (non-web-PWA) WebSocket device bridges if connected."""
         online_ids = connections.online_device_ids()
         if not online_ids:
             return 0
-        tv_device_ids = [
+        target_ids = [
             d.device_id
             for d in registry_store.list_devices()
-            if d.device_type == "google-android-tv" and d.device_id in online_ids
+            if d.device_type == target_device_type
+            and d.device_id in online_ids
+            and not d.device_id.endswith("-web")
         ]
-        if not tv_device_ids:
+        if not target_ids:
             return 0
-        queued = roxy_brain.tasks.peek_queued_device_actions("google-android-tv")
+        queued = roxy_brain.tasks.peek_queued_device_actions(target_device_type)
         if not queued:
             return 0
         delivered_ids: list[str] = []
@@ -372,8 +374,8 @@ def create_app(
                 },
             }
             sent_any = False
-            for tv_id in tv_device_ids:
-                if await connections.send_json(tv_id, msg):
+            for dev_id in target_ids:
+                if await connections.send_json(dev_id, msg):
                     sent_any = True
             if sent_any:
                 delivered_ids.append(action.action_id)
@@ -381,7 +383,8 @@ def create_app(
             roxy_brain.tasks.mark_device_actions_dispatched(delivered_ids)
         return len(delivered_ids)
 
-    app.state.dispatch_tv_actions_ws = dispatch_tv_actions_ws
+    app.state.dispatch_tv_actions_ws = lambda: dispatch_device_actions_ws("google-android-tv")
+    app.state.dispatch_device_actions_ws = dispatch_device_actions_ws
     app.state.tv_installed_apps = []
 
     def require_admin(
@@ -513,7 +516,8 @@ def create_app(
             )
 
         if turn_result.tool_results:
-            await dispatch_tv_actions_ws()
+            await dispatch_device_actions_ws("google-android-tv")
+            await dispatch_device_actions_ws("samsung-s26-ultra")
 
         watchdog.record_activity(f"turn:{effective_device_id}")
         return response
@@ -1231,8 +1235,8 @@ def create_app(
                 await websocket.send_json(
                     {"type": "proactive_push", "payload": pending.model_dump(mode="json")}
                 )
-            if device.device_type == "google-android-tv":
-                await dispatch_tv_actions_ws()
+            if device.device_type in {"google-android-tv", "samsung-s26-ultra"} and not device.device_id.endswith("-web"):
+                await dispatch_device_actions_ws(device.device_type)
 
             while True:
                 data = await websocket.receive_json()
