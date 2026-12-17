@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:recognitionService="dev.ramprakashraja.roxy.phone.RoxyRecognitionService"
     android:sessionService="dev.ramprakashraja.roxy.phone.RoxyVoiceSessionService"
     android:settingsActivity="dev.ramprakashraja.roxy.phone.MainActivity"
     android:supportsAssist="true"

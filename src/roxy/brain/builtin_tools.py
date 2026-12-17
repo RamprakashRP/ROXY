@@ -417,7 +417,71 @@ def _mobile_os_action(args: dict[str, Any], context: ToolContext) -> dict[str, A
             "target_device": target_device,
         }
 
-    raise ValueError("Unsupported mobile_os_action. Valid: ['open_app', 'set_alarm']")
+    volume_actions = {"volume_up", "volume_down", "volume_set", "mute", "unmute"}
+    media_actions = {"media_pause", "media_play", "media_next", "media_previous"}
+    hardware_actions = {
+        "flashlight_on",
+        "flashlight_off",
+        "brightness_up",
+        "brightness_down",
+        "brightness_set",
+        "dnd_on",
+        "dnd_off",
+    }
+
+    if action in volume_actions:
+        stream = str(args.get("stream", "media") or "media").strip().lower()
+        payload = {"command": action, "stream": stream}
+        if action == "volume_set":
+            if "level" not in args:
+                raise ValueError("volume_set requires 'level' (0-100).")
+            level = int(args["level"])
+            if not (0 <= level <= 100):
+                raise ValueError("volume level must be 0-100.")
+            payload["level"] = level
+        else:
+            steps = max(1, min(10, int(args.get("steps", 2))))
+            payload["steps"] = steps
+        rec = context.tasks.queue_device_action(
+            action_type="os_volume",
+            target_device_type=target_device,
+            payload=payload,
+        )
+        return {
+            "queued": True,
+            "action_id": rec.action_id,
+            "action_type": rec.action_type,
+            "target_device": target_device,
+            **payload,
+        }
+
+    if action in media_actions or action in hardware_actions:
+        payload = {"command": action}
+        if action == "brightness_set":
+            if "level" not in args:
+                raise ValueError("brightness_set requires 'level' (0-100).")
+            level = int(args["level"])
+            if not (0 <= level <= 100):
+                raise ValueError("brightness level must be 0-100.")
+            payload["level"] = level
+        rec = context.tasks.queue_device_action(
+            action_type="os_hardware",
+            target_device_type=target_device,
+            payload=payload,
+        )
+        return {
+            "queued": True,
+            "action_id": rec.action_id,
+            "action_type": rec.action_type,
+            "target_device": target_device,
+            **payload,
+        }
+
+    raise ValueError(
+        "Unsupported mobile_os_action. Valid: open_app, set_alarm, volume_up, volume_down, "
+        "volume_set, mute, unmute, media_pause, media_play, media_next, media_previous, "
+        "flashlight_on, flashlight_off, brightness_up, brightness_down, brightness_set, dnd_on, dnd_off."
+    )
 
 
 def _web_search(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
@@ -849,13 +913,36 @@ def create_default_tool_registry() -> ToolRegistry:
     registry.register(
         ToolDefinition(
             name="mobile_os_action",
-            description="Run native Android OS actions on the user's phone (S26 Ultra) or tablet (Tab S12 Ultra): open apps or set native Clock alarms.",
+            description=(
+                "Run native Android OS actions on the user's phone (S26 Ultra) or tablet (Tab S12 Ultra): "
+                "open apps, set native Clock alarms, adjust volume/mute, control media playback, "
+                "toggle flashlight, adjust screen brightness, or toggle Do Not Disturb."
+            ),
             parameters_schema={
                 "type": "object",
                 "properties": {
                     "action": {
                         "type": "string",
-                        "enum": ["open_app", "set_alarm"],
+                        "enum": [
+                            "open_app",
+                            "set_alarm",
+                            "volume_up",
+                            "volume_down",
+                            "volume_set",
+                            "mute",
+                            "unmute",
+                            "media_pause",
+                            "media_play",
+                            "media_next",
+                            "media_previous",
+                            "flashlight_on",
+                            "flashlight_off",
+                            "brightness_up",
+                            "brightness_down",
+                            "brightness_set",
+                            "dnd_on",
+                            "dnd_off",
+                        ],
                         "description": "OS action type",
                     },
                     "target_device": {
@@ -867,6 +954,9 @@ def create_default_tool_registry() -> ToolRegistry:
                     "hour": {"type": "integer", "description": "24-hour clock hour (0-23) for set_alarm"},
                     "minute": {"type": "integer", "description": "Minute (0-59) for set_alarm"},
                     "label": {"type": "string", "description": "Optional alarm label"},
+                    "level": {"type": "integer", "description": "0-100 percentage for volume_set or brightness_set"},
+                    "stream": {"type": "string", "enum": ["media", "ring", "alarm", "call"], "description": "Audio stream"},
+                    "steps": {"type": "integer", "description": "Step count for volume_up or volume_down"},
                 },
                 "required": ["action"],
             },

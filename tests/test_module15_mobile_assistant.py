@@ -177,3 +177,42 @@ def test_mobile_os_action_validation_rejects_invalid_inputs() -> None:
     assert bad_app.status == "error"
 
     brain.memory.store.close()
+
+
+def test_tier0_phone_volume_brightness_flashlight_dnd_and_media() -> None:
+    s = _settings()
+    llm = Module15FakeLLM()
+    brain = RoxyBrain(settings=s, llm_client=llm)
+
+    t1 = brain.process_turn("reduce volume")
+    assert t1.route.tier.value == "local"
+    assert llm.calls == 0
+
+    t2 = brain.process_turn("set volume to 35%")
+    assert t2.route.tier.value == "local"
+
+    t3 = brain.process_turn("turn on flashlight")
+    assert t3.route.tier.value == "local"
+
+    t4 = brain.process_turn("dim the screen")
+    assert t4.route.tier.value == "local"
+
+    t5 = brain.process_turn("turn on do not disturb")
+    assert t5.route.tier.value == "local"
+
+    t6 = brain.process_turn("pause music")
+    assert t6.route.tier.value == "local"
+    assert llm.calls == 0
+
+    actions = brain.tasks.pop_queued_device_actions("samsung-s26-ultra")
+    assert [(a.action_type, a.payload["command"]) for a in actions] == [
+        ("os_volume", "volume_down"),
+        ("os_volume", "volume_set"),
+        ("os_hardware", "flashlight_on"),
+        ("os_hardware", "brightness_down"),
+        ("os_hardware", "dnd_on"),
+        ("os_hardware", "media_pause"),
+    ]
+    assert actions[1].payload["level"] == 35
+
+    brain.memory.store.close()

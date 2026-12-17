@@ -4,11 +4,14 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.service.voice.VoiceInteractionSession;
 import android.service.voice.VoiceInteractionSessionService;
+import android.util.Log;
 
 /**
  * Handles side-button / corner-swipe / lock-screen assistant invocations from Android OS.
  */
 public class RoxyVoiceSessionService extends VoiceInteractionSessionService {
+
+    private static final String TAG = "RoxyVoiceSessionSvc";
 
     @Override
     public VoiceInteractionSession onNewSession(Bundle args) {
@@ -24,7 +27,15 @@ public class RoxyVoiceSessionService extends VoiceInteractionSessionService {
                 );
                 assistIntent.putExtra(RoxyAssistActivity.EXTRA_AUTO_LISTEN, true);
                 assistIntent.putExtra(RoxyAssistActivity.EXTRA_SOURCE, "system_assist");
-                getContext().startActivity(assistIntent);
+                try {
+                    startAssistantActivity(assistIntent);
+                } catch (Exception e) {
+                    Log.w(TAG, "startAssistantActivity fallback: " + e.getMessage());
+                    try {
+                        getContext().startActivity(assistIntent);
+                    } catch (Exception ignored) {
+                    }
+                }
                 hide();
             }
         };

@@ -1,12 +1,19 @@
 package dev.ramprakashraja.roxy.phone;
 
+import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
+import android.media.AudioManager;
+import android.os.Build;
+import android.os.SystemClock;
 import android.provider.AlarmClock;
 import android.provider.Settings;
 import android.util.Log;
+import android.view.KeyEvent;
 
 import org.json.JSONObject;
 
@@ -16,7 +23,8 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Executes native Android OS actions on Phone or Tablet: calls, Clock alarms, and app launches.
+ * Executes native Android OS & hardware actions on Phone or Tablet:
+ * calls, Clock alarms, app launches, volume/mute, media playback, flashlight, brightness, and DND.
  */
 public final class OsActionExecutor {
 
@@ -56,7 +64,173 @@ public final class OsActionExecutor {
         if ("os_open_app".equals(actionType)) {
             return openApp(context, payload);
         }
+        if ("os_volume".equals(actionType)) {
+            return controlVolume(context, payload);
+        }
+        if ("os_hardware".equals(actionType)) {
+            return controlHardware(context, payload);
+        }
         return "Ignored unsupported action: " + actionType;
+    }
+
+    private static int resolveAudioStream(String streamName) {
+        String s = streamName == null ? "media" : streamName.toLowerCase(Locale.ROOT).trim();
+        switch (s) {
+            case "ring":
+            case "ringer":
+                return AudioManager.STREAM_RING;
+            case "alarm":
+                return AudioManager.STREAM_ALARM;
+            case "call":
+            case "voice":
+                return AudioManager.STREAM_VOICE_CALL;
+            default:
+                return AudioManager.STREAM_MUSIC;
+        }
+    }
+
+    private static String controlVolume(Context context, JSONObject payload) {
+        AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        if (audio == null) {
+            return "AudioManager unavailable";
+        }
+        String command = payload.optString("command", "").toLowerCase(Locale.ROOT);
+        int stream = resolveAudioStream(payload.optString("stream", "media"));
+        int flags = AudioManager.FLAG_SHOW_UI;
+
+        try {
+            if ("volume_set".equals(command)) {
+                int pct = Math.max(0, Math.min(100, payload.optInt("level", 50)));
+                int max = audio.getStreamMaxVolume(stream);
+                int target = Math.round((pct / 100.0f) * max);
+                audio.setStreamVolume(stream, target, flags);
+                return "Set volume to " + pct + "%";
+            }
+            if ("mute".equals(command)) {
+                audio.adjustStreamVolume(stream, AudioManager.ADJUST_MUTE, flags);
+                return "Muted audio";
+            }
+            if ("unmute".equals(command)) {
+                audio.adjustStreamVolume(stream, AudioManager.ADJUST_UNMUTE, flags);
+                return "Unmuted audio";
+            }
+            int steps = Math.max(1, Math.min(10, payload.optInt("steps", 2)));
+            int dir = "volume_up".equals(command) ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER;
+            for (int i = 0; i < steps; i++) {
+                audio.adjustStreamVolume(stream, dir, i == steps - 1 ? flags : 0);
+            }
+            return "volume_up".equals(command) ? "Raised volume" : "Reduced volume";
+        } catch (Exception e) {
+            Log.e(TAG, "Volume control failed: " + e.getMessage());
+            return "Volume error: " + e.getMessage();
+        }
+    }
+
+    private static String controlHardware(Context context, JSONObject payload) {
+        String cmd = payload.optString("command", "").toLowerCase(Locale.ROOT);
+        switch (cmd) {
+            case "media_pause":
+                return sendMediaKey(context, KeyEvent.KEYCODE_MEDIA_PAUSE, "Paused media");
+            case "media_play":
+                return sendMediaKey(context, KeyEvent.KEYCODE_MEDIA_PLAY, "Resumed media");
+            case "media_next":
+                return sendMediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT, "Next track");
+            case "media_previous":
+                return sendMediaKey(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS, "Previous track");
+            case "flashlight_on":
+                return setFlashlight(context, true);
+            case "flashlight_off":
+                return setFlashlight(context, false);
+            case "brightness_up":
+                return adjustBrightness(context, +40, -1);
+            case "brightness_down":
+                return adjustBrightness(context, -40, -1);
+            case "brightness_set":
+                return adjustBrightness(context, 0, payload.optInt("level", 50));
+            case "dnd_on":
+                return setDnd(context, true);
+            case "dnd_off":
+                return setDnd(context, false);
+            default:
+                return "Unsupported hardware command: " + cmd;
+        }
+    }
+
+    private static String sendMediaKey(Context context, int keyCode, String label) {
+        AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        if (audio == null) {
+            return "AudioManager unavailable";
+        }
+        long now = SystemClock.uptimeMillis();
+        audio.dispatchMediaKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0));
+        audio.dispatchMediaKeyEvent(new KeyEvent(now, now + 10, KeyEvent.ACTION_UP, keyCode, 0));
+        return label;
+    }
+
+    private static String setFlashlight(Context context, boolean enable) {
+        try {
+            CameraManager cm = (CameraManager) context.getSystemService(Context.CAMERA_SERVICE);
+            if (cm == null) {
+                return "CameraManager unavailable";
+            }
+            for (String id : cm.getCameraIdList()) {
+                CameraCharacteristics chars = cm.getCameraCharacteristics(id);
+                Boolean hasFlash = chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                Integer facing = chars.get(CameraCharacteristics.LENS_FACING);
+                if (Boolean.TRUE.equals(hasFlash)
+                        && (facing == null || facing == CameraCharacteristics.LENS_FACING_BACK)) {
+                    cm.setTorchMode(id, enable);
+                    return enable ? "Flashlight ON" : "Flashlight OFF";
+                }
+            }
+            return "No flashlight hardware found";
+        } catch (Exception e) {
+            Log.e(TAG, "Flashlight error: " + e.getMessage());
+            return "Flashlight error: " + e.getMessage();
+        }
+    }
+
+    private static String adjustBrightness(Context context, int delta, int percentOverride) {
+        if (!Settings.System.canWrite(context)) {
+            return "WRITE_SETTINGS permission not granted";
+        }
+        try {
+            Settings.System.putInt(
+                    context.getContentResolver(),
+                    Settings.System.SCREEN_BRIGHTNESS_MODE,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+            );
+            int target;
+            if (percentOverride >= 0) {
+                int pct = Math.max(2, Math.min(100, percentOverride));
+                target = Math.round((pct / 100.0f) * 255.0f);
+            } else {
+                int cur = Settings.System.getInt(
+                        context.getContentResolver(),
+                        Settings.System.SCREEN_BRIGHTNESS,
+                        128
+                );
+                target = Math.max(10, Math.min(255, cur + delta));
+            }
+            Settings.System.putInt(context.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, target);
+            return "Brightness set (" + Math.round((target / 255.0f) * 100) + "%)";
+        } catch (Exception e) {
+            return "Brightness error: " + e.getMessage();
+        }
+    }
+
+    private static String setDnd(Context context, boolean enable) {
+        NotificationManager nm = context.getSystemService(NotificationManager.class);
+        if (nm == null) {
+            return "NotificationManager unavailable";
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !nm.isNotificationPolicyAccessGranted()) {
+            return "DND policy access not granted";
+        }
+        nm.setInterruptionFilter(
+                enable ? NotificationManager.INTERRUPTION_FILTER_PRIORITY : NotificationManager.INTERRUPTION_FILTER_ALL
+        );
+        return enable ? "Do Not Disturb ON" : "Do Not Disturb OFF";
     }
 
     private static String setNativeAlarm(Context context, JSONObject payload) {

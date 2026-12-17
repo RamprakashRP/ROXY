@@ -92,6 +92,14 @@ _MOBILE_ALARM_RE = re.compile(
     r"^\s*(?:please\s+)?set\s+(?:a\s+|an\s+)?(?:(phone|tablet|tab)\s+)?alarm(?:\s+on\s+(?:my\s+)?(phone|s26(?:\s+ultra)?|tablet|tab(?:\s+s12)?))?\s+(?:for|at)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?:\s+(?:called|named|for)\s+(.+))?\s*[!.]*\s*$",
     re.IGNORECASE,
 )
+_MOBILE_VOLUME_RE = re.compile(
+    r"^\s*(?:please\s+)?(?:(?:(reduce|decrease|lower|turn\s+down|volume\s+down|increase|raise|turn\s+up|volume\s+up)\s+(?:the\s+)?(?:(media|music|ring|ringer|alarm|call)\s+)?volume)|(?:volume\s+(up|down))|(?:set\s+(?:the\s+)?(?:(media|music|ring|ringer|alarm|call)\s+)?volume\s+(?:to\s+)?(\d{1,3})\s*%?)|(mute|unmute)(?:\s+(?:my\s+)?(?:phone|tablet|tab|volume|sound))?)(?:\s+on\s+(?:my\s+)?(phone|s26(?:\s+ultra)?|tablet|tab(?:\s+s12)?))?\s*[!.]*\s*$",
+    re.IGNORECASE,
+)
+_MOBILE_HARDWARE_RE = re.compile(
+    r"^\s*(?:please\s+)?(?:(?:turn|switch)\s+(on|off)\s+(?:the\s+)?(flashlight|torch|do\s+not\s+disturb|dnd)|(?:(flashlight|torch|do\s+not\s+disturb|dnd)\s+(on|off))|(?:(increase|raise|turn\s+up|brightness\s+up|reduce|decrease|lower|dim|turn\s+down|brightness\s+down)\s+(?:the\s+)?(?:screen\s+brightness|brightness|screen))|(?:set\s+(?:the\s+)?(?:screen\s+)?brightness\s+(?:to\s+)?(\d{1,3})\s*%?)|(?:(pause|play|resume)\s+(?:the\s+)?(?:music|media|song|playback))|(?:(next|skip|previous)\s+(?:song|track)))(?:\s+on\s+(?:my\s+)?(phone|s26(?:\s+ultra)?|tablet|tab(?:\s+s12)?))?\s*[!.]*\s*$",
+    re.IGNORECASE,
+)
 _ALARM_REMINDER_RE = re.compile(
     r"^\s*(?:please\s+)?(?:set\s+(?:an?\s+)?(alarm|timer)\s+(?:for|in)\s+(.+?)(?:\s+(?:to|for|called|named)\s+(.+))?|remind\s+me\s+(?:(in\s+\d+\s*\w+|at\s+.+?))\s+to\s+(.+?))\s*[!.]*\s*$",
     re.IGNORECASE,
@@ -481,6 +489,72 @@ class LocalTier0Handler:
                                 handler_name="local_mobile_alarm",
                                 tool_results=[res],
                             )
+
+            if mobile_vol_match := _MOBILE_VOLUME_RE.match(cleaned):
+                raw_dev = (mobile_vol_match.group(7) or "").strip().lower()
+                tool_args: dict[str, object] = {}
+                if raw_dev:
+                    tool_args["target_device"] = "tablet" if "tab" in raw_dev else "phone"
+                if mobile_vol_match.group(5):
+                    level = max(0, min(100, int(mobile_vol_match.group(5))))
+                    stream = (mobile_vol_match.group(4) or "media").lower()
+                    stream = "ring" if stream == "ringer" else ("media" if stream == "music" else stream)
+                    tool_args.update({"action": "volume_set", "level": level, "stream": stream})
+                    desc = f"set volume to {level}%"
+                elif mobile_vol_match.group(6):
+                    cmd = mobile_vol_match.group(6).lower()
+                    tool_args.update({"action": cmd, "stream": "media"})
+                    desc = f"{cmd}d audio"
+                else:
+                    dir_word = (mobile_vol_match.group(1) or mobile_vol_match.group(3) or "").lower()
+                    is_up = any(w in dir_word for w in ("up", "increase", "raise"))
+                    stream = (mobile_vol_match.group(2) or "media").lower()
+                    stream = "ring" if stream == "ringer" else ("media" if stream == "music" else stream)
+                    tool_args.update({"action": "volume_up" if is_up else "volume_down", "stream": stream})
+                    desc = "turned up volume" if is_up else "reduced volume"
+                res = registry.invoke("mobile_os_action", tool_args, context)
+                if res.status == "executed":
+                    return LocalTier0Match(
+                        reply_text=f"Done — {desc}, {persona.honorific}.",
+                        handler_name="local_mobile_volume",
+                        tool_results=[res],
+                    )
+
+            if hw_match := _MOBILE_HARDWARE_RE.match(cleaned):
+                raw_dev = (hw_match.group(9) or "").strip().lower()
+                hw_args: dict[str, object] = {}
+                if raw_dev:
+                    hw_args["target_device"] = "tablet" if "tab" in raw_dev else "phone"
+                if hw_match.group(1) or hw_match.group(4):
+                    state = (hw_match.group(1) or hw_match.group(4)).lower()
+                    feat = (hw_match.group(2) or hw_match.group(3)).lower()
+                    prefix = "flashlight" if feat in {"flashlight", "torch"} else "dnd"
+                    hw_args["action"] = f"{prefix}_{state}"
+                    desc = f"turned {state} {feat}"
+                elif hw_match.group(6):
+                    level = max(0, min(100, int(hw_match.group(6))))
+                    hw_args.update({"action": "brightness_set", "level": level})
+                    desc = f"set brightness to {level}%"
+                elif hw_match.group(5):
+                    bw = hw_match.group(5).lower()
+                    is_up = any(w in bw for w in ("up", "increase", "raise"))
+                    hw_args["action"] = "brightness_up" if is_up else "brightness_down"
+                    desc = "increased brightness" if is_up else "lowered brightness"
+                elif hw_match.group(7):
+                    mw = hw_match.group(7).lower()
+                    hw_args["action"] = "media_pause" if mw == "pause" else "media_play"
+                    desc = "paused playback" if mw == "pause" else "resumed playback"
+                else:
+                    tw = (hw_match.group(8) or "next").lower()
+                    hw_args["action"] = "media_previous" if tw == "previous" else "media_next"
+                    desc = "skipped to previous track" if tw == "previous" else "skipped to next track"
+                res = registry.invoke("mobile_os_action", hw_args, context)
+                if res.status == "executed":
+                    return LocalTier0Match(
+                        reply_text=f"Done — {desc}, {persona.honorific}.",
+                        handler_name="local_mobile_hardware",
+                        tool_results=[res],
+                    )
 
             if rem_match := _ALARM_REMINDER_RE.match(cleaned):
                 if rem_match.group(1):
