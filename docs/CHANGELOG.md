@@ -4,6 +4,12 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Module 11.1 Live Milestone — `https://roxy.ramprakashraja.dev`] — 2026-12-16
+### Added / Changed
+- Completed live Azure `Standard_B2pts_v2` ARM64 (`40.85.221.109`) + Caddy Let's Encrypt HTTPS/WSS deployment mapped to `https://roxy.ramprakashraja.dev` via Name.com `A` record, seeded `roxy_memory.db` into `roxy_data`, and verified live `GET /health` (`200 ok`) and `GET /ui/` (`200`). Marked `11.1` `[x]` in `docs/MODULES_ROADMAP.md`.
+
+---
+
 ## [Module 13] — 2026-12-16
 ### Added / Changed
 - Implemented **Native Android Companion Wrapper (TWA) & Quick Triggers**:
