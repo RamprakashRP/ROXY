@@ -1,19 +1,28 @@
 package dev.ramprakashraja.roxy.phone;
 
 import android.Manifest;
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.View;
+import android.webkit.PermissionRequest;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -36,13 +45,16 @@ import okhttp3.RequestBody;
 import okhttp3.Response;
 
 /**
- * Pairing and live diagnostics dashboard for the Samsung S26 Ultra Phone Bridge.
+ * Unified ROXY S26 app: hosts the full ROXY Web UI in WebView alongside the background Phone Bridge.
  */
 public class MainActivity extends Activity {
 
     private static final int REQ_PERMISSIONS = 1001;
     private static final MediaType JSON_MEDIA = MediaType.get("application/json; charset=utf-8");
 
+    private WebView webView;
+    private ScrollView bridgePanel;
+    private TextView tvTopStatus;
     private TextView tvStatus;
     private TextView tvPermissions;
     private TextView tvPairedInfo;
@@ -51,6 +63,9 @@ public class MainActivity extends Activity {
     private EditText etGatewayUrl;
     private EditText etAdminKey;
     private EditText etDeviceToken;
+    private Button btnTabUi;
+    private Button btnTabBridge;
+    private boolean webLoaded = false;
 
     private final OkHttpClient httpClient = new OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
@@ -64,6 +79,7 @@ public class MainActivity extends Activity {
                 String status = intent.getStringExtra(RoxyConfig.EXTRA_STATUS);
                 if (status != null) {
                     tvStatus.setText("Status: " + status);
+                    tvTopStatus.setText("ROXY • " + status);
                 }
             }
         }
@@ -72,8 +88,13 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        getWindow().setStatusBarColor(0xFF050507);
+        getWindow().setNavigationBarColor(0xFF050507);
         setContentView(R.layout.activity_main);
 
+        webView = findViewById(R.id.webView);
+        bridgePanel = findViewById(R.id.bridgePanel);
+        tvTopStatus = findViewById(R.id.tvTopStatus);
         tvStatus = findViewById(R.id.tvStatus);
         tvPermissions = findViewById(R.id.tvPermissions);
         tvPairedInfo = findViewById(R.id.tvPairedInfo);
@@ -82,20 +103,30 @@ public class MainActivity extends Activity {
         etGatewayUrl = findViewById(R.id.etGatewayUrl);
         etAdminKey = findViewById(R.id.etAdminKey);
         etDeviceToken = findViewById(R.id.etDeviceToken);
+        btnTabUi = findViewById(R.id.btnTabUi);
+        btnTabBridge = findViewById(R.id.btnTabBridge);
 
         etGatewayUrl.setText(RoxyConfig.getGatewayUrl(this));
+        configureWebView();
 
         Button btnQuickPair = findViewById(R.id.btnQuickPair);
         Button btnSaveToken = findViewById(R.id.btnSaveToken);
         Button btnReconnect = findViewById(R.id.btnReconnect);
         Button btnGrantPerms = findViewById(R.id.btnGrantPerms);
         Button btnShowRepair = findViewById(R.id.btnShowRepair);
+        Button btnOpenRoxyUi = findViewById(R.id.btnOpenRoxyUi);
 
+        btnTabUi.setOnClickListener(v -> showWebViewTab(null));
+        btnTabBridge.setOnClickListener(v -> showBridgePanel());
+        btnOpenRoxyUi.setOnClickListener(v -> showWebViewTab(null));
         btnQuickPair.setOnClickListener(v -> performQuickPair());
         btnSaveToken.setOnClickListener(v -> saveManualToken());
         btnReconnect.setOnClickListener(v -> startBridgeService(true));
         btnGrantPerms.setOnClickListener(v -> requestMissingPermissions());
-        btnShowRepair.setOnClickListener(v -> showSetupView());
+        btnShowRepair.setOnClickListener(v -> {
+            layoutPaired.setVisibility(View.GONE);
+            layoutSetup.setVisibility(View.VISIBLE);
+        });
 
         requestMissingPermissions();
         refreshUi();
@@ -103,6 +134,111 @@ public class MainActivity extends Activity {
         if (RoxyConfig.hasCredentials(this)) {
             startBridgeService(false);
         }
+
+        handleShortcutIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleShortcutIntent(intent);
+    }
+
+    private void handleShortcutIntent(Intent intent) {
+        String tab = intent != null ? intent.getStringExtra("roxy_tab") : null;
+        if ("bridge".equals(tab) || !RoxyConfig.hasCredentials(this)) {
+            showBridgePanel();
+            return;
+        }
+        String actionQuery = null;
+        if ("listen".equals(tab) || "hud".equals(tab)) {
+            actionQuery = tab;
+        }
+        showWebViewTab(actionQuery);
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private void configureWebView() {
+        WebSettings ws = webView.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        ws.setDatabaseEnabled(true);
+        ws.setMediaPlaybackRequiresUserGesture(false);
+        ws.setUseWideViewPort(true);
+        ws.setLoadWithOverviewMode(true);
+        webView.setBackgroundColor(0xFF050507);
+
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                String gatewayHost = Uri.parse(RoxyConfig.getGatewayUrl(MainActivity.this)).getHost();
+                String host = uri.getHost();
+                if (host != null && gatewayHost != null && host.equalsIgnoreCase(gatewayHost)) {
+                    return false;
+                }
+                Intent external = new Intent(Intent.ACTION_VIEW, uri);
+                startActivity(external);
+                return true;
+            }
+        });
+
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(PermissionRequest request) {
+                Uri origin = request.getOrigin();
+                String gatewayHost = Uri.parse(RoxyConfig.getGatewayUrl(MainActivity.this)).getHost();
+                if (origin != null && origin.getHost() != null
+                        && gatewayHost != null
+                        && origin.getHost().equalsIgnoreCase(gatewayHost)) {
+                    request.grant(request.getResources());
+                } else {
+                    request.deny();
+                }
+            }
+        });
+    }
+
+    private void showWebViewTab(String actionQuery) {
+        bridgePanel.setVisibility(View.GONE);
+        webView.setVisibility(View.VISIBLE);
+        btnTabUi.setBackgroundResource(R.drawable.btn_bg);
+        btnTabUi.setTextColor(0xFFFFFFFF);
+        btnTabBridge.setBackgroundResource(R.drawable.btn_secondary_bg);
+        btnTabBridge.setTextColor(0xFFD0D0DC);
+
+        String baseUrl = RoxyConfig.getGatewayUrl(this) + "/ui/";
+        if (actionQuery != null) {
+            webView.loadUrl(baseUrl + "?action=" + actionQuery);
+            webLoaded = true;
+        } else if (!webLoaded) {
+            webView.loadUrl(baseUrl);
+            webLoaded = true;
+        }
+    }
+
+    private void showBridgePanel() {
+        webView.setVisibility(View.GONE);
+        bridgePanel.setVisibility(View.VISIBLE);
+        btnTabBridge.setBackgroundResource(R.drawable.btn_bg);
+        btnTabBridge.setTextColor(0xFFFFFFFF);
+        btnTabUi.setBackgroundResource(R.drawable.btn_secondary_bg);
+        btnTabUi.setTextColor(0xFFD0D0DC);
+        refreshUi();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (bridgePanel.getVisibility() == View.VISIBLE && RoxyConfig.hasCredentials(this)) {
+            showWebViewTab(null);
+            return;
+        }
+        if (webView.getVisibility() == View.VISIBLE && webView.canGoBack()) {
+            webView.goBack();
+            return;
+        }
+        super.onBackPressed();
     }
 
     @Override
@@ -127,7 +263,9 @@ public class MainActivity extends Activity {
     }
 
     private void refreshUi() {
-        tvStatus.setText("Status: " + RoxyConfig.getStatusText(this));
+        String status = RoxyConfig.getStatusText(this);
+        tvStatus.setText("Status: " + status);
+        tvTopStatus.setText("ROXY • " + status);
         updatePermissionsBanner();
 
         if (RoxyConfig.hasCredentials(this)) {
@@ -139,19 +277,17 @@ public class MainActivity extends Activity {
                             + "Gateway: " + RoxyConfig.getGatewayUrl(this)
             );
         } else {
-            showSetupView();
+            layoutPaired.setVisibility(View.GONE);
+            layoutSetup.setVisibility(View.VISIBLE);
         }
-    }
-
-    private void showSetupView() {
-        layoutPaired.setVisibility(View.GONE);
-        layoutSetup.setVisibility(View.VISIBLE);
     }
 
     private void updatePermissionsBanner() {
         boolean canCall = ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE)
                 == PackageManager.PERMISSION_GRANTED;
         boolean canContacts = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS)
+                == PackageManager.PERMISSION_GRANTED;
+        boolean canMic = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
                 == PackageManager.PERMISSION_GRANTED;
         boolean canNotify = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
                 || ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
@@ -161,7 +297,8 @@ public class MainActivity extends Activity {
         tvPermissions.setText(
                 "CALL_PHONE: " + (canCall ? "OK" : "MISSING")
                         + "  |  CONTACTS: " + (canContacts ? "OK" : "MISSING")
-                        + "\nNOTIF: " + (canNotify ? "OK" : "MISSING")
+                        + "\nMIC: " + (canMic ? "OK" : "MISSING")
+                        + "  |  NOTIF: " + (canNotify ? "OK" : "MISSING")
                         + "  |  OVERLAY: " + (canOverlay ? "OK" : "OPTIONAL")
         );
     }
@@ -175,6 +312,10 @@ public class MainActivity extends Activity {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS)
                 != PackageManager.PERMISSION_GRANTED) {
             needed.add(Manifest.permission.READ_CONTACTS);
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            needed.add(Manifest.permission.RECORD_AUDIO);
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
@@ -244,7 +385,8 @@ public class MainActivity extends Activity {
                             etAdminKey.setText("");
                             refreshUi();
                             startBridgeService(true);
-                            Toast.makeText(MainActivity.this, "S26 Bridge Paired!", Toast.LENGTH_SHORT).show();
+                            showWebViewTab(null);
+                            Toast.makeText(MainActivity.this, "ROXY S26 Unified Bridge Paired!", Toast.LENGTH_SHORT).show();
                         });
                     } catch (Exception ex) {
                         runOnUiThread(() -> tvStatus.setText("Status: Invalid pair JSON"));
@@ -268,6 +410,7 @@ public class MainActivity extends Activity {
         etDeviceToken.setText("");
         refreshUi();
         startBridgeService(true);
+        showWebViewTab(null);
     }
 
     private void startBridgeService(boolean forceReconnect) {

@@ -1,206 +1,304 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#050507"
-    android:fillViewport="true">
+    android:fitsSystemWindows="true"
+    android:orientation="vertical">
 
+    <!-- Minimal top bar showing live bridge state & toggle -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="22dp">
+        android:layout_height="38dp"
+        android:background="#08080C"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingEnd="10dp">
+
+        <View
+            android:id="@+id/viewBridgeDot"
+            android:layout_width="8dp"
+            android:layout_height="8dp"
+            android:background="@drawable/btn_bg" />
 
         <TextView
-            android:layout_width="wrap_content"
+            android:id="@+id/tvTopStatus"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:text="ROXY // S26 ULTRA"
-            android:textColor="#FF0000"
-            android:textSize="13sp"
-            android:textStyle="bold"
-            android:letterSpacing="0.16" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="Phone Action Bridge"
-            android:textColor="#FFFFFF"
-            android:textSize="26sp"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="ROXY • Bridge Ready"
+            android:textColor="#E2E2EA"
+            android:textSize="12sp"
             android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/tvStatus"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:background="@drawable/input_bg"
-            android:padding="14dp"
-            android:text="Status: Waiting for pairing"
-            android:textColor="#E8E8EE"
-            android:textSize="14sp" />
+        <Button
+            android:id="@+id/btnTabUi"
+            android:layout_width="wrap_content"
+            android:layout_height="28dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/btn_bg"
+            android:minWidth="56dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="ROXY UI"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="11sp"
+            android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/tvPermissions"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+        <Button
+            android:id="@+id/btnTabBridge"
+            android:layout_width="wrap_content"
+            android:layout_height="28dp"
             android:background="@drawable/btn_secondary_bg"
-            android:padding="12dp"
-            android:text="Permissions: Checking..."
-            android:textColor="#B8B8C6"
-            android:textSize="12sp" />
+            android:minWidth="64dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="Bridge"
+            android:textAllCaps="false"
+            android:textColor="#D0D0DC"
+            android:textSize="11sp" />
+    </LinearLayout>
 
-        <!-- Paired Controls View -->
-        <LinearLayout
-            android:id="@+id/layoutPaired"
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="#26FF0000" />
+
+    <!-- Main Switchable Content: WebView UI or Native Bridge Panel -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <WebView
+            android:id="@+id/webView"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:orientation="vertical"
+            android:layout_height="match_parent"
+            android:background="#050507" />
+
+        <ScrollView
+            android:id="@+id/bridgePanel"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#050507"
+            android:fillViewport="true"
             android:visibility="gone">
 
-            <TextView
-                android:id="@+id/tvPairedInfo"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@drawable/input_bg"
-                android:padding="14dp"
-                android:text="Bridge ID: s26-ultra-bridge"
-                android:textColor="#D0D0DC"
-                android:textSize="13sp" />
+                android:orientation="vertical"
+                android:padding="22dp">
 
-            <Button
-                android:id="@+id/btnReconnect"
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:layout_marginTop="14dp"
-                android:background="@drawable/btn_bg"
-                android:text="Reconnect Live Bridge"
-                android:textAllCaps="false"
-                android:textColor="#FFFFFF"
-                android:textSize="15sp"
-                android:textStyle="bold" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:letterSpacing="0.16"
+                    android:text="ROXY // S26 ULTRA"
+                    android:textColor="#FF0000"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
 
-            <Button
-                android:id="@+id/btnGrantPerms"
-                android:layout_width="match_parent"
-                android:layout_height="46dp"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/btn_secondary_bg"
-                android:text="Request Missing Permissions"
-                android:textAllCaps="false"
-                android:textColor="#E8E8EE"
-                android:textSize="14sp" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Phone Action Bridge"
+                    android:textColor="#FFFFFF"
+                    android:textSize="24sp"
+                    android:textStyle="bold" />
 
-            <Button
-                android:id="@+id/btnShowRepair"
-                android:layout_width="match_parent"
-                android:layout_height="46dp"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/btn_secondary_bg"
-                android:text="Re-Pair / Update Credentials"
-                android:textAllCaps="false"
-                android:textColor="#FF6B6B"
-                android:textSize="14sp" />
-        </LinearLayout>
+                <TextView
+                    android:id="@+id/tvStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/input_bg"
+                    android:padding="14dp"
+                    android:text="Status: Waiting for pairing"
+                    android:textColor="#E8E8EE"
+                    android:textSize="14sp" />
 
-        <!-- Pairing / Setup View -->
-        <LinearLayout
-            android:id="@+id/layoutSetup"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:orientation="vertical">
+                <TextView
+                    android:id="@+id/tvPermissions"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/btn_secondary_bg"
+                    android:padding="12dp"
+                    android:text="Permissions: Checking..."
+                    android:textColor="#B8B8C6"
+                    android:textSize="12sp" />
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Gateway URL"
-                android:textColor="#A0A0B0"
-                android:textSize="12sp" />
+                <!-- Paired Controls View -->
+                <LinearLayout
+                    android:id="@+id/layoutPaired"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:orientation="vertical"
+                    android:visibility="gone">
 
-            <EditText
-                android:id="@+id/etGatewayUrl"
-                android:layout_width="match_parent"
-                android:layout_height="46dp"
-                android:layout_marginTop="6dp"
-                android:background="@drawable/input_bg"
-                android:hint="https://roxy.ramprakashraja.dev"
-                android:inputType="textUri"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:textColor="#FFFFFF"
-                android:textColorHint="#666677"
-                android:textSize="14sp" />
+                    <TextView
+                        android:id="@+id/tvPairedInfo"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/input_bg"
+                        android:padding="14dp"
+                        android:text="Bridge ID: s26-ultra-bridge"
+                        android:textColor="#D0D0DC"
+                        android:textSize="13sp" />
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:text="Quick Pair (Admin Key)"
-                android:textColor="#A0A0B0"
-                android:textSize="12sp" />
+                    <Button
+                        android:id="@+id/btnOpenRoxyUi"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="14dp"
+                        android:background="@drawable/btn_bg"
+                        android:text="Open Full ROXY HUD &amp; Voice"
+                        android:textAllCaps="false"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
 
-            <EditText
-                android:id="@+id/etAdminKey"
-                android:layout_width="match_parent"
-                android:layout_height="46dp"
-                android:layout_marginTop="6dp"
-                android:background="@drawable/input_bg"
-                android:hint="Enter ROXY_GATEWAY_ADMIN_KEY"
-                android:inputType="textPassword"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:textColor="#FFFFFF"
-                android:textColorHint="#666677"
-                android:textSize="14sp" />
+                    <Button
+                        android:id="@+id/btnReconnect"
+                        android:layout_width="match_parent"
+                        android:layout_height="46dp"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/btn_secondary_bg"
+                        android:text="Reconnect Live Bridge"
+                        android:textAllCaps="false"
+                        android:textColor="#E8E8EE"
+                        android:textSize="14sp" />
 
-            <Button
-                android:id="@+id/btnQuickPair"
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:layout_marginTop="12dp"
-                android:background="@drawable/btn_bg"
-                android:text="Pair S26 Ultra Bridge (Auto-Token)"
-                android:textAllCaps="false"
-                android:textColor="#FFFFFF"
-                android:textSize="15sp"
-                android:textStyle="bold" />
+                    <Button
+                        android:id="@+id/btnGrantPerms"
+                        android:layout_width="match_parent"
+                        android:layout_height="46dp"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/btn_secondary_bg"
+                        android:text="Request Missing Permissions"
+                        android:textAllCaps="false"
+                        android:textColor="#E8E8EE"
+                        android:textSize="14sp" />
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
-                android:text="Or Paste Device Token Directly"
-                android:textColor="#A0A0B0"
-                android:textSize="12sp" />
+                    <Button
+                        android:id="@+id/btnShowRepair"
+                        android:layout_width="match_parent"
+                        android:layout_height="46dp"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/btn_secondary_bg"
+                        android:text="Re-Pair / Update Credentials"
+                        android:textAllCaps="false"
+                        android:textColor="#FF6B6B"
+                        android:textSize="14sp" />
+                </LinearLayout>
 
-            <EditText
-                android:id="@+id/etDeviceToken"
-                android:layout_width="match_parent"
-                android:layout_height="46dp"
-                android:layout_marginTop="6dp"
-                android:background="@drawable/input_bg"
-                android:hint="Bearer token for s26-ultra-bridge"
-                android:inputType="textPassword"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:textColor="#FFFFFF"
-                android:textColorHint="#666677"
-                android:textSize="14sp" />
+                <!-- Pairing / Setup View -->
+                <LinearLayout
+                    android:id="@+id/layoutSetup"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:orientation="vertical">
 
-            <Button
-                android:id="@+id/btnSaveToken"
-                android:layout_width="match_parent"
-                android:layout_height="46dp"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/btn_secondary_bg"
-                android:text="Save Token &amp; Start Service"
-                android:textAllCaps="false"
-                android:textColor="#E8E8EE"
-                android:textSize="14sp" />
-        </LinearLayout>
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Gateway URL"
+                        android:textColor="#A0A0B0"
+                        android:textSize="12sp" />
 
-    </LinearLayout>
-</ScrollView>
+                    <EditText
+                        android:id="@+id/etGatewayUrl"
+                        android:layout_width="match_parent"
+                        android:layout_height="46dp"
+                        android:layout_marginTop="6dp"
+                        android:background="@drawable/input_bg"
+                        android:hint="https://roxy.ramprakashraja.dev"
+                        android:inputType="textUri"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:textColor="#FFFFFF"
+                        android:textColorHint="#666677"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:text="Quick Pair (Admin Key)"
+                        android:textColor="#A0A0B0"
+                        android:textSize="12sp" />
+
+                    <EditText
+                        android:id="@+id/etAdminKey"
+                        android:layout_width="match_parent"
+                        android:layout_height="46dp"
+                        android:layout_marginTop="6dp"
+                        android:background="@drawable/input_bg"
+                        android:hint="Enter ROXY_GATEWAY_ADMIN_KEY"
+                        android:inputType="textPassword"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:textColor="#FFFFFF"
+                        android:textColorHint="#666677"
+                        android:textSize="14sp" />
+
+                    <Button
+                        android:id="@+id/btnQuickPair"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/btn_bg"
+                        android:text="Pair S26 Ultra Bridge (Auto-Token)"
+                        android:textAllCaps="false"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="18dp"
+                        android:text="Or Paste Device Token Directly"
+                        android:textColor="#A0A0B0"
+                        android:textSize="12sp" />
+
+                    <EditText
+                        android:id="@+id/etDeviceToken"
+                        android:layout_width="match_parent"
+                        android:layout_height="46dp"
+                        android:layout_marginTop="6dp"
+                        android:background="@drawable/input_bg"
+                        android:hint="Bearer token for s26-ultra-bridge"
+                        android:inputType="textPassword"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:textColor="#FFFFFF"
+                        android:textColorHint="#666677"
+                        android:textSize="14sp" />
+
+                    <Button
+                        android:id="@+id/btnSaveToken"
+                        android:layout_width="match_parent"
+                        android:layout_height="46dp"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/btn_secondary_bg"
+                        android:text="Save Token &amp; Start Service"
+                        android:textAllCaps="false"
+                        android:textColor="#E8E8EE"
+                        android:textSize="14sp" />
+                </LinearLayout>
+
+            </LinearLayout>
+        </ScrollView>
+
+    </FrameLayout>
+</LinearLayout>

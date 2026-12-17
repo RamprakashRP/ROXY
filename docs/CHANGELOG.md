@@ -4,6 +4,13 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Unified S26 Ultra ROXY App (Web UI + Phone Bridge) & Duplicate Cleanup] — 2026-12-17
+### Added / Changed
+- **Unified Single-App Experience (`android/s26-companion/`):** Merged the ROXY PWA Web UI (`WebView` -> `https://roxy.ramprakashraja.dev/ui/` with mic capture, autoplay TTS audio, and app shortcuts) directly into the native `dev.ramprakashraja.roxy.phone` APK labeled **ROXY**, with a compact top switcher between **ROXY UI** and **Bridge** diagnostics.
+- **Samsung Dual App (`--user 95`) Cleanup:** Switched ADB deployment to `--user 0`, uninstalled the unintended Samsung Dual Messenger clone from `user 95` and the redundant Samsung Browser WebAPK (`roxy.ramprakashraja.dev`), and granted `RECORD_AUDIO` alongside `CALL_PHONE`, `READ_CONTACTS`, and `POST_NOTIFICATIONS`.
+
+---
+
 ## [Native Samsung S26 Ultra Phone Bridge APK & Live ADB Setup] — 2026-12-17
 ### Added / Changed
 - **Native S26 Companion APK (`android/s26-companion/`):** Built `dev.ramprakashraja.roxy.phone` (`RoxyPhoneService`, `PhoneCallExecutor`, `RoxyConfig`, `BootReceiver`, `MainActivity`) modeled on the proven TV companion architecture. Maintains a persistent `WSS /v1/ws` link as `s26-ultra-bridge` (plus catch-up `GET /v1/bridges/s26-ultra/poll` with action-ID deduplication), resolves numbers from memory or local `ContactsContract`, and places calls hands-free via `TelecomManager.placeCall` (with `ACTION_CALL` / tap-to-dial notification fallback).

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="voice_listen"
+        android:enabled="true"
+        android:icon="@drawable/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_listen">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="dev.ramprakashraja.roxy.phone"
+            android:targetClass="dev.ramprakashraja.roxy.phone.MainActivity">
+            <extra android:name="roxy_tab" android:value="listen" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="crimson_hud"
+        android:enabled="true"
+        android:icon="@drawable/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_hud">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="dev.ramprakashraja.roxy.phone"
+            android:targetClass="dev.ramprakashraja.roxy.phone.MainActivity">
+            <extra android:name="roxy_tab" android:value="hud" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="bridge_panel"
+        android:enabled="true"
+        android:icon="@drawable/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_bridge">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="dev.ramprakashraja.roxy.phone"
+            android:targetClass="dev.ramprakashraja.roxy.phone.MainActivity">
+            <extra android:name="roxy_tab" android:value="bridge" />
+        </intent>
+    </shortcut>
+</shortcuts>
