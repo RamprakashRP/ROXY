@@ -167,6 +167,7 @@ def register_ui_routes(
             "events": [asdict(e) for e in events],
             "deals": [asdict(d) for d in deals],
             "devices": [d.model_dump(mode="json") for d in devices],
+            "tv_installed_apps": list(getattr(app.state, "tv_installed_apps", [])),
             "pending_confirmation": roxy_brain.pending_confirmation,
             "calendar": cal_sync.status_dict() if cal_sync is not None else {"configured": False, "connected": False},
         }

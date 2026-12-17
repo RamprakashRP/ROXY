@@ -509,4 +509,27 @@ def test_tv_remote_navigation_settings_open_app_and_play_media() -> None:
     assert actions[8]["payload"]["app"] == "netflix"
     assert actions[8]["payload"]["query"] == "Stranger Things"
 
+    # 3. TV device_report syncs installed apps into UI bootstrap + /ui/ sets no-cache
+    ui_res = client.get("/ui/")
+    assert ui_res.status_code == 200
+    assert ui_res.headers.get("cache-control") == "no-cache"
+
+    with client.websocket_connect(f"/v1/ws?token={t_tv}") as tv_ws:
+        tv_ws.send_json(
+            {
+                "type": "device_report",
+                "installed_apps": [
+                    {"label": "YouTube", "package": "com.google.android.youtube.tv"},
+                    {"label": "Cloudstream", "package": "com.lagradost.cloudstream3"},
+                ],
+            }
+        )
+        ack = tv_ws.receive_json()
+        assert ack["type"] == "device_report_ack"
+
+    boot = client.get("/v1/ui/bootstrap", headers={"Authorization": f"Bearer {t_phone}"})
+    assert boot.status_code == 200
+    assert len(boot.json()["tv_installed_apps"]) == 2
+    assert boot.json()["tv_installed_apps"][1]["label"] == "Cloudstream"
+
     brain.memory.store.close()

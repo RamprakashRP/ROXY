@@ -343,21 +343,25 @@
           <div class="panel-grid">
             <article class="card glass">
               <div class="card-head">
-                <h3>Google TV Streamer Remote</h3>
-                <button id="edit-fav-apps-btn" type="button" class="btn chip">Edit 3 Apps</button>
+                <h3>Google TV Remote</h3>
+                <button id="edit-fav-apps-btn" type="button" class="btn chip">Customize 3 Apps</button>
               </div>
               <div class="tv-remote-wrap">
-                <div class="tv-remote" role="region" aria-label="Google TV Streamer Remote">
-                  <div class="remote-led" title="ROXY WSS Link"><span></span></div>
-                  <div class="remote-brand">ROXY // STREAMER 4K</div>
-
-                  <div class="remote-top-row">
+                <div class="tv-remote gtv-remote" role="region" aria-label="Google TV Streamer Remote">
+                  <div class="remote-top-bar">
                     <button type="button" class="r-btn r-circle r-power-on tv-btn" data-tv="on" title="Wake Streamer">⏻</button>
-                    <button type="button" class="r-btn r-circle tv-btn" data-tv="settings" title="Open TV Settings">⚙</button>
-                    <button type="button" class="r-btn r-circle r-power-off tv-btn" data-tv="off" title="Sleep Streamer">⏾</button>
+                    <div class="remote-header-id">
+                      <div class="remote-led" title="ROXY WSS Link"><span></span></div>
+                      <span class="remote-brand">GOOGLE TV</span>
+                    </div>
+                    <div class="remote-top-right">
+                      <button type="button" class="r-btn r-circle tv-btn" data-tv="settings" title="Open TV Settings">⚙</button>
+                      <button type="button" class="r-btn r-circle r-power-off tv-btn" data-tv="off" title="Sleep Streamer">⏾</button>
+                    </div>
                   </div>
 
-                  <div class="remote-dpad">
+                  <!-- Google TV Style Trackpad + D-Pad Ring (supports tap OR swipe) -->
+                  <div id="tv-trackpad" class="gtv-trackpad" title="Tap arrows / OK or swipe to navigate">
                     <button type="button" class="r-btn dpad-up tv-btn" data-tv="up" title="Up">▲</button>
                     <button type="button" class="r-btn dpad-left tv-btn" data-tv="left" title="Left">◀</button>
                     <button type="button" class="r-btn dpad-ok tv-btn" data-tv="select" title="Select / OK">OK</button>
@@ -365,38 +369,46 @@
                     <button type="button" class="r-btn dpad-down tv-btn" data-tv="down" title="Down">▼</button>
                   </div>
 
-                  <div class="remote-nav-row">
-                    <button type="button" class="r-btn r-pill tv-btn" data-tv="back" title="Back">↩ Back</button>
-                    <button type="button" class="r-btn r-pill r-home tv-btn" data-tv="home" title="Home">⌂ Home</button>
-                    <button type="button" class="r-btn r-pill tv-btn" data-tv="mute_toggle" title="Mute / Unmute">🔇 Mute</button>
+                  <!-- Google TV Core Navigation Row -->
+                  <div class="remote-nav-row gtv-nav-row">
+                    <button type="button" class="r-btn r-pill tv-btn" data-tv="back" title="Back">←</button>
+                    <button type="button" class="r-btn r-pill r-home tv-btn" data-tv="home" title="Home">⌂</button>
+                    <button id="gtv-assistant-btn" type="button" class="r-btn r-pill r-mic" title="Ask ROXY to Play on TV">🎙</button>
                   </div>
 
-                  <div class="remote-media-row">
-                    <div class="vol-rocker">
-                      <button type="button" class="r-btn rocker-top tv-btn" data-tv="volume_up" title="Volume Up">+</button>
-                      <span class="rocker-label">VOL</span>
-                      <button type="button" class="r-btn rocker-bottom tv-btn" data-tv="volume_down" title="Volume Down">−</button>
-                    </div>
-                    <div class="transport-cluster">
-                      <button type="button" class="r-btn r-mini tv-btn" data-tv="rewind" title="Rewind">⏪</button>
-                      <button type="button" class="r-btn r-play tv-btn" data-tv="play_pause" title="Play / Pause">⏯</button>
-                      <button type="button" class="r-btn r-mini tv-btn" data-tv="fast_forward" title="Fast Forward">⏩</button>
-                    </div>
+                  <!-- Google TV Volume Bar + Mute Toggle -->
+                  <div class="gtv-volume-strip">
+                    <button type="button" class="r-btn gtv-vol-btn tv-btn" data-tv="volume_down" title="Volume Down">🔉 −</button>
+                    <button type="button" class="r-btn gtv-vol-mute tv-btn" data-tv="mute_toggle" title="Mute / Unmute">🔇</button>
+                    <button type="button" class="r-btn gtv-vol-btn tv-btn" data-tv="volume_up" title="Volume Up">+ 🔊</button>
                   </div>
 
+                  <!-- Playback Transport -->
+                  <div class="transport-cluster gtv-transport">
+                    <button type="button" class="r-btn r-mini tv-btn" data-tv="rewind" title="Rewind">⏪</button>
+                    <button type="button" class="r-btn r-play tv-btn" data-tv="play_pause" title="Play / Pause">⏯</button>
+                    <button type="button" class="r-btn r-mini tv-btn" data-tv="fast_forward" title="Fast Forward">⏩</button>
+                  </div>
+
+                  <!-- 3 Customizable Favorite Apps -->
                   <div id="remote-fav-apps" class="remote-fav-apps"></div>
                 </div>
               </div>
 
-              <form id="fav-apps-editor" class="stack-form fav-editor hidden">
-                <p class="muted small">Customize your 3 remote app buttons (package or app name):</p>
-                <div class="grid-3">
-                  <input id="fav-app-0" type="text" placeholder="YouTube" />
-                  <input id="fav-app-1" type="text" placeholder="Netflix" />
-                  <input id="fav-app-2" type="text" placeholder="Spotify" />
+              <!-- Visual 3-Slot Favorite Apps Customizer -->
+              <div id="fav-apps-editor" class="fav-editor hidden">
+                <p class="muted small">Choose a slot, then tap any TV app chip or type your own:</p>
+                <div class="fav-slot-tabs">
+                  <button type="button" class="btn chip fav-slot-tab active" data-slot="0">Slot 1: <span id="fav-slot-lbl-0">YouTube</span></button>
+                  <button type="button" class="btn chip fav-slot-tab" data-slot="1">Slot 2: <span id="fav-slot-lbl-1">Netflix</span></button>
+                  <button type="button" class="btn chip fav-slot-tab" data-slot="2">Slot 3: <span id="fav-slot-lbl-2">Spotify</span></button>
                 </div>
-                <button type="submit" class="btn primary">Save Favorite Apps</button>
-              </form>
+                <div id="fav-app-chips" class="fav-app-chips"></div>
+                <form id="fav-custom-form" style="display:flex;gap:8px;margin-top:8px;">
+                  <input id="fav-custom-input" type="text" placeholder="Custom app name or package (e.g. Cloudstream)" style="flex:1;" />
+                  <button type="submit" class="btn primary">Set Slot</button>
+                </form>
+              </div>
 
               <div class="divider" style="margin: 14px 0;"></div>
               <form id="tv-media-form" class="stack-form">

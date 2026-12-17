@@ -4,6 +4,13 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Google TV Phone-Style Remote, Installed-Apps Discovery & WSS Fix] — 2026-12-17
+### Added / Changed
+- **Google TV Mobile-Style Remote (`src/roxy/ui/`):** Redesigned `#view-devices` with a swipe + tap **Touch Trackpad / D-Pad**, Google TV pill nav (`Back`, `Home`, `Voice/Search`), horizontal **Volume − / Mute Toggle / Volume +** strip, `⚙ Settings`, transport row, **3 Favorite Apps** dock, and a visual **3-Slot Favorite App Picker** populated by live Streamer apps + curated presets (`sw.js` bumped to `v8` with `cache: "no-store"` + automatic `controllerchange` PWA reload + `Cache-Control: no-cache` in `src/roxy/gateway/app.py`).
+- **Fixed TV WebSocket Reconnect Storm & Minimal Paired Screen (`RoxyTvService.java`, `MainActivity.java`, `activity_main.xml`):** Guarded WebSocket callbacks against replaced sockets (`webSocket != activeSocket`), simplified the paired TV screen to a clean status receiver card (no remote clutter on the TV itself), and synced launchable TV apps to `/v1/ui/bootstrap` (`device_report` -> `tv_installed_apps`).
+
+---
+
 ## [TV Companion Paired Dashboard & Bulletproof Mute Toggle] — 2026-12-17
 ### Added / Changed
 - **Paired Connected Dashboard (`MainActivity.java` + `activity_main.xml`):** Opening **ROXY TV Companion** when a scoped device Bearer token is already saved now launches straight into a crimson-accented **PAIRED Live Dashboard** (showing live WSS status, Gateway/device summary, Accessibility indicator, Quick TV test buttons, and `Reconnect Bridge`), keeping the Pairing/Admin form tucked behind a **Pairing & Setup** toggle.

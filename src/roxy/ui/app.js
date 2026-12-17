@@ -20,6 +20,7 @@ const state = {
   offlineQueue: [],
   thinkingEl: null,
   thinkingTimer: null,
+  tvInstalledApps: [],
 };
 
 const $ = (id) => document.getElementById(id);
@@ -730,6 +731,10 @@ async function refreshDashboardData() {
     renderCalendarStatus(data.calendar || {});
     renderDeals(data.deals || []);
     renderDevices(data.devices || []);
+    state.tvInstalledApps = Array.isArray(data.tv_installed_apps) ? data.tv_installed_apps : [];
+    if (typeof window.__roxyRenderFavChips === "function") {
+      window.__roxyRenderFavChips();
+    }
 
     const chatList = $("chat-messages");
     if (data.history && data.history.length > 0 && chatList.querySelectorAll(".msg-row").length === 0) {
@@ -1189,6 +1194,25 @@ function wireEvents() {
 
   const FAV_APPS_STORAGE_KEY = "roxy_tv_favorite_apps";
   const DEFAULT_FAV_APPS = ["YouTube", "Netflix", "Spotify"];
+  const POPULAR_TV_APPS = [
+    "YouTube",
+    "Netflix",
+    "Spotify",
+    "Prime Video",
+    "Disney+",
+    "Hotstar",
+    "Crunchyroll",
+    "Plex",
+    "Stremio",
+    "Cloudstream",
+    "NetMirror",
+    "Kodi",
+    "VLC",
+    "Twitch",
+    "Tubi",
+    "Play Store",
+  ];
+  let activeFavSlot = 0;
 
   function loadFavApps() {
     try {
@@ -1202,6 +1226,16 @@ function wireEvents() {
     return [...DEFAULT_FAV_APPS];
   }
 
+  function saveFavAppSlot(slotIdx, label) {
+    const clean = String(label || "").trim();
+    if (!clean) return;
+    const apps = loadFavApps();
+    apps[slotIdx] = clean;
+    localStorage.setItem(FAV_APPS_STORAGE_KEY, JSON.stringify(apps));
+    renderFavApps();
+    showToast(`Slot ${slotIdx + 1} set to ${clean}`);
+  }
+
   async function sendTvAction(payload) {
     const res = await apiFetch("/v1/ui/tv", {
       method: "POST",
@@ -1213,6 +1247,36 @@ function wireEvents() {
     showToast(`TV: ${detail}`);
     return res;
   }
+
+  function renderFavAppChips() {
+    const box = $("fav-app-chips");
+    if (!box) return;
+    box.innerHTML = "";
+    const seen = new Set();
+    const merged = [];
+    (state.tvInstalledApps || []).forEach((item) => {
+      const label = String(item?.label || "").trim();
+      if (label && !seen.has(label.toLowerCase())) {
+        seen.add(label.toLowerCase());
+        merged.push(label);
+      }
+    });
+    POPULAR_TV_APPS.forEach((label) => {
+      if (!seen.has(label.toLowerCase())) {
+        seen.add(label.toLowerCase());
+        merged.push(label);
+      }
+    });
+    merged.forEach((label) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "btn chip fav-app-chip";
+      chip.textContent = label;
+      chip.addEventListener("click", () => saveFavAppSlot(activeFavSlot, label));
+      box.appendChild(chip);
+    });
+  }
+  window.__roxyRenderFavChips = renderFavAppChips;
 
   function renderFavApps() {
     const container = $("remote-fav-apps");
@@ -1233,29 +1297,74 @@ function wireEvents() {
         }
       });
       container.appendChild(btn);
-      const input = $(`fav-app-${idx}`);
-      if (input) input.value = appLabel;
+      const slotLbl = $(`fav-slot-lbl-${idx}`);
+      if (slotLbl) slotLbl.textContent = appLabel;
     });
   }
 
   renderFavApps();
+  renderFavAppChips();
+
+  document.querySelectorAll(".fav-slot-tab").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      activeFavSlot = Number(tab.dataset.slot || 0);
+      document.querySelectorAll(".fav-slot-tab").forEach((t) => t.classList.remove("active"));
+      tab.classList.add("active");
+    });
+  });
 
   const editFavBtn = $("edit-fav-apps-btn");
   const favEditor = $("fav-apps-editor");
+  const favCustomForm = $("fav-custom-form");
   if (editFavBtn && favEditor) {
     editFavBtn.addEventListener("click", () => {
+      renderFavAppChips();
       favEditor.classList.toggle("hidden");
     });
-    favEditor.addEventListener("submit", (e) => {
+  }
+  if (favCustomForm) {
+    favCustomForm.addEventListener("submit", (e) => {
       e.preventDefault();
-      const updated = [0, 1, 2].map((i) => {
-        const val = ($("fav-app-" + i)?.value || "").trim();
-        return val || DEFAULT_FAV_APPS[i];
-      });
-      localStorage.setItem(FAV_APPS_STORAGE_KEY, JSON.stringify(updated));
-      renderFavApps();
-      favEditor.classList.add("hidden");
-      showToast("Saved 3 favorite TV apps.");
+      const input = $("fav-custom-input");
+      const val = (input?.value || "").trim();
+      if (!val) return;
+      saveFavAppSlot(activeFavSlot, val);
+      if (input) input.value = "";
+    });
+  }
+
+  // Google TV Trackpad touch swipe support
+  const trackpad = $("tv-trackpad");
+  if (trackpad) {
+    let startX = 0;
+    let startY = 0;
+    trackpad.addEventListener("pointerdown", (e) => {
+      startX = e.clientX;
+      startY = e.clientY;
+    });
+    trackpad.addEventListener("pointerup", async (e) => {
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 26) return;
+      const swipeCmd = Math.abs(dx) > Math.abs(dy)
+        ? (dx > 0 ? "right" : "left")
+        : (dy > 0 ? "down" : "up");
+      try {
+        await sendTvAction({ command: swipeCmd });
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  }
+
+  const gtvAssistantBtn = $("gtv-assistant-btn");
+  if (gtvAssistantBtn) {
+    gtvAssistantBtn.addEventListener("click", () => {
+      const queryInput = $("tv-media-query");
+      if (queryInput) {
+        queryInput.focus();
+        showToast("Type what to play or tap ROXY Voice Orb.");
+      }
     });
   }
 
@@ -1391,7 +1500,16 @@ async function init() {
   wireEvents();
 
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/ui/sw.js", { scope: "/ui/" }).catch(() => {});
+    let swReloading = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (swReloading) return;
+      swReloading = true;
+      window.location.reload();
+    });
+    navigator.serviceWorker
+      .register("/ui/sw.js", { scope: "/ui/" })
+      .then((reg) => reg.update().catch(() => {}))
+      .catch(() => {});
   }
 
   if (loadCredentials()) {

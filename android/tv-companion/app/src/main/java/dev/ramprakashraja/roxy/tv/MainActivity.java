@@ -74,16 +74,11 @@ public class MainActivity extends Activity {
         Button accessibilityBtn = findViewById(R.id.accessibilityBtn);
         Button reconnectBtn = findViewById(R.id.reconnectBtn);
         Button toggleSetupBtn = findViewById(R.id.toggleSetupBtn);
-        Button testVolUpBtn = findViewById(R.id.testVolUpBtn);
-        Button testVolDownBtn = findViewById(R.id.testVolDownBtn);
-        Button testMuteBtn = findViewById(R.id.testMuteBtn);
-        Button testPlayPauseBtn = findViewById(R.id.testPlayPauseBtn);
-        Button testHomeBtn = findViewById(R.id.testHomeBtn);
 
         pairAdminBtn.setOnClickListener(v -> pairWithAdminKey());
         saveConnectBtn.setOnClickListener(v -> saveTokenAndStartService());
         reconnectBtn.setOnClickListener(v -> {
-            startBridgeService();
+            startBridgeService(true);
             Toast.makeText(this, "Reconnecting ROXY bridge...", Toast.LENGTH_SHORT).show();
         });
         accessibilityBtn.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
@@ -100,14 +95,8 @@ public class MainActivity extends Activity {
             refreshUiState();
         });
 
-        testVolUpBtn.setOnClickListener(v -> TvCommandExecutor.execute(this, "volume_up"));
-        testVolDownBtn.setOnClickListener(v -> TvCommandExecutor.execute(this, "volume_down"));
-        testMuteBtn.setOnClickListener(v -> TvCommandExecutor.execute(this, "mute_toggle"));
-        testPlayPauseBtn.setOnClickListener(v -> TvCommandExecutor.execute(this, "play_pause"));
-        testHomeBtn.setOnClickListener(v -> TvCommandExecutor.execute(this, "home"));
-
         if (!RoxyConfig.getDeviceToken(this).isEmpty()) {
-            startBridgeService();
+            startBridgeService(false);
         }
         refreshUiState();
     }
@@ -178,7 +167,7 @@ public class MainActivity extends Activity {
                         RoxyConfig.setDeviceToken(this, token);
                         tokenInput.setText(token);
                         setupExpanded = false;
-                        startBridgeService();
+                        startBridgeService(true);
                         refreshUiState();
                         Toast.makeText(this, "Paired & connected to ROXY!", Toast.LENGTH_SHORT).show();
                     });
@@ -201,13 +190,14 @@ public class MainActivity extends Activity {
         }
         RoxyConfig.setDeviceToken(this, token);
         setupExpanded = false;
-        startBridgeService();
+        startBridgeService(true);
         refreshUiState();
         Toast.makeText(this, "Saved! Connecting to ROXY...", Toast.LENGTH_SHORT).show();
     }
 
-    private void startBridgeService() {
+    private void startBridgeService(boolean forceReconnect) {
         Intent svc = new Intent(this, RoxyTvService.class);
+        svc.putExtra("force_reconnect", forceReconnect);
         startForegroundService(svc);
     }
 

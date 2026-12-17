@@ -6,12 +6,18 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import androidx.core.app.NotificationCompat;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -28,8 +34,8 @@ public class RoxyTvService extends Service {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private OkHttpClient httpClient;
-    private WebSocket activeSocket;
-    private boolean destroyed = false;
+    private volatile WebSocket activeSocket;
+    private volatile boolean destroyed = false;
     private long reconnectDelayMs = 2000L;
 
     @Override
@@ -50,7 +56,10 @@ public class RoxyTvService extends Service {
         } else {
             startForeground(NOTIF_ID, notification);
         }
-        connectWebSocket();
+        boolean forceReconnect = intent != null && intent.getBooleanExtra("force_reconnect", false);
+        if (activeSocket == null || forceReconnect) {
+            connectWebSocket();
+        }
         return START_STICKY;
     }
 
@@ -58,9 +67,10 @@ public class RoxyTvService extends Service {
     public void onDestroy() {
         destroyed = true;
         handler.removeCallbacksAndMessages(null);
-        if (activeSocket != null) {
-            activeSocket.close(1000, "Service stopped");
-            activeSocket = null;
+        WebSocket old = activeSocket;
+        activeSocket = null;
+        if (old != null) {
+            old.close(1000, "Service stopped");
         }
         if (httpClient != null) {
             httpClient.dispatcher().executorService().shutdown();
@@ -82,9 +92,11 @@ public class RoxyTvService extends Service {
             updateStatus("Missing device token — pair Streamer in app");
             return;
         }
-        if (activeSocket != null) {
-            activeSocket.close(1000, "Reconnecting");
-            activeSocket = null;
+        handler.removeCallbacksAndMessages(null);
+        WebSocket previous = activeSocket;
+        activeSocket = null;
+        if (previous != null) {
+            previous.close(1000, "Reconnecting");
         }
 
         updateStatus("Connecting to " + RoxyConfig.getGatewayUrl(this) + "...");
@@ -95,19 +107,31 @@ public class RoxyTvService extends Service {
         activeSocket = httpClient.newWebSocket(req, new WebSocketListener() {
             @Override
             public void onOpen(WebSocket webSocket, Response response) {
+                if (webSocket != activeSocket) {
+                    webSocket.close(1000, "Stale socket");
+                    return;
+                }
                 reconnectDelayMs = 2000L;
                 updateStatus("Connected live via WSS");
+                reportInstalledApps(webSocket);
                 drainOfflineQueueOnce();
             }
 
             @Override
             public void onMessage(WebSocket webSocket, String text) {
+                if (webSocket != activeSocket) {
+                    return;
+                }
                 handleGatewayFrame(text);
             }
 
             @Override
             public void onClosing(WebSocket webSocket, int code, String reason) {
                 webSocket.close(1000, null);
+                if (webSocket != activeSocket) {
+                    return;
+                }
+                activeSocket = null;
                 if (code == 4401) {
                     updateStatus("Auth rejected (4401) — re-pair Streamer token");
                 } else {
@@ -117,10 +141,49 @@ public class RoxyTvService extends Service {
 
             @Override
             public void onFailure(WebSocket webSocket, Throwable t, Response response) {
+                if (webSocket != activeSocket) {
+                    return;
+                }
+                activeSocket = null;
                 String msg = (t != null && t.getMessage() != null) ? t.getMessage() : "Connection lost";
                 scheduleReconnect("Offline: " + msg);
             }
         });
+    }
+
+    private void reportInstalledApps(WebSocket ws) {
+        try {
+            PackageManager pm = getPackageManager();
+            List<ApplicationInfo> installed = pm.getInstalledApplications(0);
+            List<String[]> pairs = new ArrayList<>();
+            for (ApplicationInfo info : installed) {
+                if (pm.getLeanbackLaunchIntentForPackage(info.packageName) == null
+                        && pm.getLaunchIntentForPackage(info.packageName) == null) {
+                    continue;
+                }
+                if (getPackageName().equals(info.packageName)) {
+                    continue;
+                }
+                String label = pm.getApplicationLabel(info).toString().trim();
+                if (!label.isEmpty()) {
+                    pairs.add(new String[]{label, info.packageName});
+                }
+            }
+            Collections.sort(pairs, Comparator.comparing(a -> a[0].toLowerCase()));
+            JSONArray arr = new JSONArray();
+            for (int i = 0; i < Math.min(80, pairs.size()); i++) {
+                JSONObject item = new JSONObject();
+                item.put("label", pairs.get(i)[0]);
+                item.put("package", pairs.get(i)[1]);
+                arr.put(item);
+            }
+            JSONObject report = new JSONObject();
+            report.put("type", "device_report");
+            report.put("installed_apps", arr);
+            ws.send(report.toString());
+        } catch (Exception ignored) {
+            // Non-fatal app list sync
+        }
     }
 
     private void drainOfflineQueueOnce() {

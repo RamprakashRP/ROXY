@@ -889,7 +889,67 @@ kbd {
   border-color: rgba(255, 0, 0, 0.42);
   background: linear-gradient(180deg, #1b0b0e 0%, #0d0709 100%);
 }
-.fav-editor { margin-top: 10px; }
+.fav-editor {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  background: #0a0a0e;
+  border: 1px solid rgba(255, 0, 0, 0.25);
+}
+.gtv-remote { max-width: 300px; gap: 12px; }
+.remote-top-bar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.remote-header-id { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.remote-top-right { display: flex; gap: 6px; }
+.gtv-trackpad {
+  position: relative;
+  width: 186px;
+  height: 186px;
+  border-radius: 42px;
+  background: radial-gradient(circle at center, #181820 0%, #0a0a0f 75%);
+  border: 1.5px solid rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 6px 16px rgba(0, 0, 0, 0.85), 0 0 18px rgba(255, 0, 0, 0.1);
+  display: grid;
+  grid-template-areas:
+    ". up ."
+    "left ok right"
+    ". down .";
+  grid-template-columns: 1fr 64px 1fr;
+  grid-template-rows: 1fr 64px 1fr;
+  align-items: center;
+  justify-items: center;
+  padding: 8px;
+  touch-action: none;
+}
+.gtv-trackpad .dpad-ok { width: 62px; height: 62px; font-size: 0.85rem; }
+.gtv-nav-row .r-pill { height: 40px; font-size: 1.05rem; }
+.r-mic { border-color: rgba(255, 0, 0, 0.55); color: #ffcccc; }
+.gtv-volume-strip {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 7px;
+  align-items: center;
+}
+.gtv-vol-btn { height: 38px; border-radius: 19px; font-size: 0.85rem; }
+.gtv-vol-mute { width: 50px; height: 38px; border-radius: 19px; font-size: 1rem; border-color: rgba(255, 0, 0, 0.45); }
+.gtv-transport { width: 100%; }
+.fav-slot-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.fav-slot-tab.active { border-color: var(--red); background: #1e090c; color: #fff; }
+.fav-app-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 140px;
+  overflow-y: auto;
+  padding: 2px 0;
+}
+.fav-app-chip { font-size: 0.74rem; padding: 5px 9px; border-radius: 14px; }
 
 .preset-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .preset-card {

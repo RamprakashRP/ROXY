@@ -285,6 +285,8 @@ def create_app(
                     headers={"Retry-After": str(retry_after)},
                 )
         response = await call_next(request)
+        if path.startswith("/ui"):
+            response.headers["Cache-Control"] = "no-cache"
         if (
             response.status_code < 400
             and path.startswith("/v1/")
@@ -344,6 +346,7 @@ def create_app(
         return len(delivered_ids)
 
     app.state.dispatch_tv_actions_ws = dispatch_tv_actions_ws
+    app.state.tv_installed_apps = []
 
     def require_admin(
         x_admin_key: Annotated[str | None, Header(alias="X-Admin-Key")] = None,
@@ -1121,6 +1124,20 @@ def create_app(
 
                 if event_type == "ping":
                     await websocket.send_json({"type": "pong"})
+                    continue
+
+                if event_type == "device_report":
+                    raw_apps = data.get("installed_apps")
+                    if isinstance(raw_apps, list):
+                        cleaned_apps: list[dict[str, str]] = []
+                        for item in raw_apps[:100]:
+                            if isinstance(item, dict):
+                                lbl = str(item.get("label", "")).strip()
+                                pkg = str(item.get("package", "")).strip()
+                                if lbl and pkg:
+                                    cleaned_apps.append({"label": lbl[:60], "package": pkg[:120]})
+                        app.state.tv_installed_apps = cleaned_apps
+                    await websocket.send_json({"type": "device_report_ack"})
                     continue
 
                 if event_type in {"barge_in", "interrupt"}:

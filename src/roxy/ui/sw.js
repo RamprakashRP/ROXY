@@ -1,4 +1,4 @@
-const CACHE_NAME = "roxy-ui-shell-v7";
+const CACHE_NAME = "roxy-ui-shell-v8";
 const SHELL_ASSETS = [
   "/ui/",
   "/ui/index.html",
@@ -37,7 +37,7 @@ self.addEventListener("fetch", (event) => {
   }
   if (url.pathname.startsWith("/ui")) {
     event.respondWith(
-      fetch(event.request)
+      fetch(event.request, { cache: "no-store" })
         .then((res) => {
           if (res.ok) {
             const copy = res.clone();
