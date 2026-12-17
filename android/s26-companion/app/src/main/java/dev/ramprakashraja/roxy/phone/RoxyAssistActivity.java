@@ -22,7 +22,6 @@ import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -71,7 +70,7 @@ public class RoxyAssistActivity extends Activity {
     private TextView tvAssistState;
     private TextView tvAssistReply;
     private TextView tvThinkingLabel;
-    private ImageView ivAssistOrb;
+    private RoxyJarvisCoreView jarvisOrb;
     private LinearLayout layoutConfirm;
     private LinearLayout layoutQuickText;
     private LinearLayout layoutThinkingAnim;
@@ -86,7 +85,6 @@ public class RoxyAssistActivity extends Activity {
     private Thread recordThread;
     private MediaPlayer mediaPlayer;
     private AnimatorSet thinkingAnimSet;
-    private ObjectAnimator orbPulseAnim;
 
     private final OkHttpClient httpClient = new OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
@@ -105,7 +103,7 @@ public class RoxyAssistActivity extends Activity {
         tvAssistState = findViewById(R.id.tvAssistState);
         tvAssistReply = findViewById(R.id.tvAssistReply);
         tvThinkingLabel = findViewById(R.id.tvThinkingLabel);
-        ivAssistOrb = findViewById(R.id.ivAssistOrb);
+        jarvisOrb = findViewById(R.id.jarvisOrb);
         layoutConfirm = findViewById(R.id.layoutConfirm);
         layoutQuickText = findViewById(R.id.layoutQuickText);
         layoutThinkingAnim = findViewById(R.id.layoutThinkingAnim);
@@ -145,7 +143,7 @@ public class RoxyAssistActivity extends Activity {
             return false;
         });
 
-        ivAssistOrb.setOnClickListener(v -> {
+        jarvisOrb.setOnClickListener(v -> {
             if (isListening) {
                 stopListeningEarly();
             } else {
@@ -222,17 +220,14 @@ public class RoxyAssistActivity extends Activity {
 
     private void startListeningAnimation() {
         stopThinkingAnimation();
-        orbPulseAnim = ObjectAnimator.ofFloat(ivAssistOrb, "alpha", 1.0f, 0.55f);
-        orbPulseAnim.setDuration(550);
-        orbPulseAnim.setRepeatMode(ValueAnimator.REVERSE);
-        orbPulseAnim.setRepeatCount(ValueAnimator.INFINITE);
-        orbPulseAnim.start();
+        jarvisOrb.setMode(RoxyJarvisCoreView.MODE_LISTENING);
     }
 
     private void startThinkingAnimation(String label) {
         stopListeningAnimation();
         tvThinkingLabel.setText(label);
         layoutThinkingAnim.setVisibility(View.VISIBLE);
+        jarvisOrb.setMode(RoxyJarvisCoreView.MODE_THINKING);
 
         ObjectAnimator a1 = ObjectAnimator.ofFloat(dot1, "translationY", 0f, -10f, 0f);
         a1.setDuration(600);
@@ -248,25 +243,13 @@ public class RoxyAssistActivity extends Activity {
         a3.setStartDelay(300);
         a3.setRepeatCount(ValueAnimator.INFINITE);
 
-        orbPulseAnim = ObjectAnimator.ofFloat(ivAssistOrb, "rotation", 0f, 360f);
-        orbPulseAnim.setDuration(1400);
-        orbPulseAnim.setRepeatCount(ValueAnimator.INFINITE);
-        orbPulseAnim.start();
-
         thinkingAnimSet = new AnimatorSet();
         thinkingAnimSet.playTogether(a1, a2, a3);
         thinkingAnimSet.start();
     }
 
     private void stopListeningAnimation() {
-        if (orbPulseAnim != null) {
-            orbPulseAnim.cancel();
-            orbPulseAnim = null;
-        }
-        ivAssistOrb.setAlpha(1.0f);
-        ivAssistOrb.setRotation(0f);
-        ivAssistOrb.setScaleX(1.0f);
-        ivAssistOrb.setScaleY(1.0f);
+        jarvisOrb.setMode(RoxyJarvisCoreView.MODE_IDLE);
     }
 
     private void stopThinkingAnimation() {
@@ -278,7 +261,7 @@ public class RoxyAssistActivity extends Activity {
         dot1.setTranslationY(0f);
         dot2.setTranslationY(0f);
         dot3.setTranslationY(0f);
-        stopListeningAnimation();
+        jarvisOrb.setMode(RoxyJarvisCoreView.MODE_IDLE);
     }
 
     private void startFastVoiceCapture() {
@@ -319,9 +302,7 @@ public class RoxyAssistActivity extends Activity {
                 @Override
                 public void onRmsChanged(float rmsdB) {
                     float norm = Math.max(0.0f, Math.min(1.0f, (rmsdB + 2.0f) / 12.0f));
-                    float scale = 1.0f + (norm * 0.28f);
-                    ivAssistOrb.setScaleX(scale);
-                    ivAssistOrb.setScaleY(scale);
+                    jarvisOrb.setAmplitude(norm);
                 }
 
                 @Override
@@ -445,11 +426,8 @@ public class RoxyAssistActivity extends Activity {
                     pcmStream.write(bb.array());
 
                     double rms = Math.sqrt(sumSq / read);
-                    float scale = (float) Math.min(1.30, 1.0 + (rms / 4000.0));
-                    runOnUiThread(() -> {
-                        ivAssistOrb.setScaleX(scale);
-                        ivAssistOrb.setScaleY(scale);
-                    });
+                    float norm = (float) Math.max(0.08, Math.min(1.0, rms / 2800.0));
+                    runOnUiThread(() -> jarvisOrb.setAmplitude(norm));
 
                     long now = System.currentTimeMillis();
                     if (rms >= SPEECH_RMS_THRESHOLD) {
@@ -665,7 +643,9 @@ public class RoxyAssistActivity extends Activity {
             }
             mediaPlayer = new MediaPlayer();
             mediaPlayer.setDataSource(temp.getAbsolutePath());
+            mediaPlayer.setOnCompletionListener(mp -> jarvisOrb.setMode(RoxyJarvisCoreView.MODE_IDLE));
             mediaPlayer.prepare();
+            jarvisOrb.setMode(RoxyJarvisCoreView.MODE_SPEAKING);
             mediaPlayer.start();
         } catch (Exception ignored) {
         }

@@ -230,5 +230,21 @@ def test_tier0_phone_volume_brightness_flashlight_dnd_and_media() -> None:
     # HybridRouter must keep tools attached for natural phone/hardware/TV phrasings
     assert brain.router.needs_tools("can you make my screen dimmer and open spotify")
     assert brain.router.needs_tools("please pause what is playing on my tv")
+    assert brain.router.needs_tools("switch wake word listening on")
+
+    # Side-button / voice toggles for "Hey ROXY" wake word at 0 LLM cost
+    w_on = brain.process_turn("turn on hey roxy")
+    assert w_on.route.tier.value == "local"
+    assert llm.calls == 0
+
+    w_off = brain.process_turn("Hey Roxy, turn off hey roxy please")
+    assert w_off.route.tier.value == "local"
+    assert llm.calls == 0
+
+    wake_actions = brain.tasks.pop_queued_device_actions("samsung-s26-ultra")
+    assert [(a.action_type, a.payload.get("enabled")) for a in wake_actions[-2:]] == [
+        ("os_wake_word", True),
+        ("os_wake_word", False),
+    ]
 
     brain.memory.store.close()

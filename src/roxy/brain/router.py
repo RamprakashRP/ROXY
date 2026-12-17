@@ -58,7 +58,7 @@ _TOOL_INTENT_SIGNAL = re.compile(
     r"brightness|bright|brighter|dim|dimmer|screen|flashlight|torch|light|dnd|disturb|silent|"
     r"open|launch|start|close|app|settings|spotify|youtube|whatsapp|instagram|netflix|chrome|gmail|maps|camera|"
     r"pause|play|resume|stop|next|previous|skip|rewind|fast|music|song|track|media|video|movie|series|watch|stream|"
-    r"turn|switch|reduce|lower|decrease|increase|raise|set|adjust|control|"
+    r"turn|switch|reduce|lower|decrease|increase|raise|set|adjust|control|wake|enable|disable|"
     r"deal|deals|offer|offers|discount|coupon|marketplace|auction|cheap|cheapest|price|compare|watch"
     r")\b",
     re.IGNORECASE,

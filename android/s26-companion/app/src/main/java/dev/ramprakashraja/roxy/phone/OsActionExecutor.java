@@ -15,6 +15,8 @@ import android.provider.Settings;
 import android.util.Log;
 import android.view.KeyEvent;
 
+import androidx.core.content.ContextCompat;
+
 import org.json.JSONObject;
 
 import java.util.HashMap;
@@ -70,7 +72,24 @@ public final class OsActionExecutor {
         if ("os_hardware".equals(actionType)) {
             return controlHardware(context, payload);
         }
+        if ("os_wake_word".equals(actionType)) {
+            return toggleWakeWord(context, payload);
+        }
         return "Ignored unsupported action: " + actionType;
+    }
+
+    private static String toggleWakeWord(Context context, JSONObject payload) {
+        boolean enabled = payload.optBoolean("enabled", false);
+        RoxyConfig.setWakeWordEnabled(context, enabled);
+        Intent serviceIntent = new Intent(context, RoxyPhoneService.class);
+        serviceIntent.setAction(enabled ? RoxyPhoneService.ACTION_ENABLE_WAKE : RoxyPhoneService.ACTION_DISABLE_WAKE);
+        try {
+            ContextCompat.startForegroundService(context, serviceIntent);
+            return enabled ? "Hey ROXY wake word ON" : "Hey ROXY wake word OFF";
+        } catch (Exception e) {
+            Log.w(TAG, "Wake word service toggle note: " + e.getMessage());
+            return "Updated Hey ROXY setting";
+        }
     }
 
     private static int resolveAudioStream(String streamName) {

@@ -477,10 +477,26 @@ def _mobile_os_action(args: dict[str, Any], context: ToolContext) -> dict[str, A
             **payload,
         }
 
+    if action in {"wake_word_on", "wake_word_off"}:
+        enabled = action == "wake_word_on"
+        rec = context.tasks.queue_device_action(
+            action_type="os_wake_word",
+            target_device_type=target_device,
+            payload={"enabled": enabled},
+        )
+        return {
+            "queued": True,
+            "action_id": rec.action_id,
+            "action_type": rec.action_type,
+            "enabled": enabled,
+            "target_device": target_device,
+        }
+
     raise ValueError(
         "Unsupported mobile_os_action. Valid: open_app, set_alarm, volume_up, volume_down, "
         "volume_set, mute, unmute, media_pause, media_play, media_next, media_previous, "
-        "flashlight_on, flashlight_off, brightness_up, brightness_down, brightness_set, dnd_on, dnd_off."
+        "flashlight_on, flashlight_off, brightness_up, brightness_down, brightness_set, "
+        "dnd_on, dnd_off, wake_word_on, wake_word_off."
     )
 
 
@@ -942,6 +958,8 @@ def create_default_tool_registry() -> ToolRegistry:
                             "brightness_set",
                             "dnd_on",
                             "dnd_off",
+                            "wake_word_on",
+                            "wake_word_off",
                         ],
                         "description": "OS action type",
                     },

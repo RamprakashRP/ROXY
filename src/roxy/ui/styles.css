@@ -576,20 +576,30 @@ kbd {
 .orb-mic { width: 46px; height: 46px; font-size: 1.15rem; }
 .orb-xl { width: 156px; height: 156px; font-size: 1.5rem; letter-spacing: 0.22em; }
 
-.orb.idle { animation: idleBreath 3.2s infinite ease-in-out; }
+.orb.idle {
+  animation: idleBreath 3.2s infinite ease-in-out, jarvisWaveMorph 7s infinite ease-in-out;
+}
 .orb.listening {
   background: radial-gradient(circle at 35% 30%, rgb(255, 0, 0), #450000 68%, #000000);
   box-shadow: 0 0 calc(26px + var(--mic-level, 0) * 40px) rgba(255, 0, 0, 0.9);
   transform: scale(calc(1 + var(--mic-level, 0) * 0.22));
+  animation: jarvisWaveMorph 2.4s infinite ease-in-out;
 }
 .orb.thinking {
   box-shadow: 0 0 34px rgba(255, 0, 0, 0.78), inset 0 0 20px rgba(255, 0, 0, 0.45);
-  animation: thinkOrb 0.9s infinite ease-in-out;
+  animation: thinkOrb 0.9s infinite ease-in-out, jarvisWaveMorph 1.8s infinite linear;
 }
 .orb.speaking {
   background: radial-gradient(circle at 35% 30%, #3a0000, #120000 65%, #000000);
   box-shadow: 0 0 38px rgba(255, 0, 0, 0.88), inset 0 0 22px rgba(255, 0, 0, 0.5);
-  animation: speakOrb 0.45s infinite alternate ease-in-out;
+  animation: speakOrb 0.45s infinite alternate ease-in-out, jarvisWaveMorph 2.0s infinite ease-in-out;
+}
+
+@keyframes jarvisWaveMorph {
+  0%, 100% { border-radius: 56% 44% 58% 42% / 44% 56% 42% 58%; }
+  25% { border-radius: 44% 56% 46% 54% / 58% 42% 56% 44%; }
+  50% { border-radius: 58% 42% 44% 56% / 46% 58% 42% 54%; }
+  75% { border-radius: 42% 58% 54% 46% / 54% 44% 58% 42%; }
 }
 
 @keyframes idleBreath {

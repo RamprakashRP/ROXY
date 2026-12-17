@@ -88,7 +88,7 @@ _CMD_WAKE_PREFIX_RE = re.compile(
     r"^(?:(?:hey|ok|okay|hi)\s+roxy[,:\s]+|roxy[,:\s]+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+|just\s+)*",
     re.IGNORECASE,
 )
-_CMD_POLITE_SUFFIX_RE = re.compile(r"(?:\s+(?:please|right\s+now|now))?[.!?,\s]+$", re.IGNORECASE)
+_CMD_POLITE_SUFFIX_RE = re.compile(r"(?:\s+(?:please|right\s+now|now))?[.!?,\s]*$", re.IGNORECASE)
 _TV_PLAY_MEDIA_RE = re.compile(
     r"^\s*(?:please\s+)?(?:play|watch|stream|listen\s+to)\s+(.+?)(?:\s+(?:on|from|in)\s+([A-Za-z0-9.+_' -]{2,40}?))?\s+(?:on|in)\s+(?:the\s+)?tv\s*[!.]*\s*$",
     re.IGNORECASE,
@@ -107,6 +107,10 @@ _MOBILE_VOLUME_RE = re.compile(
 )
 _MOBILE_HARDWARE_RE = re.compile(
     r"^\s*(?:please\s+)?(?:(?:turn|switch)\s+(on|off)\s+(?:the\s+)?(flashlight|torch|do\s+not\s+disturb|dnd)|(?:(flashlight|torch|do\s+not\s+disturb|dnd)\s+(on|off))|(?:(increase|raise|turn\s+up|brightness\s+up|reduce|decrease|lower|dim|turn\s+down|brightness\s+down)\s+(?:the\s+)?(?:screen\s+brightness|brightness|screen))|(?:set\s+(?:the\s+)?(?:screen\s+)?brightness\s+(?:to\s+)?(\d{1,3})\s*%?)|(?:(pause|play|resume)\s+(?:the\s+)?(?:music|media|song|playback))|(?:(next|skip|previous)\s+(?:song|track)))(?:\s+on\s+(?:my\s+)?(phone|s26(?:\s+ultra)?|tablet|tab(?:\s+s12)?))?\s*[!.]*\s*$",
+    re.IGNORECASE,
+)
+_MOBILE_WAKE_WORD_RE = re.compile(
+    r"^\s*(?:(?:turn|switch)\s+(on|off)|enable|disable|activate|deactivate)\s+(?:(?:the\s+)?(?:always[- ]on\s+)?(?:hey\s+roxy(?:\s+wake\s+word)?|wake\s*word(?:\s+listening)?))(?:\s+on\s+(?:my\s+)?(phone|s26(?:\s+ultra)?|tablet|tab(?:\s+s12)?))?\s*[!.]*\s*$",
     re.IGNORECASE,
 )
 _ALARM_REMINDER_RE = re.compile(
@@ -574,6 +578,28 @@ class LocalTier0Handler:
                     return LocalTier0Match(
                         reply_text=f"Done — {desc}, {persona.honorific}.",
                         handler_name="local_mobile_hardware",
+                        tool_results=[res],
+                    )
+
+            if wake_match := _MOBILE_WAKE_WORD_RE.match(cmd_text):
+                raw_dev = (wake_match.group(2) or "").strip().lower()
+                lower_cmd = cmd_text.lower()
+                turn_on = (wake_match.group(1) or "").lower() == "on" or lower_cmd.startswith(("enable", "activate"))
+                wake_args: dict[str, object] = {
+                    "action": "wake_word_on" if turn_on else "wake_word_off",
+                }
+                if raw_dev:
+                    wake_args["target_device"] = "tablet" if "tab" in raw_dev else "phone"
+                res = registry.invoke("mobile_os_action", wake_args, context)
+                if res.status == "executed":
+                    state_msg = (
+                        "Hey ROXY wake word is now ON while screen is awake or charging"
+                        if turn_on
+                        else "Hey ROXY wake word paused"
+                    )
+                    return LocalTier0Match(
+                        reply_text=f"{state_msg}, {persona.honorific}.",
+                        handler_name="local_mobile_wake_word",
                         tool_results=[res],
                     )
 
