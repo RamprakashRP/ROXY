@@ -1,6 +1,6 @@
 # ROXY — Android Companion Wrapper (TWA) & Quick Triggers Guide
 
-This guide covers **Module 13** for your **Samsung Galaxy S26 Ultra** and **Samsung Galaxy Tab S11/S12 Ultra**.
+This guide covers **Module 13** for your **Samsung Galaxy S26 Ultra** and **Samsung Galaxy Tab S12 Ultra**.
 
 ---
 

@@ -4,6 +4,12 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [UI & Profile Correction — Samsung Galaxy Tab S12 Ultra] — 2026-12-16
+### Added / Changed
+- Updated tablet device detection in `src/roxy/ui/app.js` (`detectDevicePreset` using `navigator.maxTouchPoints > 1 && width >= 768` so large tablets running in Desktop UA mode auto-preset `tab-s12-ultra-web` instead of `omen16-web`), updated UI label in `src/roxy/ui/index.html`, bumped `sw.js` to `v5`, updated local `data/roxy_memory.db` (`Samsung Galaxy Tab S12 Ultra`), and cleaned `S11/S12` references in docs.
+
+---
+
 ## [Module 11.1 Live Milestone — `https://roxy.ramprakashraja.dev`] — 2026-12-16
 ### Added / Changed
 - Completed live Azure `Standard_B2pts_v2` ARM64 (`40.85.221.109`) + Caddy Let's Encrypt HTTPS/WSS deployment mapped to `https://roxy.ramprakashraja.dev` via Name.com `A` record, seeded `roxy_memory.db` into `roxy_data`, and verified live `GET /health` (`200 ok`) and `GET /ui/` (`200`). Marked `11.1` `[x]` in `docs/MODULES_ROADMAP.md`.

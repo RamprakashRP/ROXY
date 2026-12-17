@@ -814,7 +814,7 @@ kbd {
   animation: msgPop 0.2s ease both;
 }
 
-/* Tablet Layout (Galaxy Tab S11/S12 Ultra) */
+/* Tablet Layout (Galaxy Tab S12 Ultra) */
 @media (max-width: 1159px) {
   .workspace { grid-template-columns: 190px minmax(0, 1fr); }
   .context-drawer { display: none; }

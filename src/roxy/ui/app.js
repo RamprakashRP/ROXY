@@ -934,11 +934,12 @@ function renderMemories(memories) {
 function detectDevicePreset() {
   const ua = navigator.userAgent.toLowerCase();
   const w = window.innerWidth;
+  const isTouch = navigator.maxTouchPoints > 1;
   if (ua.includes("android") && w < 768) {
     return { id: "s26-ultra-web", type: "samsung-s26-ultra", name: "Samsung S26 Ultra Web" };
   }
-  if (ua.includes("android") || (ua.includes("ipad") && w >= 768)) {
-    return { id: "tab-ultra-web", type: "samsung-tab-ultra", name: "Galaxy Tab Ultra Web" };
+  if (ua.includes("android") || (isTouch && w >= 768) || (ua.includes("ipad") && w >= 768)) {
+    return { id: "tab-s12-ultra-web", type: "samsung-tab-ultra", name: "Galaxy Tab S12 Ultra Web" };
   }
   return { id: "omen16-web", type: "windows-laptop", name: "HP OMEN 16 Web" };
 }
