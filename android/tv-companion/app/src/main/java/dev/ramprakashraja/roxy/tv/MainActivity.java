@@ -65,7 +65,7 @@ public class MainActivity extends Activity {
         saveConnectBtn.setOnClickListener(v -> saveTokenAndStartService());
         accessibilityBtn.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         testVolUpBtn.setOnClickListener(v -> TvCommandExecutor.execute(this, "volume_up"));
-        testMuteBtn.setOnClickListener(v -> TvCommandExecutor.execute(this, "mute"));
+        testMuteBtn.setOnClickListener(v -> TvCommandExecutor.execute(this, "mute_toggle"));
         testHomeBtn.setOnClickListener(v -> TvCommandExecutor.execute(this, "home"));
 
         if (!RoxyConfig.getDeviceToken(this).isEmpty()) {

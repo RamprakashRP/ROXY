@@ -19,18 +19,29 @@ logger = logging.getLogger(__name__)
 
 # Android KeyEvent codes for Google Android TV over ADB
 ADB_KEYEVENTS: dict[str, int] = {
-    "on": 224,          # KEYCODE_WAKEUP
-    "off": 223,         # KEYCODE_SLEEP
-    "play": 126,        # KEYCODE_MEDIA_PLAY
-    "pause": 127,       # KEYCODE_MEDIA_PAUSE
-    "play_pause": 85,   # KEYCODE_MEDIA_PLAY_PAUSE
-    "mute": 164,        # KEYCODE_VOLUME_MUTE
-    "unmute": 164,      # KEYCODE_VOLUME_MUTE (toggle)
-    "volume_up": 24,    # KEYCODE_VOLUME_UP
-    "volume_down": 25,  # KEYCODE_VOLUME_DOWN
-    "home": 3,          # KEYCODE_HOME
-    "back": 4,          # KEYCODE_BACK
+    "on": 224,            # KEYCODE_WAKEUP
+    "off": 223,           # KEYCODE_SLEEP
+    "play": 126,          # KEYCODE_MEDIA_PLAY
+    "pause": 127,         # KEYCODE_MEDIA_PAUSE
+    "play_pause": 85,     # KEYCODE_MEDIA_PLAY_PAUSE
+    "rewind": 89,         # KEYCODE_MEDIA_REWIND
+    "fast_forward": 90,   # KEYCODE_MEDIA_FAST_FORWARD
+    "mute": 164,          # KEYCODE_VOLUME_MUTE
+    "unmute": 164,        # KEYCODE_VOLUME_MUTE (toggle)
+    "mute_toggle": 164,   # KEYCODE_VOLUME_MUTE (toggle)
+    "volume_up": 24,      # KEYCODE_VOLUME_UP
+    "volume_down": 25,    # KEYCODE_VOLUME_DOWN
+    "home": 3,            # KEYCODE_HOME
+    "back": 4,            # KEYCODE_BACK
+    "up": 19,             # KEYCODE_DPAD_UP
+    "down": 20,           # KEYCODE_DPAD_DOWN
+    "left": 21,           # KEYCODE_DPAD_LEFT
+    "right": 22,          # KEYCODE_DPAD_RIGHT
+    "select": 23,         # KEYCODE_DPAD_CENTER
+    "settings": 176,      # KEYCODE_SETTINGS
 }
+
+ALLOWED_TV_COMMANDS: frozenset[str] = frozenset(ADB_KEYEVENTS.keys()) | {"open_app", "play_media"}
 
 _MAC_HEX_RE = re.compile(r"^[0-9a-fA-F]{12}$")
 

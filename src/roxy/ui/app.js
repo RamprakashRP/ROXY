@@ -1187,15 +1187,120 @@ function wireEvents() {
     }
   });
 
+  const FAV_APPS_STORAGE_KEY = "roxy_tv_favorite_apps";
+  const DEFAULT_FAV_APPS = ["YouTube", "Netflix", "Spotify"];
+
+  function loadFavApps() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(FAV_APPS_STORAGE_KEY) || "null");
+      if (Array.isArray(parsed) && parsed.length === 3) {
+        return parsed.map((item, idx) => (String(item || "").trim() || DEFAULT_FAV_APPS[idx]));
+      }
+    } catch {
+      // ignore malformed storage
+    }
+    return [...DEFAULT_FAV_APPS];
+  }
+
+  async function sendTvAction(payload) {
+    const res = await apiFetch("/v1/ui/tv", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    const detail = res.query
+      ? `${res.query}${res.app ? ` on ${res.app}` : ""}`
+      : res.app || res.command;
+    showToast(`TV: ${detail}`);
+    return res;
+  }
+
+  function renderFavApps() {
+    const container = $("remote-fav-apps");
+    if (!container) return;
+    const apps = loadFavApps();
+    container.innerHTML = "";
+    apps.forEach((appLabel, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "r-btn r-fav-btn";
+      btn.textContent = appLabel;
+      btn.title = `Open ${appLabel} on Google TV`;
+      btn.addEventListener("click", async () => {
+        try {
+          await sendTvAction({ command: "open_app", app: appLabel });
+        } catch (err) {
+          showToast(err.message);
+        }
+      });
+      container.appendChild(btn);
+      const input = $(`fav-app-${idx}`);
+      if (input) input.value = appLabel;
+    });
+  }
+
+  renderFavApps();
+
+  const editFavBtn = $("edit-fav-apps-btn");
+  const favEditor = $("fav-apps-editor");
+  if (editFavBtn && favEditor) {
+    editFavBtn.addEventListener("click", () => {
+      favEditor.classList.toggle("hidden");
+    });
+    favEditor.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const updated = [0, 1, 2].map((i) => {
+        const val = ($("fav-app-" + i)?.value || "").trim();
+        return val || DEFAULT_FAV_APPS[i];
+      });
+      localStorage.setItem(FAV_APPS_STORAGE_KEY, JSON.stringify(updated));
+      renderFavApps();
+      favEditor.classList.add("hidden");
+      showToast("Saved 3 favorite TV apps.");
+    });
+  }
+
+  const tvMediaForm = $("tv-media-form");
+  const tvOpenAppBtn = $("tv-open-app-btn");
+  if (tvMediaForm) {
+    tvMediaForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const app = ($("tv-media-app")?.value || "").trim() || null;
+        const query = ($("tv-media-query")?.value || "").trim();
+        if (!query && !app) {
+          showToast("Enter an app name or a movie/series/song title.");
+          return;
+        }
+        if (query) {
+          await sendTvAction({ command: "play_media", app, query });
+        } else {
+          await sendTvAction({ command: "open_app", app });
+        }
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  }
+  if (tvOpenAppBtn) {
+    tvOpenAppBtn.addEventListener("click", async () => {
+      try {
+        const app = ($("tv-media-app")?.value || "").trim();
+        if (!app) {
+          showToast("Enter an app name first (e.g., YouTube, Netflix, Spotify).");
+          return;
+        }
+        await sendTvAction({ command: "open_app", app });
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  }
+
   document.querySelectorAll(".tv-btn").forEach((btn) => {
     btn.addEventListener("click", async () => {
       try {
         const cmd = btn.dataset.tv;
-        const res = await apiFetch("/v1/ui/tv", {
-          method: "POST",
-          body: JSON.stringify({ command: cmd }),
-        });
-        showToast(`TV command queued: ${res.command}`);
+        await sendTvAction({ command: cmd });
       } catch (err) {
         showToast(err.message);
       }

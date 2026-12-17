@@ -152,7 +152,7 @@ public class RoxyTvService extends Service {
                             if (inner != null) {
                                 String cmd = inner.optString("command", "");
                                 if (!cmd.isEmpty()) {
-                                    String result = TvCommandExecutor.execute(RoxyTvService.this, cmd);
+                                    String result = TvCommandExecutor.execute(RoxyTvService.this, cmd, inner);
                                     updateStatus("Executed queued '" + cmd + "': " + result);
                                 }
                             }
@@ -174,7 +174,7 @@ public class RoxyTvService extends Service {
                 JSONObject payload = wrapper != null ? wrapper.optJSONObject("payload") : null;
                 String cmd = payload != null ? payload.optString("command", "") : "";
                 if (!cmd.isEmpty()) {
-                    String result = TvCommandExecutor.execute(this, cmd);
+                    String result = TvCommandExecutor.execute(this, cmd, payload);
                     updateStatus("Last command '" + cmd + "' -> " + result);
                 }
             } else if ("proactive_push".equals(type)) {

@@ -4,6 +4,7 @@ from datetime import datetime
 from typing import Any
 
 from roxy.brain.tools import ActionTier, ToolContext, ToolDefinition, ToolRegistry
+from roxy.clients.android_tv import ALLOWED_TV_COMMANDS
 from roxy.tasks.scheduler import build_daily_briefing
 from roxy.tasks.store import parse_natural_trigger_time
 from roxy.tasks.web_deals import compare_unit_prices
@@ -260,32 +261,32 @@ def _control_tv(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
     if context.tasks is None:
         raise RuntimeError("DailyTaskStore is not attached")
     action = str(args.get("action", "")).strip().lower()
-    valid = {
-        "on",
-        "off",
-        "play",
-        "pause",
-        "play_pause",
-        "mute",
-        "unmute",
-        "volume_up",
-        "volume_down",
-        "home",
-        "back",
-    }
-    if action not in valid:
-        raise ValueError(f"Unsupported TV action '{action}'. Valid: {sorted(valid)}")
+    if action not in ALLOWED_TV_COMMANDS:
+        raise ValueError(f"Unsupported TV action '{action}'. Valid: {sorted(ALLOWED_TV_COMMANDS)}")
+    app_name = str(args.get("app", "") or "").strip() or None
+    media_query = str(args.get("query", "") or "").strip() or None
+    if action == "open_app" and not app_name:
+        raise ValueError("TV action 'open_app' requires an 'app' name (e.g., youtube, netflix, spotify).")
+    if action == "play_media" and not media_query:
+        raise ValueError("TV action 'play_media' requires a 'query' (movie, series, video, or song name).")
     action_type = "tv_power" if action in {"on", "off"} else "tv_media"
+    payload: dict[str, Any] = {"command": action, "room": context.room or "bedroom"}
+    if app_name is not None:
+        payload["app"] = app_name
+    if media_query is not None:
+        payload["query"] = media_query
     rec = context.tasks.queue_device_action(
         action_type=action_type,
         target_device_type="google-android-tv",
-        payload={"command": action, "room": context.room or "bedroom"},
+        payload=payload,
     )
     return {
         "queued": True,
         "action_id": rec.action_id,
         "action_type": rec.action_type,
         "command": action,
+        "app": app_name,
+        "query": media_query,
         "target_device": "google-android-tv",
     }
 
@@ -678,14 +679,29 @@ def create_default_tool_registry() -> ToolRegistry:
     registry.register(
         ToolDefinition(
             name="control_tv",
-            description="Control the bedroom Google Android TV (on, off, play, pause, play_pause, mute, unmute, volume_up, volume_down, home, back).",
+            description=(
+                "Control the bedroom Google TV Streamer 4K: power, volume, navigation, opening TV apps "
+                "(YouTube, Netflix, Spotify, Prime Video, etc.), and playing movies, series, videos, or songs."
+            ),
             parameters_schema={
                 "type": "object",
                 "properties": {
                     "action": {
                         "type": "string",
-                        "description": "One of: on, off, play, pause, play_pause, mute, unmute, volume_up, volume_down, home, back",
-                    }
+                        "description": (
+                            "One of: on, off, play, pause, play_pause, rewind, fast_forward, "
+                            "mute, unmute, mute_toggle, volume_up, volume_down, home, back, "
+                            "up, down, left, right, select, settings, open_app, play_media"
+                        ),
+                    },
+                    "app": {
+                        "type": "string",
+                        "description": "Target TV app name for open_app or play_media (e.g. youtube, netflix, spotify, prime_video, stremio, cloudstream)",
+                    },
+                    "query": {
+                        "type": "string",
+                        "description": "Movie, series, video, or song search query for play_media",
+                    },
                 },
                 "required": ["action"],
             },

@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from roxy.brain.engine import RoxyBrain
 from roxy.brain.persona import FlirtLevel, ResponseMode
+from roxy.clients.android_tv import ALLOWED_TV_COMMANDS
 from roxy.gateway.connections import ConnectionManager
 from roxy.gateway.registry import AuthenticatedDevice, DeviceRegistryStore
 from roxy.tasks.scheduler import build_daily_briefing
@@ -23,10 +24,6 @@ mimetypes.add_type("application/manifest+json", ".webmanifest")
 mimetypes.add_type("image/svg+xml", ".svg")
 
 UI_DIR = Path(__file__).resolve().parent.parent / "ui"
-
-ALLOWED_TV_COMMANDS = frozenset(
-    {"on", "off", "play", "pause", "play_pause", "mute", "unmute", "volume_up", "volume_down", "home", "back"}
-)
 
 
 class PersonaUpdateRequest(BaseModel):
@@ -61,6 +58,8 @@ class TVCommandRequest(BaseModel):
 
     command: str = Field(..., min_length=1, max_length=32)
     room: str | None = Field(default=None, max_length=64)
+    app: str | None = Field(default=None, max_length=120)
+    query: str | None = Field(default=None, max_length=200)
 
 
 def _safe_profile_view(brain: RoxyBrain) -> dict[str, Any]:
@@ -259,11 +258,22 @@ def register_ui_routes(
                 status_code=400,
                 detail=f"Unsupported TV command '{cmd}'. Allowed: {sorted(ALLOWED_TV_COMMANDS)}",
             )
+        app_name = req.app.strip() if req.app and req.app.strip() else None
+        media_query = req.query.strip() if req.query and req.query.strip() else None
+        if cmd == "open_app" and not app_name:
+            raise HTTPException(status_code=400, detail="TV 'open_app' command requires non-empty 'app'.")
+        if cmd == "play_media" and not media_query:
+            raise HTTPException(status_code=400, detail="TV 'play_media' command requires non-empty 'query'.")
         action_type = "tv_power" if cmd in {"on", "off"} else "tv_media"
+        payload: dict[str, Any] = {"command": cmd, "room": req.room or device.room or "bedroom"}
+        if app_name is not None:
+            payload["app"] = app_name
+        if media_query is not None:
+            payload["query"] = media_query
         rec = roxy_brain.tasks.queue_device_action(
             action_type=action_type,
             target_device_type="google-android-tv",
-            payload={"command": cmd, "room": req.room or device.room or "bedroom"},
+            payload=payload,
         )
         ws_dispatcher = getattr(app.state, "dispatch_tv_actions_ws", None)
         if ws_dispatcher is not None:
@@ -273,6 +283,8 @@ def register_ui_routes(
             "action_id": rec.action_id,
             "action_type": rec.action_type,
             "command": cmd,
+            "app": app_name,
+            "query": media_query,
         }
 
     @app.get("/v1/ui/memories")

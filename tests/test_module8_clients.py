@@ -437,3 +437,76 @@ def test_websocket_tv_action_instant_dispatch_and_reconnect_flush() -> None:
         assert rem.json() == []
 
     brain.memory.store.close()
+
+
+def test_tv_remote_navigation_settings_open_app_and_play_media() -> None:
+    client, brain, admin = _setup_app()
+    t_tv = _reg(client, admin, "streamer-4k", "google-android-tv")
+    t_phone = _reg(client, admin, "s26-remote", "samsung-s26-ultra")
+
+    # 1. UI endpoints: mute_toggle, settings, D-pad, open_app, play_media + validation checks
+    assert client.post(
+        "/v1/ui/tv",
+        headers={"Authorization": f"Bearer {t_phone}"},
+        json={"command": "open_app"},
+    ).status_code == 400
+    assert client.post(
+        "/v1/ui/tv",
+        headers={"Authorization": f"Bearer {t_phone}"},
+        json={"command": "play_media"},
+    ).status_code == 400
+
+    for body in (
+        {"command": "mute_toggle"},
+        {"command": "settings"},
+        {"command": "up"},
+        {"command": "select"},
+        {"command": "open_app", "app": "YouTube"},
+        {"command": "play_media", "app": "Spotify", "query": "Blinding Lights"},
+    ):
+        res = client.post(
+            "/v1/ui/tv",
+            headers={"Authorization": f"Bearer {t_phone}"},
+            json=body,
+        )
+        assert res.status_code == 200
+
+    # 2. Tier 0 natural language commands: open app, open settings, play media
+    for phrase in (
+        "open netflix on tv",
+        "open tv settings",
+        "play Stranger Things on netflix on tv",
+        "press ok on tv",
+    ):
+        chat_res = client.post(
+            "/v1/chat",
+            headers={"Authorization": f"Bearer {t_phone}"},
+            json={"text": phrase, "device_id": "s26-remote", "device_type": "samsung-s26-ultra", "room": "bedroom"},
+        )
+        assert chat_res.status_code == 200
+        assert chat_res.json()["route_tier"] == "local"
+
+    actions = client.get(
+        "/v1/devices/google-android-tv/actions",
+        headers={"Authorization": f"Bearer {t_tv}"},
+    ).json()
+    assert [a["payload"]["command"] for a in actions] == [
+        "mute_toggle",
+        "settings",
+        "up",
+        "select",
+        "open_app",
+        "play_media",
+        "open_app",
+        "settings",
+        "play_media",
+        "select",
+    ]
+    assert actions[4]["payload"]["app"] == "YouTube"
+    assert actions[5]["payload"]["app"] == "Spotify"
+    assert actions[5]["payload"]["query"] == "Blinding Lights"
+    assert actions[6]["payload"]["app"] == "netflix"
+    assert actions[8]["payload"]["app"] == "netflix"
+    assert actions[8]["payload"]["query"] == "Stranger Things"
+
+    brain.memory.store.close()

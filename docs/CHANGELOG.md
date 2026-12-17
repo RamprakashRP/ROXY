@@ -4,6 +4,14 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Physical TV Remote UI, Mute Toggle Fix, App & Media Launching] — 2026-12-17
+### Added / Changed
+- **Fixed Mute/Unmute Toggle:** Added `mute_toggle` command (`AudioManager.isStreamMute` toggle inside `TvCommandExecutor.java`) and updated all UI Mute buttons (`src/roxy/ui/index.html`, `android/tv-companion/.../MainActivity.java`) so pressing Mute again unmutes cleanly.
+- **Physical TV Remote Graphic (`src/roxy/ui/`):** Replaced flat buttons in the **Devices** view with a sculpted Black + Crimson TV remote (`On`, `Settings`, `Off`, circular D-Pad `Up`/`Down`/`Left`/`Right`/`OK`, `Back`/`Home`/`Mute`, `Vol +/-` rocker, `Rew`/`Play-Pause`/`Fwd`, plus **3 customizable Favorite App buttons** persisted in `localStorage` and a **Play/Search Media or Open App** bar); bumped `sw.js` to `v7`.
+- **Android TV App & Media Launch (`TvCommandExecutor.java` + `builtin_tools.py` + `local_tier0.py`):** Added `QUERY_ALL_PACKAGES` + `<queries>` visibility, dynamic installed-app label resolution, D-Pad Android 13+ `AccessibilityService` global actions (`GLOBAL_ACTION_DPAD_*`), `Settings.ACTION_SETTINGS`, `open_app`, and `play_media` (YouTube, Spotify, Netflix, and generic `MEDIA_PLAY_FROM_SEARCH` / search fallbacks), verified by `test_module8_clients.py`.
+
+---
+
 ## [Live Verification — Google TV Streamer 4K Connected (`streamer-4k`)] — 2026-12-17
 ### Added / Changed
 - Verified `streamer-4k` (standalone Android TV APK) connected live via WebSocket alongside `omen16-web`, `s26-ultra-web`, and `tab-s12-ultra-web` (`registered_devices_count: 4` on `https://roxy.ramprakashraja.dev/health`) and updated `11.4` progress in [docs/MODULES_ROADMAP.md](MODULES_ROADMAP.md).

@@ -115,7 +115,7 @@
         <button type="button" class="btn chip tv-btn" data-tv="on">Power On</button>
         <button type="button" class="btn chip tv-btn" data-tv="off">Off</button>
         <button type="button" class="btn chip tv-btn" data-tv="play_pause">Play/Pause</button>
-        <button type="button" class="btn chip tv-btn" data-tv="mute">Mute</button>
+        <button type="button" class="btn chip tv-btn" data-tv="mute_toggle">Mute</button>
         <button type="button" class="btn chip tv-btn" data-tv="volume_down">Vol -</button>
         <button type="button" class="btn chip tv-btn" data-tv="volume_up">Vol +</button>
       </div>
@@ -342,18 +342,73 @@
         <section id="view-devices" class="view panel-scroll">
           <div class="panel-grid">
             <article class="card glass">
-              <h3>Bedroom Google Android TV</h3>
-              <p class="muted small">Queues safe allowlisted ADB commands via Module 8 TV Adapter.</p>
-              <div class="tv-grid">
-                <button type="button" class="btn primary tv-btn" data-tv="on">TV On</button>
-                <button type="button" class="btn danger tv-btn" data-tv="off">TV Off</button>
-                <button type="button" class="btn chip tv-btn" data-tv="play_pause">Play / Pause</button>
-                <button type="button" class="btn chip tv-btn" data-tv="mute">Mute</button>
-                <button type="button" class="btn chip tv-btn" data-tv="volume_down">Vol -</button>
-                <button type="button" class="btn chip tv-btn" data-tv="volume_up">Vol +</button>
-                <button type="button" class="btn chip tv-btn" data-tv="home">Home</button>
-                <button type="button" class="btn chip tv-btn" data-tv="back">Back</button>
+              <div class="card-head">
+                <h3>Google TV Streamer Remote</h3>
+                <button id="edit-fav-apps-btn" type="button" class="btn chip">Edit 3 Apps</button>
               </div>
+              <div class="tv-remote-wrap">
+                <div class="tv-remote" role="region" aria-label="Google TV Streamer Remote">
+                  <div class="remote-led" title="ROXY WSS Link"><span></span></div>
+                  <div class="remote-brand">ROXY // STREAMER 4K</div>
+
+                  <div class="remote-top-row">
+                    <button type="button" class="r-btn r-circle r-power-on tv-btn" data-tv="on" title="Wake Streamer">⏻</button>
+                    <button type="button" class="r-btn r-circle tv-btn" data-tv="settings" title="Open TV Settings">⚙</button>
+                    <button type="button" class="r-btn r-circle r-power-off tv-btn" data-tv="off" title="Sleep Streamer">⏾</button>
+                  </div>
+
+                  <div class="remote-dpad">
+                    <button type="button" class="r-btn dpad-up tv-btn" data-tv="up" title="Up">▲</button>
+                    <button type="button" class="r-btn dpad-left tv-btn" data-tv="left" title="Left">◀</button>
+                    <button type="button" class="r-btn dpad-ok tv-btn" data-tv="select" title="Select / OK">OK</button>
+                    <button type="button" class="r-btn dpad-right tv-btn" data-tv="right" title="Right">▶</button>
+                    <button type="button" class="r-btn dpad-down tv-btn" data-tv="down" title="Down">▼</button>
+                  </div>
+
+                  <div class="remote-nav-row">
+                    <button type="button" class="r-btn r-pill tv-btn" data-tv="back" title="Back">↩ Back</button>
+                    <button type="button" class="r-btn r-pill r-home tv-btn" data-tv="home" title="Home">⌂ Home</button>
+                    <button type="button" class="r-btn r-pill tv-btn" data-tv="mute_toggle" title="Mute / Unmute">🔇 Mute</button>
+                  </div>
+
+                  <div class="remote-media-row">
+                    <div class="vol-rocker">
+                      <button type="button" class="r-btn rocker-top tv-btn" data-tv="volume_up" title="Volume Up">+</button>
+                      <span class="rocker-label">VOL</span>
+                      <button type="button" class="r-btn rocker-bottom tv-btn" data-tv="volume_down" title="Volume Down">−</button>
+                    </div>
+                    <div class="transport-cluster">
+                      <button type="button" class="r-btn r-mini tv-btn" data-tv="rewind" title="Rewind">⏪</button>
+                      <button type="button" class="r-btn r-play tv-btn" data-tv="play_pause" title="Play / Pause">⏯</button>
+                      <button type="button" class="r-btn r-mini tv-btn" data-tv="fast_forward" title="Fast Forward">⏩</button>
+                    </div>
+                  </div>
+
+                  <div id="remote-fav-apps" class="remote-fav-apps"></div>
+                </div>
+              </div>
+
+              <form id="fav-apps-editor" class="stack-form fav-editor hidden">
+                <p class="muted small">Customize your 3 remote app buttons (package or app name):</p>
+                <div class="grid-3">
+                  <input id="fav-app-0" type="text" placeholder="YouTube" />
+                  <input id="fav-app-1" type="text" placeholder="Netflix" />
+                  <input id="fav-app-2" type="text" placeholder="Spotify" />
+                </div>
+                <button type="submit" class="btn primary">Save Favorite Apps</button>
+              </form>
+
+              <div class="divider" style="margin: 14px 0;"></div>
+              <form id="tv-media-form" class="stack-form">
+                <div class="grid-2">
+                  <input id="tv-media-app" type="text" placeholder="App (e.g. YouTube, Netflix, Spotify)" />
+                  <input id="tv-media-query" type="text" placeholder="Movie, series, or song (optional)" />
+                </div>
+                <div style="display:flex;gap:8px;">
+                  <button type="submit" class="btn primary" style="flex:1;">Play / Search on TV</button>
+                  <button id="tv-open-app-btn" type="button" class="btn chip">Open App</button>
+                </div>
+              </form>
             </article>
 
             <article class="card glass">
@@ -444,7 +499,7 @@
             <button type="button" class="btn chip tv-btn" data-tv="on">On</button>
             <button type="button" class="btn chip tv-btn" data-tv="off">Off</button>
             <button type="button" class="btn chip tv-btn" data-tv="play_pause">⏯</button>
-            <button type="button" class="btn chip tv-btn" data-tv="mute">🔇</button>
+            <button type="button" class="btn chip tv-btn" data-tv="mute_toggle">🔇</button>
           </div>
         </div>
 

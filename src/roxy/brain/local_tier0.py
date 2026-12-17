@@ -73,7 +73,15 @@ _TV_POWER_RE = re.compile(
     re.IGNORECASE,
 )
 _TV_MEDIA_RE = re.compile(
-    r"^\s*(?:(?:please\s+)?(pause|play|play\s+pause|mute|unmute)\s+(?:the\s+)?tv|(volume\s+up|volume\s+down)\s+(?:on\s+(?:the\s+)?tv)|(?:go\s+|press\s+)?(home|back)\s+(?:on\s+(?:the\s+)?)?tv|tv\s+(home|back|mute|unmute|pause|play))\s*[!.]*\s*$",
+    r"^\s*(?:(?:please\s+)?(pause|play|play\s+pause|mute|unmute|rewind|fast\s+forward)\s+(?:the\s+)?tv|(volume\s+up|volume\s+down)\s+(?:on\s+(?:the\s+)?tv)|(?:go\s+|press\s+)?(home|back|up|down|left|right|select|ok)\s+(?:on\s+(?:the\s+)?)?tv|tv\s+(home|back|mute|unmute|pause|play|settings|up|down|left|right|select|ok|rewind|fast\s+forward)|(?:open\s+)(?:the\s+)?tv\s+(settings)|(?:open\s+)(settings)\s+on\s+(?:the\s+)?tv)\s*[!.]*\s*$",
+    re.IGNORECASE,
+)
+_TV_OPEN_APP_RE = re.compile(
+    r"^\s*(?:please\s+)?(?:open|launch|start)\s+([A-Za-z0-9.+_' -]{2,40}?)\s+(?:on|in)\s+(?:the\s+)?tv\s*[!.]*\s*$",
+    re.IGNORECASE,
+)
+_TV_PLAY_MEDIA_RE = re.compile(
+    r"^\s*(?:please\s+)?(?:play|watch|stream|listen\s+to)\s+(.+?)(?:\s+(?:on|from|in)\s+([A-Za-z0-9.+_' -]{2,40}?))?\s+(?:on|in)\s+(?:the\s+)?tv\s*[!.]*\s*$",
     re.IGNORECASE,
 )
 _ALARM_REMINDER_RE = re.compile(
@@ -369,13 +377,44 @@ class LocalTier0Handler:
 
             if media_match := _TV_MEDIA_RE.match(cleaned):
                 raw_cmd = next(g for g in media_match.groups() if g).lower()
-                action = raw_cmd.replace(" ", "_")
+                action = "select" if raw_cmd == "ok" else raw_cmd.replace(" ", "_")
                 res = registry.invoke("control_tv", {"action": action}, context)
                 if res.status == "executed":
                     reply = f"Done—queued TV {action.replace('_', ' ')}, {persona.honorific}."
                     return LocalTier0Match(
                         reply_text=reply,
                         handler_name="local_tv_media",
+                        tool_results=[res],
+                    )
+
+            if app_match := _TV_OPEN_APP_RE.match(cleaned):
+                app_name = app_match.group(1).strip()
+                if app_name.lower() == "settings":
+                    res = registry.invoke("control_tv", {"action": "settings"}, context)
+                    reply = f"Opening Settings on your Google TV, {persona.honorific}."
+                else:
+                    res = registry.invoke("control_tv", {"action": "open_app", "app": app_name}, context)
+                    reply = f"Opening {app_name} on your Google TV, {persona.honorific}."
+                if res.status == "executed":
+                    return LocalTier0Match(
+                        reply_text=reply,
+                        handler_name="local_tv_open_app",
+                        tool_results=[res],
+                    )
+
+            if play_match := _TV_PLAY_MEDIA_RE.match(cleaned):
+                media_query = play_match.group(1).strip()
+                app_name = (play_match.group(2) or "").strip() or None
+                tool_args: dict[str, str] = {"action": "play_media", "query": media_query}
+                if app_name is not None:
+                    tool_args["app"] = app_name
+                res = registry.invoke("control_tv", tool_args, context)
+                if res.status == "executed":
+                    via = f" on {app_name}" if app_name else ""
+                    reply = f"Playing '{media_query}'{via} on your Google TV, {persona.honorific}."
+                    return LocalTier0Match(
+                        reply_text=reply,
+                        handler_name="local_tv_play_media",
                         tool_results=[res],
                     )
 
