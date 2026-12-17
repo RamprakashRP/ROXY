@@ -100,6 +100,10 @@ def test_companion_config_pwa_shortcuts_and_twa_manifest() -> None:
     assert "/ui/?action=listen" in urls
     assert "/ui/?action=hud" in urls
     assert "/ui/?action=briefing" in urls
+    icon_sizes = {ic["sizes"] for ic in manifest.get("icons", [])}
+    assert {"192x192", "512x512"}.issubset(icon_sizes)
+    assert client.get("/ui/icon-192.png").status_code == 200
+    assert client.get("/ui/icon-512.png").status_code == 200
 
     js = client.get("/ui/app.js").text
     assert "handleLaunchAction" in js

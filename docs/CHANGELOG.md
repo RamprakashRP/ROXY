@@ -4,6 +4,12 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [PWA Fix — Samsung Internet PNG Icons] — 2026-12-16
+### Added / Changed
+- Generated `src/roxy/ui/icon-192.png` and `src/roxy/ui/icon-512.png`, added them to `src/roxy/ui/manifest.webmanifest`, `index.html`, and `sw.js` (`v6`) so **Samsung Internet Browser** on Galaxy S26 Ultra generates a standalone WebAPK cleanly, and verified icon serving in `tests/test_module13_android.py`.
+
+---
+
 ## [UI & Profile Correction — Samsung Galaxy Tab S12 Ultra] — 2026-12-16
 ### Added / Changed
 - Updated tablet device detection in `src/roxy/ui/app.js` (`detectDevicePreset` using `navigator.maxTouchPoints > 1 && width >= 768` so large tablets running in Desktop UA mode auto-preset `tab-s12-ultra-web` instead of `omen16-web`), updated UI label in `src/roxy/ui/index.html`, bumped `sw.js` to `v5`, updated local `data/roxy_memory.db` (`Samsung Galaxy Tab S12 Ultra`), and cleaned `S11/S12` references in docs.
