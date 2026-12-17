@@ -141,8 +141,24 @@ ROXY is built **one cohesive module at a time**. Each module groups related subp
 
 ---
 
-## Module 14: Optional Knowledge Bridges — Obsidian Markdown Vault Sync `[ ]`
+## Module 14: Unified Dual-Calendar Hub (Google Calendar + Microsoft Outlook / Teams) `[ ]`
+> Check personal and university/work schedules together across Google Calendar and Microsoft Outlook / Teams Calendar (`IDEA-010`).
+- [ ] **14.1** Microsoft Outlook / Teams Calendar connector supporting **both** Microsoft Graph OAuth2 and private `.ics` calendar feed URL sync (ensuring University of Waterloo M365 compatibility even when third-party Azure AD OAuth consent is IT-restricted)
+- [ ] **14.2** Unified schedule aggregator & availability tool (`check_schedule_availability(date_or_range)` merging Google Calendar, Microsoft/Teams Calendar, and local events with source tags, timezone normalization, and deduplication) wired into `build_daily_briefing` and the `/ui/` Tasks/Calendar panel
+- [ ] **14.3** Post-Module 14 audit & automated tests (multi-calendar overlap detection, `.ics` parsing, Graph token refresh, Tier 2 write confirmation)
+
+---
+
+## Module 15: OmniRoute 2.0 Free-Tier LLM Aggregation & Cost Mesh `[ ]`
+> Pool multiple free LLM API keys & provider pathways behind ROXY's OpenAI-compatible routing tier via OmniRoute 2.0 (`IDEA-011`).
+- [ ] **15.1** Optional `omniroute` sidecar service in `docker-compose.yml` (`--profile omniroute`, internal Docker network `http://omniroute:20128/v1` only — never exposed publicly) + `ROXY_OMNIROUTE_URL` config connecting `OpenAICompatibleLLMClient` / `FallbackLLMClient` to OmniRoute `auto` key-pooling & fallback combos
+- [ ] **15.2** Memory-footprint audit for the Azure `Standard_B2pts_v2` (`1 GiB` RAM + `2 GB` swap, ARM64) VM (verify `arm64` image compatibility, disable heavy local ML token compressors by default, and support external host fallback)
+- [ ] **15.3** Post-Module 15 audit & automated integration/mock tests (multi-key failover, circuit-breaker behavior, latency budget)
+
+---
+
+## Module 16: Optional Knowledge Bridges — Obsidian Markdown Vault Sync `[ ]`
 > Optional human-facing Markdown dashboard & note sync while keeping Modules 3–4 strictly database-native (`IDEA-005`).
-- [ ] **14.1** Obsidian-compatible Markdown Vault exporter/reader (YAML frontmatter + `[[wikilinks]]`)
-- [ ] **14.2** Cloud-safe Vault sync adapter (Git-backed or cloud-storage sync with conflict detection)
-- [ ] **14.3** Two-way note capture & search tools + post-module audit tests
+- [ ] **16.1** Obsidian-compatible Markdown Vault exporter/reader (YAML frontmatter + `[[wikilinks]]`)
+- [ ] **16.2** Cloud-safe Vault sync adapter (Git-backed or cloud-storage sync with conflict detection)
+- [ ] **16.3** Two-way note capture & search tools + post-module audit tests

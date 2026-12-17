@@ -198,6 +198,14 @@ This document records:
 - **Placement Decision:** Checked `docs/MODULES_ROADMAP.md` and inserted **Module 12: Cloud Cost Guard & Inactivity Email Watchdog** right after **Module 11 (Live Cloud Go-Live)**, shifting Android TWA (`IDEA-008`) to **Module 13** and Obsidian (`IDEA-005`) to **Module 14**.
 - **Chosen Path & Why:** Protects live Azure billing immediately using Module 11's background `ProactiveTaskScheduler` lifespan loop rather than waiting until after mobile TWA polish.
 
+### DEC-024 — Inserting Dual Calendar (Module 14) & OmniRoute 2.0 (Module 15) Ahead of Obsidian (Module 16)
+- **Date:** 2026-12-16 (Post-Module 13 Live Pairing)
+- **Context:** User asked to (1) defer Obsidian to the end, (2) merge **Microsoft Outlook / Teams Calendar** with **Google Calendar** for unified availability checks, and (3) integrate **OmniRoute 2.0** (`diegosouzapw/OmniRoute`) to pool free LLM API keys/tiers across providers for minimal cost.
+- **Placement Decision:** Checked `docs/MODULES_ROADMAP.md` and inserted **Module 14: Unified Dual-Calendar Hub** (`IDEA-010`) and **Module 15: OmniRoute 2.0 Free-Tier LLM Aggregation & Cost Mesh** (`IDEA-011`) ahead of Obsidian, shifting Obsidian Vault Sync (`IDEA-005`) to **Module 16**.
+- **Chosen Path & Why:**
+  1. **Calendar (`14.1`–`14.3`):** Supports both Microsoft Graph API OAuth2 and Outlook Web `.ics` feed URLs because university Microsoft 365 tenants (such as `@uwaterloo.ca`) frequently block third-party Azure AD OAuth app consent, whereas secret `.ics` feeds require zero IT approval.
+  2. **OmniRoute 2.0 (`15.1`–`15.3`):** Runs as an internal-only `--profile omniroute` Docker service (`http://omniroute:20128/v1`) or external endpoint without exposing port `20128`, with an explicit `arm64` + `1 GiB` RAM memory audit for the live Azure `B2pts_v2` VM (keeping heavy local ML compressors disabled).
+
 ---
 
 ## Part 2: Tracked Issues (Common Anticipated Issues & Live Bugs)

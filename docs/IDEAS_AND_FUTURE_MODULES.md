@@ -48,10 +48,10 @@ Whenever a new idea, capability, or device integration comes up, we first review
 
 ### IDEA-005 — Optional Obsidian Markdown Vault Sync Bridge
 - **Logged:** 2026-12-16 (Pre-Module 3)
-- **Target Module:** **Shifted to Module 14 (Last)** (Optional Knowledge Bridges — Obsidian Markdown Vault Sync; shifted when `IDEA-009` was inserted as Module 12 per `DEC-023`)
+- **Target Module:** **Shifted to Module 16 (Last)** (Optional Knowledge Bridges — Obsidian Markdown Vault Sync; shifted from Module 14 -> Module 16 when `IDEA-010` Dual Calendar and `IDEA-011` OmniRoute 2.0 were inserted per `DEC-024`)
 - **Description:** Provide an optional two-way Markdown Vault bridge so the user can view/edit notes and exported personal knowledge in Obsidian on Windows and Samsung S26 Ultra, while keeping Modules 3 & 4 strictly database-native for zero sync conflicts and fast cross-device access.
-- **Dependencies & Placement Rationale:** Placed last (Module 14) after live deployment, cost watchdog (Module 12), and Android native companion triggers (Module 13) so core cross-device workflows are completely live first (`DEC-012`, `DEC-023`).
-- **Status:** Scheduled as Module 14.
+- **Dependencies & Placement Rationale:** Placed last (Module 16) after live deployment, cost watchdog (Module 12), Android native companion triggers (Module 13), Unified Dual Calendar (Module 14), and OmniRoute 2.0 LLM pooling (Module 15) so core cross-device workflows are completely live first (`DEC-012`, `DEC-023`, `DEC-024`).
+- **Status:** Scheduled as Module 16.
 
 ### IDEA-006 — Cross-Device App / Web Interface (Replacing CLI for Phone, Tablet & Laptop)
 - **Logged:** 2026-12-16 (Post-Module 9)
@@ -83,6 +83,20 @@ Whenever a new idea, capability, or device integration comes up, we first review
 - **Description:** Persist `last_user_activity_at` across real user interactions (`/v1/chat`, `/v1/ws`, UI, device bridges) and run a scheduled check inside ROXY's background worker that emails the user (e.g., via Gmail SMTP App Password or Resend) if no requests occur for ~6–7 days, reminding them to pause/delete unused Azure VM & Public IP resources before burning student credits.
 - **Dependencies & Placement Rationale:** Directly depends on Module 11's live Azure deployment + background `ProactiveTaskScheduler` lifespan loop and protects live cloud credits immediately before building Android native polish (`DEC-023`).
 - **Status:** Implemented in Module 12 (`src/roxy/tasks/watchdog.py` + `tests/test_module12_watchdog.py`).
+
+### IDEA-010 — Unified Dual-Calendar Hub (Google Calendar + Microsoft Outlook / Teams)
+- **Logged:** 2026-12-16 (Post-Module 13 / Live Pairing)
+- **Target Module:** **Inserted as Module 14** (before Obsidian, shifting Obsidian from Module 14 to Module 16 per `DEC-024`)
+- **Description:** Connect Microsoft Outlook / Teams Calendar alongside Google Calendar so asking *"Am I free on Friday?"* or *"What work do I have tomorrow?"* checks both personal Google events and University of Waterloo / Teams events in one unified availability summary. Supports both Microsoft Graph API OAuth2 and Outlook Web private `.ics` feed URLs as a zero-admin-consent fallback for university M365 tenants.
+- **Dependencies & Placement Rationale:** Builds directly on Module 7's `GoogleCalendarClient` and `build_daily_briefing`, providing immediate everyday utility on the live cloud server ahead of optional Obsidian export (`DEC-024`).
+- **Status:** Scheduled as Module 14.
+
+### IDEA-011 — OmniRoute 2.0 Free-Tier LLM Aggregation & Cost Mesh
+- **Logged:** 2026-12-16 (Post-Module 13 / Live Pairing)
+- **Target Module:** **Inserted as Module 15** (before Obsidian, shifting Obsidian to Module 16 per `DEC-024`)
+- **Description:** Integrate **OmniRoute 2.0** (`diegosouzapw/OmniRoute` OpenAI/Anthropic-compatible gateway on internal port `20128`) behind ROXY's LLM routing tier to pool multiple free-tier LLM API keys and fallback combos (`model: "auto"` across Gemini, Groq, OpenRouter, NVIDIA NIM, Mistral, etc.) for maximum intelligence at near-zero cost, with a strict memory audit for the Azure `B2pts_v2` `1 GiB` RAM (+ `2 GB` swap) ARM64 VM.
+- **Dependencies & Placement Rationale:** Extends Module 2's `OpenAICompatibleLLMClient` & `FallbackLLMClient` without touching core SQLite/device contracts, positioned right after Module 14 daily calendar utility (`DEC-024`).
+- **Status:** Scheduled as Module 15.
 
 ---
 

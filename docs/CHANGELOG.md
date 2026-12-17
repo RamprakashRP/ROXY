@@ -4,6 +4,13 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Roadmap Expansion — Modules 14 & 15 Planned (Dual Calendar & OmniRoute 2.0)] — 2026-12-16
+### Added / Changed
+- Checked `docs/MODULES_ROADMAP.md` per `.agents/rules/03-documentation-and-logging.md` and inserted **Module 14: Unified Dual-Calendar Hub (Google Calendar + Microsoft Outlook / Teams)** (`IDEA-010`) and **Module 15: OmniRoute 2.0 Free-Tier LLM Aggregation & Cost Mesh** (`IDEA-011`) ahead of **Module 16: Optional Knowledge Bridges — Obsidian Markdown Vault Sync** (`IDEA-005`, shifted from Module 14 -> Module 16).
+- Recorded architecture & placement rationale in `docs/ISSUES_AND_DECISIONS.md` (`DEC-024`), including private `.ics` + Microsoft Graph dual-mode support for University of Waterloo M365 and `1 GiB` RAM / ARM64 guardrails for OmniRoute 2.0 on the Azure `B2pts_v2` VM.
+
+---
+
 ## [PWA Fix — Samsung Internet PNG Icons] — 2026-12-16
 ### Added / Changed
 - Generated `src/roxy/ui/icon-192.png` and `src/roxy/ui/icon-512.png`, added them to `src/roxy/ui/manifest.webmanifest`, `index.html`, and `sw.js` (`v6`) so **Samsung Internet Browser** on Galaxy S26 Ultra generates a standalone WebAPK cleanly, and verified icon serving in `tests/test_module13_android.py`.
