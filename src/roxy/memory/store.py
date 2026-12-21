@@ -3,7 +3,7 @@
 import json
 import sqlite3
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -26,6 +26,7 @@ class ConversationTurnRecord:
     room: str | None
     created_at: str
     pinned: bool = False
+    saved_chat_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,8 @@ class SavedChatRecord:
     device_type: str | None
     turn_count: int
     created_at: str
+    origin_device: str | None = None
+    used_devices: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -105,7 +108,8 @@ class SQLiteMemoryStore:
                     device_type TEXT,
                     room TEXT,
                     created_at TEXT NOT NULL,
-                    pinned INTEGER NOT NULL DEFAULT 0
+                    pinned INTEGER NOT NULL DEFAULT 0,
+                    saved_chat_id TEXT
                 );
                 CREATE INDEX IF NOT EXISTS idx_turns_session_id
                     ON conversation_turns (session_id, id);
@@ -118,7 +122,9 @@ class SQLiteMemoryStore:
                     device_id TEXT,
                     device_type TEXT,
                     turn_count INTEGER NOT NULL,
-                    created_at TEXT NOT NULL
+                    created_at TEXT NOT NULL,
+                    origin_device TEXT,
+                    used_devices_json TEXT NOT NULL DEFAULT '[]'
                 );
                 CREATE INDEX IF NOT EXISTS idx_saved_chats_created
                     ON saved_chats (created_at DESC);
@@ -165,6 +171,20 @@ class SQLiteMemoryStore:
                 self._conn.execute(
                     "ALTER TABLE conversation_turns ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0"
                 )
+            if "saved_chat_id" not in cols:
+                self._conn.execute(
+                    "ALTER TABLE conversation_turns ADD COLUMN saved_chat_id TEXT"
+                )
+            sc_cols = {
+                str(r["name"])
+                for r in self._conn.execute("PRAGMA table_info(saved_chats)").fetchall()
+            }
+            if "origin_device" not in sc_cols:
+                self._conn.execute("ALTER TABLE saved_chats ADD COLUMN origin_device TEXT")
+            if "used_devices_json" not in sc_cols:
+                self._conn.execute(
+                    "ALTER TABLE saved_chats ADD COLUMN used_devices_json TEXT NOT NULL DEFAULT '[]'"
+                )
             self._conn.commit()
 
     def close(self) -> None:
@@ -196,13 +216,20 @@ class SQLiteMemoryStore:
             self._conn.commit()
             return int(cur.lastrowid or 0)
 
-    def get_recent_turns(self, session_id: str, limit: int = 40) -> list[ConversationTurnRecord]:
+    def get_recent_turns(
+        self,
+        session_id: str,
+        limit: int = 40,
+        *,
+        include_archived: bool = False,
+    ) -> list[ConversationTurnRecord]:
+        filter_clause = "" if include_archived else " AND saved_chat_id IS NULL"
         with self._lock:
             rows = self._conn.execute(
-                """
-                SELECT id, session_id, role, text, device_id, device_type, room, created_at, pinned
+                f"""
+                SELECT id, session_id, role, text, device_id, device_type, room, created_at, pinned, saved_chat_id
                 FROM conversation_turns
-                WHERE session_id = ?
+                WHERE session_id = ?{filter_clause}
                 ORDER BY id DESC
                 LIMIT ?
                 """,
@@ -219,11 +246,35 @@ class SQLiteMemoryStore:
                 room=r["room"],
                 created_at=str(r["created_at"]),
                 pinned=bool(r["pinned"]),
+                saved_chat_id=r["saved_chat_id"],
             )
             for r in rows
         ]
         records.reverse()
         return records
+
+    def mark_turns_saved(
+        self,
+        session_id: str,
+        chat_id: str,
+        turn_ids: list[int] | None = None,
+    ) -> int:
+        with self._lock:
+            if turn_ids:
+                placeholders = ",".join("?" for _ in turn_ids)
+                cur = self._conn.execute(
+                    f"UPDATE conversation_turns SET pinned = 1, saved_chat_id = ? "
+                    f"WHERE session_id = ? AND id IN ({placeholders})",
+                    [chat_id, session_id, *turn_ids],
+                )
+            else:
+                cur = self._conn.execute(
+                    "UPDATE conversation_turns SET pinned = 1, saved_chat_id = ? "
+                    "WHERE session_id = ? AND saved_chat_id IS NULL",
+                    (chat_id, session_id),
+                )
+            self._conn.commit()
+            return int(cur.rowcount)
 
     def pin_session_turns(self, session_id: str) -> int:
         with self._lock:
@@ -240,9 +291,9 @@ class SQLiteMemoryStore:
         with self._lock:
             rows = self._conn.execute(
                 """
-                SELECT id, session_id, role, text, device_id, device_type, room, created_at, pinned
+                SELECT id, session_id, role, text, device_id, device_type, room, created_at, pinned, saved_chat_id
                 FROM conversation_turns
-                WHERE pinned = 0 AND created_at < ?
+                WHERE pinned = 0 AND saved_chat_id IS NULL AND created_at < ?
                 ORDER BY id ASC
                 LIMIT ?
                 """,
@@ -259,6 +310,7 @@ class SQLiteMemoryStore:
                 room=r["room"],
                 created_at=str(r["created_at"]),
                 pinned=bool(r["pinned"]),
+                saved_chat_id=r["saved_chat_id"],
             )
             for r in rows
         ]
@@ -269,7 +321,7 @@ class SQLiteMemoryStore:
         placeholders = ",".join("?" for _ in turn_ids)
         with self._lock:
             cur = self._conn.execute(
-                f"DELETE FROM conversation_turns WHERE pinned = 0 AND id IN ({placeholders})",
+                f"DELETE FROM conversation_turns WHERE pinned = 0 AND saved_chat_id IS NULL AND id IN ({placeholders})",
                 turn_ids,
             )
             self._conn.commit()
@@ -285,16 +337,30 @@ class SQLiteMemoryStore:
         device_id: str | None,
         device_type: str | None,
         turn_count: int,
+        origin_device: str | None = None,
+        used_devices: list[str] | None = None,
     ) -> SavedChatRecord:
         now = _utc_now_iso()
+        used = list(used_devices or [])
         with self._lock:
             self._conn.execute(
                 """
                 INSERT INTO saved_chats
-                    (id, session_id, title, transcript, device_id, device_type, turn_count, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    (id, session_id, title, transcript, device_id, device_type, turn_count, created_at, origin_device, used_devices_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (chat_id, session_id, title, transcript, device_id, device_type, turn_count, now),
+                (
+                    chat_id,
+                    session_id,
+                    title,
+                    transcript,
+                    device_id,
+                    device_type,
+                    turn_count,
+                    now,
+                    origin_device,
+                    json.dumps(used),
+                ),
             )
             self._conn.commit()
         return SavedChatRecord(
@@ -306,13 +372,15 @@ class SQLiteMemoryStore:
             device_type=device_type,
             turn_count=turn_count,
             created_at=now,
+            origin_device=origin_device,
+            used_devices=used,
         )
 
     def list_saved_chats(self, *, limit: int = 50) -> list[SavedChatRecord]:
         with self._lock:
             rows = self._conn.execute(
                 """
-                SELECT id, session_id, title, transcript, device_id, device_type, turn_count, created_at
+                SELECT id, session_id, title, transcript, device_id, device_type, turn_count, created_at, origin_device, used_devices_json
                 FROM saved_chats
                 ORDER BY created_at DESC
                 LIMIT ?
@@ -329,12 +397,15 @@ class SQLiteMemoryStore:
                 device_type=r["device_type"],
                 turn_count=int(r["turn_count"]),
                 created_at=str(r["created_at"]),
+                origin_device=r["origin_device"],
+                used_devices=list(json.loads(str(r["used_devices_json"] or "[]"))),
             )
             for r in rows
         ]
 
     def delete_saved_chat(self, chat_id: str) -> bool:
         with self._lock:
+            self._conn.execute("DELETE FROM conversation_turns WHERE saved_chat_id = ?", (chat_id,))
             cur = self._conn.execute("DELETE FROM saved_chats WHERE id = ?", (chat_id,))
             self._conn.commit()
             return cur.rowcount > 0
@@ -342,7 +413,7 @@ class SQLiteMemoryStore:
     def clear_turns(self, session_id: str) -> int:
         with self._lock:
             cur = self._conn.execute(
-                "DELETE FROM conversation_turns WHERE session_id = ?",
+                "DELETE FROM conversation_turns WHERE session_id = ? AND saved_chat_id IS NULL",
                 (session_id,),
             )
             self._conn.commit()

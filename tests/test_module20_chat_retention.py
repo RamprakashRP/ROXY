@@ -1,4 +1,4 @@
-"""Module 20 Audit Tests — Per-device chat isolation, pre-purge distillation, batch TTL & Save Chat."""
+"""Module 20 Audit Tests — Shared active chat, per-conversation Saved Chats, auto-titling & TTL purge."""
 
 from datetime import UTC, datetime, timedelta
 
@@ -40,14 +40,14 @@ def _settings(tmp_path, **overrides) -> RoxySettings:
         "roxy_memory_db_path": str(tmp_path / "m20.db"),
         "roxy_enable_local_weather": False,
         "roxy_gateway_admin_key": "admin-m20",
-        "roxy_chat_scope": "per_device",
+        "roxy_chat_scope": "shared",
         "roxy_chat_retention_hours": 24.0,
     }
     defaults.update(overrides)
     return RoxySettings(**defaults)
 
 
-def test_per_device_chat_isolation_preserves_shared_long_term_memory(tmp_path) -> None:
+def test_cross_device_conversation_saves_separately_with_auto_title_and_device_tags(tmp_path) -> None:
     llm = _RetentionLLM()
     cfg = _settings(tmp_path)
     brain = RoxyBrain(settings=cfg, llm_client=llm)
@@ -73,58 +73,88 @@ def test_per_device_chat_isolation_preserves_shared_long_term_memory(tmp_path) -
         },
     ).json()["bearer_token"]
 
-    # Watch9 saves a memory + has a watch-only chat turn
+    # Conversation 1 starts on Watch9 and continues seamlessly on OMEN 16
     client.post(
         "/v1/chat",
         headers={"Authorization": f"Bearer {t_watch}"},
-        json={"text": "remember that my locker code is 4812"},
+        json={"text": "Hey ROXY can you explain gradient checkpointing for PyTorch models?"},
     )
     client.post(
-        "/v1/chat",
-        headers={"Authorization": f"Bearer {t_watch}"},
-        json={"text": "Watch ping check"},
-    )
-
-    # Laptop UI bootstrap shows ONLY laptop turns (empty so far), not Watch9's turns
-    boot_lap = client.get("/v1/ui/bootstrap", headers={"Authorization": f"Bearer {t_lap}"}).json()
-    assert boot_lap["chat_scope"] == "per_device"
-    assert boot_lap["session_id"] == "device:omen-laptop"
-    assert boot_lap["history"] == []
-
-    # Yet long-term memory saved from Watch9 IS recalled on Laptop at zero cost
-    recalled = client.post(
         "/v1/chat",
         headers={"Authorization": f"Bearer {t_lap}"},
-        json={"text": "what do you remember about my locker code?"},
+        json={"text": "How much VRAM does activation checkpointing save?"},
+    )
+
+    # Save Conversation 1 WITHOUT a manual title -> should auto-title from topic & tag devices
+    save1 = client.post(
+        "/v1/chat",
+        headers={"Authorization": f"Bearer {t_lap}"},
+        json={"text": "Save this chat"},
     ).json()
-    assert "4812" in recalled["reply_text"]
-    assert recalled["tokens_used"] == 0
+    assert save1["route_tier"] == "local"
+    assert save1["tokens_used"] == 0
+    assert "Gradient Checkpointing" in save1["reply_text"]
+
+    # Conversation 2 starts fresh on Laptop (does NOT mix Conversation 1's turns!)
+    client.post(
+        "/v1/chat",
+        headers={"Authorization": f"Bearer {t_lap}"},
+        json={"text": "Find Waterloo shawarma deals tonight"},
+    )
+    save2 = client.post(
+        "/v1/ui/saved-chats",
+        headers={"Authorization": f"Bearer {t_lap}"},
+        json={},
+    ).json()
+    assert save2["saved"] is True
+
+    listed = client.get("/v1/ui/saved-chats", headers={"Authorization": f"Bearer {t_lap}"}).json()[
+        "saved_chats"
+    ]
+    assert len(listed) == 2
+
+    by_title = {item["title"]: item for item in listed}
+    chat1 = next(v for k, v in by_title.items() if "Gradient" in k)
+    chat2 = next(v for k, v in by_title.items() if "Shawarma" in k)
+
+    assert chat1["origin_device"] == "samsung-watch9"
+    assert chat1["used_devices"] == ["samsung-watch9", "laptop"]
+    assert "gradient checkpointing" in chat1["transcript"].lower()
+    assert "shawarma" not in chat1["transcript"].lower()
+
+    assert chat2["origin_device"] == "laptop"
+    assert chat2["used_devices"] == ["laptop"]
+    assert "gradient checkpointing" not in chat2["transcript"].lower()
+
+    # Manual delete removes only that saved chat
+    del_resp = client.delete(
+        f"/v1/ui/saved-chats/{chat2['id']}",
+        headers={"Authorization": f"Bearer {t_lap}"},
+    )
+    assert del_resp.status_code == 200
+    remaining = client.get("/v1/ui/saved-chats", headers={"Authorization": f"Bearer {t_lap}"}).json()[
+        "saved_chats"
+    ]
+    assert len(remaining) == 1
+    assert remaining[0]["id"] == chat1["id"]
 
 
-def test_save_this_chat_pins_and_pre_purge_distillation_promotes_facts(tmp_path) -> None:
+def test_unpinned_turns_expire_with_distillation_while_saved_chats_survive(tmp_path) -> None:
     llm = _RetentionLLM()
     cfg = _settings(tmp_path)
     brain = RoxyBrain(settings=cfg, llm_client=llm)
 
-    # Session A: user wants the whole conversation saved
-    brain.switch_device("laptop", device_id="omen-laptop")
-    brain.process_turn("Explain gradient checkpointing briefly")
-    save_res = brain.process_turn("Save this chat as ML Study Notes")
-    assert save_res.route.tier == RouteTier.LOCAL
-    assert save_res.usage.total_tokens == 0
-    assert "ML Study Notes" in save_res.reply_text
-
-    saved_list = brain.memory.store.list_saved_chats()
-    assert len(saved_list) == 1
-    assert saved_list[0].title == "ML Study Notes"
-    assert "Explain gradient checkpointing briefly" in saved_list[0].transcript
-
-    # Session B: unpinned chat containing 1 trivial greeting and 1 durable fact
+    # Archived conversation 1
     brain.switch_device("samsung-s26-ultra", device_id="s26-bridge")
+    brain.process_turn("Explain STAT 841 survival curves")
+    saved = brain.process_turn("Save this chat")
+    assert saved.route.tier == RouteTier.LOCAL
+
+    # Unsaved conversation 2 with durable preference + trivial greeting
+    brain.switch_device("rayban-meta", device_id="iris-bridge")
     brain.process_turn("hi")
     brain.process_turn("I prefer dark roast iced coffee without any sugar.")
 
-    # Age all conversation_turns back 48 hours to simulate batch TTL expiry
     old_ts = (datetime.now(UTC) - timedelta(hours=48)).isoformat()
     with brain.memory.store._lock:
         brain.memory.store._conn.execute(
@@ -134,15 +164,11 @@ def test_save_this_chat_pins_and_pre_purge_distillation_promotes_facts(tmp_path)
         brain.memory.store._conn.commit()
 
     sweep = brain.retention.prune_expired_chats(retention_hours=24.0)
-    assert sweep.scanned_turns == 4  # unpinned s26 turns only (2 user + 2 model)
-    assert sweep.distilled_memories == 1  # promoted durable preference, skipped "hi"
+    assert sweep.scanned_turns == 4
+    assert sweep.distilled_memories == 1
     assert sweep.deleted_turns == 4
 
-    # Pinned chat turns from "ML Study Notes" survived + saved_chats record intact
-    pinned_turns = brain.memory.load_recent_turns(session_id="device:omen-laptop")
-    assert len(pinned_turns) >= 2
+    # Saved chat remains intact after batch purge
     assert len(brain.memory.store.list_saved_chats()) == 1
-
-    # Distilled preference survived inside long-term `memories` after raw chat purge
     matches = brain.memory.recall("dark roast iced coffee", limit=3, min_score=0.1)
     assert any("dark roast iced coffee" in m.record.content.lower() for m in matches)

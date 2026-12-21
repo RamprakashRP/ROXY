@@ -754,6 +754,7 @@ async function refreshDashboardData() {
     ]);
     renderSafeProfile(profData);
     renderMemories(memData.memories || []);
+    renderSavedChats(data.saved_chats || []);
     if (typeof window.__roxyRenderBtInventory === "function") {
       window.__roxyRenderBtInventory(btData?.inventory || {});
     }
@@ -819,6 +820,82 @@ function renderReminders(reminders) {
     });
     row.append(info, del);
     list.appendChild(row);
+  });
+}
+
+function renderSavedChats(savedChats) {
+  const list = $("saved-chats-list");
+  if (!list) return;
+  list.innerHTML = "";
+  if (!savedChats || savedChats.length === 0) {
+    list.textContent = "No saved chats yet. Say 'Save this chat' or click Save Chat.";
+    return;
+  }
+  savedChats.forEach((c) => {
+    const wrap = document.createElement("div");
+    wrap.className = "item-row";
+    wrap.style.flexDirection = "column";
+    wrap.style.alignItems = "stretch";
+    wrap.style.gap = "6px";
+
+    const top = document.createElement("div");
+    top.style.display = "flex";
+    top.style.justifyContent = "space-between";
+    top.style.alignItems = "center";
+    top.style.gap = "8px";
+
+    const metaWrap = document.createElement("div");
+    const titleEl = document.createElement("div");
+    titleEl.className = "small";
+    titleEl.style.fontWeight = "600";
+    titleEl.textContent = c.title || "Saved Chat";
+
+    const tagsEl = document.createElement("div");
+    tagsEl.className = "small muted";
+    const origin = c.origin_device ? `Origin: ${c.origin_device}` : "";
+    const usedList = Array.isArray(c.used_devices) && c.used_devices.length
+      ? `Used: ${c.used_devices.join(", ")}`
+      : "";
+    tagsEl.textContent = [`${c.turn_count || 0} msgs`, origin, usedList].filter(Boolean).join(" · ");
+    metaWrap.append(titleEl, tagsEl);
+
+    const actions = document.createElement("div");
+    actions.style.display = "flex";
+    actions.style.gap = "6px";
+
+    const viewBtn = document.createElement("button");
+    viewBtn.type = "button";
+    viewBtn.className = "btn chip";
+    viewBtn.textContent = "View";
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "btn chip danger";
+    delBtn.textContent = "Delete";
+    delBtn.addEventListener("click", async () => {
+      await apiFetch(`/v1/ui/saved-chats/${encodeURIComponent(c.id)}`, { method: "DELETE" });
+      showToast("Saved chat deleted.");
+      refreshDashboardData();
+    });
+
+    actions.append(viewBtn, delBtn);
+    top.append(metaWrap, actions);
+
+    const preview = document.createElement("pre");
+    preview.className = "small muted";
+    preview.style.display = "none";
+    preview.style.whiteSpace = "pre-wrap";
+    preview.style.margin = "4px 0 0 0";
+    preview.textContent = c.transcript || "";
+
+    viewBtn.addEventListener("click", () => {
+      const shown = preview.style.display !== "none";
+      preview.style.display = shown ? "none" : "block";
+      viewBtn.textContent = shown ? "View" : "Hide";
+    });
+
+    wrap.append(top, preview);
+    list.appendChild(wrap);
   });
 }
 
@@ -959,6 +1036,82 @@ function renderMemories(memories) {
     });
     row.append(info, del);
     list.appendChild(row);
+  });
+}
+
+function renderSavedChats(savedChats) {
+  const list = $("saved-chats-list");
+  if (!list) return;
+  list.innerHTML = "";
+  if (!savedChats || savedChats.length === 0) {
+    list.textContent = "No saved chats yet. Say 'Save this chat' or click Save Chat.";
+    return;
+  }
+  savedChats.forEach((c) => {
+    const wrap = document.createElement("div");
+    wrap.className = "item-row";
+    wrap.style.flexDirection = "column";
+    wrap.style.alignItems = "stretch";
+    wrap.style.gap = "6px";
+
+    const top = document.createElement("div");
+    top.style.display = "flex";
+    top.style.justifyContent = "space-between";
+    top.style.alignItems = "center";
+    top.style.gap = "8px";
+
+    const metaWrap = document.createElement("div");
+    const titleEl = document.createElement("div");
+    titleEl.className = "small";
+    titleEl.style.fontWeight = "600";
+    titleEl.textContent = c.title || "Saved Chat";
+
+    const tagsEl = document.createElement("div");
+    tagsEl.className = "small muted";
+    const origin = c.origin_device ? `Origin: ${c.origin_device}` : "";
+    const usedList = Array.isArray(c.used_devices) && c.used_devices.length
+      ? `Used: ${c.used_devices.join(", ")}`
+      : "";
+    tagsEl.textContent = [`${c.turn_count || 0} msgs`, origin, usedList].filter(Boolean).join(" · ");
+    metaWrap.append(titleEl, tagsEl);
+
+    const actions = document.createElement("div");
+    actions.style.display = "flex";
+    actions.style.gap = "6px";
+
+    const viewBtn = document.createElement("button");
+    viewBtn.type = "button";
+    viewBtn.className = "btn chip";
+    viewBtn.textContent = "View";
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "btn chip danger";
+    delBtn.textContent = "Delete";
+    delBtn.addEventListener("click", async () => {
+      await apiFetch(`/v1/ui/saved-chats/${encodeURIComponent(c.id)}`, { method: "DELETE" });
+      showToast("Saved chat deleted.");
+      refreshDashboardData();
+    });
+
+    actions.append(viewBtn, delBtn);
+    top.append(metaWrap, actions);
+
+    const preview = document.createElement("pre");
+    preview.className = "small muted";
+    preview.style.display = "none";
+    preview.style.whiteSpace = "pre-wrap";
+    preview.style.margin = "4px 0 0 0";
+    preview.textContent = c.transcript || "";
+
+    viewBtn.addEventListener("click", () => {
+      const shown = preview.style.display !== "none";
+      preview.style.display = shown ? "none" : "block";
+      viewBtn.textContent = shown ? "View" : "Hide";
+    });
+
+    wrap.append(top, preview);
+    list.appendChild(wrap);
   });
 }
 
@@ -1576,6 +1729,25 @@ function wireEvents() {
       showToast(err.message);
     }
   });
+
+  const saveChatBtn = $("save-chat-btn");
+  if (saveChatBtn) {
+    saveChatBtn.addEventListener("click", async () => {
+      try {
+        const customTitle = window.prompt("Optional title (leave blank to auto-title from chat):", "");
+        if (customTitle === null) return;
+        const res = await apiFetch("/v1/ui/saved-chats", {
+          method: "POST",
+          body: JSON.stringify(customTitle.trim() ? { title: customTitle.trim() } : {}),
+        });
+        $("chat-messages").innerHTML = "";
+        showToast(`Saved chat: ${res.saved_chat?.title || "Archived"}`);
+        refreshDashboardData();
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  }
 
   $("clear-history-btn").addEventListener("click", async () => {
     try {

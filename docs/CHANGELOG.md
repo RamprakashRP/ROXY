@@ -4,12 +4,13 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
-## [Module 20 Complete: Ephemeral Chat Retention, Per-Device Sessions & Saved Chats Vault] — 2026-12-21
+## [Module 20 Complete: Ephemeral Chat Retention, Auto-Titled Saved Chats & Device Provenance] — 2026-12-21
 ### Added
-- **Per-Device Chat Isolation with Unified Long-Term Memory (`src/roxy/config.py`, `brain/engine.py`, `gateway/app.py`, `gateway/ui_routes.py`)**: Added `roxy_chat_scope` (`shared` | `per_device`), lazy per-session history buffers (`_histories_by_session`, `_digests_by_session`), and `resolve_session_id` so each device (`device:<device_id>`) maintains its own clean active chat when configured while keeping `memories`, `PersonalProfile`, calendars, and `saved_chats` shared across every device.
-- **Explicit `"Save this chat"` Vault (`src/roxy/memory/store.py`, `retention.py`, `local_tier0.py`, `builtin_tools.py`, `ui_routes.py`)**: Added `saved_chats` table, safe `pinned` column migration on `conversation_turns`, zero-token `"Save this chat [as <title>]"` local handler + `save_current_chat` tool, and `/v1/ui/saved-chats` (`GET`/`POST`/`DELETE`) endpoints.
-- **Pre-Purge Memory Distillation & Timed Batch Purge (`src/roxy/memory/retention.py`, `gateway/app.py`)**: Added `ChatRetentionManager.prune_expired_chats` (`roxy_chat_retention_hours = 24`, hourly sweep inside `_scheduler_loop`) that promotes durable user facts from unpinned expiring chats to `memories` at `0` LLM tokens before batch-deleting expired raw chat logs, plus updated autonomous memory guidance in `persona.py`.
-- **Audit Tests (`tests/test_module20_chat_retention.py`)**: Verified per-device chat isolation with cross-device memory recall, explicit `"Save this chat"` pinning survival, pre-purge distillation, and TTL batch deletion (`102 passed`, `ruff` clean).
+- **Unified Cross-Device Flow + Separate Saved Conversations (`src/roxy/memory/retention.py`, `store.py`, `brain/engine.py`)**: Replaced per-device silos with one unified cross-device conversation stream where each `"Save this chat"` action archives ONLY the current conversation into its own standalone `SavedChatRecord` (`saved_chat_id` isolation + `pinned = 1`), keeping Conversation #1 and Conversation #2 completely separate and untouchable until manually deleted.
+- **Auto-Titling & Device Provenance Tags (`auto_title_conversation`, `origin_device`, `used_devices`)**: Saved chats automatically generate a clean topic title at `0` LLM tokens (or honor explicit custom titles) and track which device started the conversation (`origin_device`) plus every participating device (`used_devices`).
+- **UI Saved Chats & 1-Click Save (`src/roxy/ui/index.html`, `src/roxy/ui/app.js`, `src/roxy/gateway/ui_routes.py`)**: Added **Save Chat** button next to **Clear Chat** and a **Saved Chats** card showing auto-titles, `Origin` / `Used` device tags, expandable transcript `View`, and manual `Delete`.
+- **Pre-Purge Memory Distillation & Timed Batch Purge (`src/roxy/memory/retention.py`, `gateway/app.py`)**: Hourly scheduled sweep promotes durable user facts from expired unpinned turns (`roxy_chat_retention_hours = 24`) to long-term `memories` at `0` tokens before batch-deleting old chat turns.
+- **Audit Tests (`tests/test_module20_chat_retention.py`)**: Verified multi-device origin/used provenance, topic auto-titling, strict separation across multiple saved chats, manual deletion, and pre-purge TTL distillation.
 
 ---
 

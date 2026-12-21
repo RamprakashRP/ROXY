@@ -528,9 +528,20 @@
               <div id="usage-detail" class="usage-stats muted">Loading stats...</div>
               <div class="divider"></div>
               <div class="card-head">
-                <span class="small muted">Session Conversation History</span>
-                <button id="clear-history-btn" type="button" class="btn chip danger">Clear Chat</button>
+                <span class="small muted">Active Conversation</span>
+                <div style="display:flex;gap:8px;">
+                  <button id="save-chat-btn" type="button" class="btn chip">Save Chat</button>
+                  <button id="clear-history-btn" type="button" class="btn chip danger">Clear Chat</button>
+                </div>
               </div>
+            </article>
+
+            <article class="card glass">
+              <div class="card-head">
+                <h3>Saved Chats</h3>
+                <span class="small muted">Kept until deleted</span>
+              </div>
+              <div id="saved-chats-list" class="item-list muted">No saved chats yet.</div>
             </article>
 
             <article class="card glass">

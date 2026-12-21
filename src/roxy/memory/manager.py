@@ -84,8 +84,13 @@ class MemoryManager:
         *,
         session_id: str | None = None,
         limit: int = 40,
+        include_archived: bool = False,
     ) -> list[ConversationTurnRecord]:
-        return self.store.get_recent_turns(session_id or self.default_session_id, limit=limit)
+        return self.store.get_recent_turns(
+            session_id or self.default_session_id,
+            limit=limit,
+            include_archived=include_archived,
+        )
 
     def clear_short_term_history(self, *, session_id: str | None = None) -> int:
         return self.store.clear_turns(session_id or self.default_session_id)

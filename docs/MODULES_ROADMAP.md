@@ -189,11 +189,11 @@ ROXY is built **one cohesive module at a time**. Each module groups related subp
 
 ---
 
-## Module 20: Ephemeral Chat Lifecycle, Per-Device Sessions & Saved Chats Vault `[x]`
-> Keep active chats separated per device (`per_device` vs `shared`), acquire durable memories automatically, bookmark explicit `"Save this chat"` transcripts permanently, and batch-purge unpinned raw chats after TTL (`IDEA-016`).
-- [x] **20.1** **Per-Device Chat Isolation + Unified Global Memory:** Support `roxy_chat_scope` (`shared` | `per_device`) across `RoxyBrain`, `/v1/chat`, bridges, and `/v1/ui/bootstrap` so each device can have its own isolated active chat while sharing one cross-device long-term `memories` & `PersonalProfile` brain
-- [x] **20.2** **Explicit `"Save this chat"` & Permanent `saved_chats` Vault:** Add `saved_chats` table, `pinned` column on `conversation_turns`, zero-token Tier 0 intent + `save_current_chat` tool + `/v1/ui/saved-chats` API so saying `"Save this chat [as <title>]"` preserves the full prior conversation permanently and indexes it in long-term memory
-- [x] **20.3** **Pre-Purge Memory Distillation & Scheduled Batch Cleanup:** Auto-distill durable user facts from expiring unpinned turns at `0` LLM tokens right before batch deletion (`roxy_chat_retention_hours = 24`), wired into Gateway background scheduler + `tests/test_module20_chat_retention.py`
+## Module 20: Ephemeral Chat Lifecycle, Auto-Titled Saved Chats & Device Provenance `[x]`
+> Keep one unified cross-device conversation flow (no per-device chat silos), archive each explicitly saved conversation as its own auto-titled Saved Chat tagged with `origin_device` and `used_devices`, and auto-distill + batch-purge expired unpinned turns (`IDEA-016`).
+- [x] **20.1** **Unified Active Chat + Per-Conversation Separation:** Active conversation flows continuously across devices while saving archives ONLY the unarchived turns into a standalone `SavedChatRecord` with `origin_device` & `used_devices` provenance tags (keeping `memories` & `PersonalProfile` shared)
+- [x] **20.2** **Auto-Titled `"Save this chat"` Vault & UI:** Smart zero-token topic auto-titling (`auto_title_conversation`), `saved_chats` SQLite vault (`saved_chat_id` + `pinned` isolation), zero-token `"Save this chat"` trigger + `save_current_chat` tool, and **Saved Chats** UI list (`View` transcript & manual `Delete`)
+- [x] **20.3** **Pre-Purge Memory Distillation & Scheduled Batch Cleanup:** Auto-distill durable user facts from expiring unpinned turns at `0` LLM tokens right before hourly batch deletion (`roxy_chat_retention_hours = 24`) + `tests/test_module20_chat_retention.py`
 
 ---
 

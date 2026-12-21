@@ -485,6 +485,8 @@ def register_ui_routes(
         )
         if rec is None:
             raise HTTPException(status_code=400, detail="No turns in active chat to save yet")
+        roxy_brain.history.clear()
+        roxy_brain.history_digest.clear()
         return {"saved": True, "saved_chat": asdict(rec)}
 
     @app.delete("/v1/ui/saved-chats/{chat_id}")

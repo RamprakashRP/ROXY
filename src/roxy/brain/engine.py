@@ -421,9 +421,11 @@ class RoxyBrain:
                         "honorific", self.persona.honorific, category="persona"
                     )
                 latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-                self._append_history(cleaned, local_match.reply_text)
                 if local_match.handler_name == "local_save_chat":
-                    self.memory.store.pin_session_turns(self.session_id)
+                    self.history.clear()
+                    self.history_digest.clear()
+                else:
+                    self._append_history(cleaned, local_match.reply_text)
                 self.usage_tracker.record_local_hit()
                 return BrainTurnResult(
                     reply_text=local_match.reply_text,
@@ -828,14 +830,16 @@ class RoxyBrain:
             )
 
         history_user_text = f"[Photo attached] {user_text}" if attachment is not None else user_text
-        self._append_history(history_user_text, final_text)
         if any(
             r.tool_name == "save_current_chat"
             and isinstance(r.output, dict)
             and r.output.get("saved")
             for r in all_tool_results
         ):
-            self.memory.store.pin_session_turns(self.session_id)
+            self.history.clear()
+            self.history_digest.clear()
+        else:
+            self._append_history(history_user_text, final_text)
         return BrainTurnResult(
             reply_text=final_text,
             route=active_route,
