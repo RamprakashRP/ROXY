@@ -500,6 +500,125 @@ def _mobile_os_action(args: dict[str, Any], context: ToolContext) -> dict[str, A
     )
 
 
+_BT_HOST_ALIASES: dict[str, str] = {
+    "phone": "samsung-s26-ultra",
+    "mobile": "samsung-s26-ultra",
+    "s26": "samsung-s26-ultra",
+    "s26 ultra": "samsung-s26-ultra",
+    "samsung-s26-ultra": "samsung-s26-ultra",
+    "tablet": "samsung-tab-s12",
+    "tab": "samsung-tab-s12",
+    "tab s12": "samsung-tab-s12",
+    "s12": "samsung-tab-s12",
+    "samsung-tab-s12": "samsung-tab-s12",
+    "tv": "google-android-tv",
+    "google tv": "google-android-tv",
+    "android tv": "google-android-tv",
+    "streamer": "google-android-tv",
+    "streamer 4k": "google-android-tv",
+    "google-android-tv": "google-android-tv",
+    "laptop": "windows-laptop",
+    "pc": "windows-laptop",
+    "omen": "windows-laptop",
+    "omen 16": "windows-laptop",
+    "windows": "windows-laptop",
+    "windows-laptop": "windows-laptop",
+}
+
+_BT_AUDIO_ALIASES: dict[str, str] = {
+    "xm5": "Sony WH-1000XM5",
+    "sony": "Sony WH-1000XM5",
+    "sony xm5": "Sony WH-1000XM5",
+    "sony headphones": "Sony WH-1000XM5",
+    "wh-1000xm5": "Sony WH-1000XM5",
+    "pixel buds": "Pixel Buds Pro 2",
+    "pixel buds pro": "Pixel Buds Pro 2",
+    "pixel buds pro 2": "Pixel Buds Pro 2",
+    "galaxy buds": "Galaxy Buds4 Pro",
+    "galaxy buds4": "Galaxy Buds4 Pro",
+    "galaxy buds 4": "Galaxy Buds4 Pro",
+    "galaxy buds4 pro": "Galaxy Buds4 Pro",
+    "buds4": "Galaxy Buds4 Pro",
+    "buds4 pro": "Galaxy Buds4 Pro",
+    "samsung buds": "Galaxy Buds4 Pro",
+    "buds": "Galaxy Buds4 Pro",
+}
+
+
+def resolve_bluetooth_host(target_arg: str | None, default_device_type: str | None) -> str:
+    raw = re.sub(r"^(?:my|the|this)\s+", "", (target_arg or "").strip().lower()).strip()
+    if raw in _BT_HOST_ALIASES:
+        return _BT_HOST_ALIASES[raw]
+    if default_device_type in {"samsung-s26-ultra", "samsung-tab-s12", "google-android-tv", "windows-laptop"}:
+        return default_device_type
+    return "samsung-s26-ultra"
+
+
+def normalize_bluetooth_audio_name(raw_name: str | None) -> str:
+    raw = re.sub(r"^(?:my|the)\s+", "", (raw_name or "").strip()).strip()
+    if not raw:
+        return ""
+    return _BT_AUDIO_ALIASES.get(raw.lower(), raw)
+
+
+def _bluetooth_audio_route(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
+    if context.tasks is None:
+        raise RuntimeError("DailyTaskStore is not attached")
+    action = str(args.get("action", "connect")).strip().lower()
+    if action not in {"connect", "disconnect", "switch", "refresh"}:
+        raise ValueError("Unsupported Bluetooth action. Valid: connect, disconnect, switch, refresh.")
+
+    host_device = resolve_bluetooth_host(args.get("host_device"), context.device_type)
+    from_raw = str(args.get("from_device", "") or "").strip()
+    from_device = resolve_bluetooth_host(from_raw, None) if from_raw else None
+    audio_device = normalize_bluetooth_audio_name(args.get("audio_device"))
+
+    if action in {"connect", "switch"} and not audio_device:
+        raise ValueError("audio_device is required for Bluetooth connect/switch.")
+
+    queued_actions: list[dict[str, Any]] = []
+    if action == "refresh":
+        rec = context.tasks.queue_device_action(
+            action_type="bt_audio_refresh",
+            target_device_type=host_device,
+            payload={},
+        )
+        queued_actions.append({"action_id": rec.action_id, "action_type": rec.action_type, "target": host_device})
+    else:
+        if (action == "switch" or from_device) and from_device and from_device != host_device:
+            rec_disc = context.tasks.queue_device_action(
+                action_type="bt_audio_disconnect",
+                target_device_type=from_device,
+                payload={"audio_device": audio_device or None},
+            )
+            queued_actions.append(
+                {"action_id": rec_disc.action_id, "action_type": rec_disc.action_type, "target": from_device}
+            )
+        if action == "disconnect":
+            rec = context.tasks.queue_device_action(
+                action_type="bt_audio_disconnect",
+                target_device_type=host_device,
+                payload={"audio_device": audio_device or None},
+            )
+            queued_actions.append({"action_id": rec.action_id, "action_type": rec.action_type, "target": host_device})
+        else:
+            rec = context.tasks.queue_device_action(
+                action_type="bt_audio_connect",
+                target_device_type=host_device,
+                payload={"audio_device": audio_device},
+            )
+            queued_actions.append({"action_id": rec.action_id, "action_type": rec.action_type, "target": host_device})
+
+    return {
+        "queued": True,
+        "action": action,
+        "audio_device": audio_device or None,
+        "host_device": host_device,
+        "from_device": from_device,
+        "queued_actions": queued_actions,
+    }
+
+
 def _web_search(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
     if context.web_search is None:
         raise RuntimeError("WebSearchClient is not attached")
@@ -980,6 +1099,43 @@ def create_default_tool_registry() -> ToolRegistry:
             },
             tier=ActionTier.TIER_1_AUTO,
             handler=_mobile_os_action,
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="bluetooth_audio_route",
+            description=(
+                "Connect, disconnect, or switch Bluetooth audio devices (Sony WH-1000XM5, Pixel Buds Pro 2, "
+                "Galaxy Buds4 Pro, or paired headsets) between the user's phone, tablet, TV, and laptop."
+            ),
+            parameters_schema={
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": ["connect", "disconnect", "switch", "refresh"],
+                        "description": "Bluetooth routing action",
+                    },
+                    "audio_device": {
+                        "type": "string",
+                        "description": "Target Bluetooth audio device name (e.g. Sony WH-1000XM5, Pixel Buds Pro 2, Galaxy Buds4 Pro)",
+                    },
+                    "host_device": {
+                        "type": "string",
+                        "enum": ["phone", "tablet", "tv", "laptop"],
+                        "description": "Host device to connect or disconnect the Bluetooth headset on",
+                    },
+                    "from_device": {
+                        "type": "string",
+                        "enum": ["phone", "tablet", "tv", "laptop"],
+                        "description": "Optional previous host device to disconnect from when switching",
+                    },
+                },
+                "required": ["action"],
+            },
+            tier=ActionTier.TIER_1_AUTO,
+            handler=_bluetooth_audio_route,
         )
     )
 

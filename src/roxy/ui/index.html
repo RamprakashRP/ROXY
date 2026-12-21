@@ -437,6 +437,48 @@
             </article>
 
             <article class="card glass">
+              <h3>Bluetooth Audio Router (0 Tokens)</h3>
+              <form id="bt-route-form" class="stack-form">
+                <div class="grid-2">
+                  <label>
+                    <span>Target Host Device</span>
+                    <select id="bt-host-device">
+                      <option value="samsung-s26-ultra">Samsung S26 Ultra</option>
+                      <option value="samsung-tab-s12">Galaxy Tab S12 Ultra</option>
+                      <option value="windows-laptop">HP OMEN 16 Laptop</option>
+                      <option value="google-android-tv">Google TV Streamer 4K</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>Disconnect From (Optional Switch)</span>
+                    <select id="bt-from-device">
+                      <option value="">None (Direct Connect)</option>
+                      <option value="windows-laptop">HP OMEN 16 Laptop</option>
+                      <option value="samsung-s26-ultra">Samsung S26 Ultra</option>
+                      <option value="samsung-tab-s12">Galaxy Tab S12 Ultra</option>
+                      <option value="google-android-tv">Google TV Streamer 4K</option>
+                    </select>
+                  </label>
+                </div>
+                <label>
+                  <span>Bluetooth Headset / Earbuds</span>
+                  <input id="bt-audio-name" type="text" placeholder="Sony WH-1000XM5, Pixel Buds Pro 2, Galaxy Buds4 Pro..." />
+                </label>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button type="button" class="btn chip bt-preset-btn" data-bt="Sony WH-1000XM5">Sony XM5</button>
+                  <button type="button" class="btn chip bt-preset-btn" data-bt="Pixel Buds Pro 2">Pixel Buds Pro 2</button>
+                  <button type="button" class="btn chip bt-preset-btn" data-bt="Galaxy Buds4 Pro">Galaxy Buds4 Pro</button>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button type="submit" class="btn primary" style="flex:1;">Connect / Switch</button>
+                  <button id="bt-disconnect-btn" type="button" class="btn chip">Disconnect</button>
+                  <button id="bt-refresh-btn" type="button" class="btn chip">Scan Paired</button>
+                </div>
+              </form>
+              <div id="bt-inventory-list" class="item-list muted" style="margin-top:10px;">Tap Scan Paired to fetch paired Bluetooth devices.</div>
+            </article>
+
+            <article class="card glass">
               <h3>Connected ROXY Ecosystem</h3>
               <div id="devices-list" class="item-list muted">No devices loaded.</div>
             </article>

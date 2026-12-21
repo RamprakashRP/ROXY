@@ -165,8 +165,16 @@ ROXY is built **one cohesive module at a time**. Each module groups related subp
 
 ---
 
-## Module 17: Optional Knowledge Bridges — Obsidian Markdown Vault Sync `[ ]`
+## Module 17: Samsung Galaxy Watch9 Wear OS Companion & Wrist Assistant `[ ]`
+> Bring ROXY directly to your Samsung Galaxy Watch9 with a native Wear OS app, Tile, Complication, and Bluetooth/voice quick actions (`IDEA-013`).
+- [ ] **17.1** **Wear OS Companion App (`android/watch9-companion/`):** Standalone Compose / Wear Material dark-crimson APK (`watch9-bridge`, `device_type="samsung-watch9"`) pairing with `https://roxy.ramprakashraja.dev`, hosting the wavy Crimson Jarvis Orb push-to-talk trigger over `/v1/bridges/mobile` + instant voice replies
+- [ ] **17.2** **Watch Tile, Complication & Hardware Triggers:** Samsung Watch9 Wear OS **Tile** + watch-face **Complication** shortcut (1-tap voice command, quick TV power/mute, phone call trigger, Bluetooth audio switch to **Galaxy Buds4 Pro** / **Pixel Buds Pro 2** / **Sony XM5**, and due alarm/calendar alerts with wrist haptics)
+- [ ] **17.3** **Power-Aware Wear OS Network & Post-Module 17 Audit:** Wi-Fi/BLE-proxied Gateway calls (`include_audio=false` first, optional watch speaker TTS), zero-idle-drain design (no always-on CPU hotword on watch), and automated Gateway/device contract tests
+
+---
+
+## Module 18: Optional Knowledge Bridges — Obsidian Markdown Vault Sync `[ ]`
 > Optional human-facing Markdown dashboard & note sync while keeping Modules 3–4 strictly database-native (`IDEA-005`).
-- [ ] **17.1** Obsidian-compatible Markdown Vault exporter/reader (YAML frontmatter + `[[wikilinks]]`)
-- [ ] **17.2** Cloud-safe Vault sync adapter (Git-backed or cloud-storage sync with conflict detection)
-- [ ] **17.3** Two-way note capture & search tools + post-module audit tests
+- [ ] **18.1** Obsidian-compatible Markdown Vault exporter/reader (YAML frontmatter + `[[wikilinks]]`)
+- [ ] **18.2** Cloud-safe Vault sync adapter (Git-backed or cloud-storage sync with conflict detection)
+- [ ] **18.3** Two-way note capture & search tools + post-module audit tests

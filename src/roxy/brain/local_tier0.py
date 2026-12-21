@@ -113,6 +113,18 @@ _MOBILE_WAKE_WORD_RE = re.compile(
     r"^\s*(?:(?:turn|switch)\s+(on|off)|enable|disable|activate|deactivate)\s+(?:(?:the\s+)?(?:always[- ]on\s+)?(?:hey\s+roxy(?:\s+wake\s+word)?|wake\s*word(?:\s+listening)?))(?:\s+on\s+(?:my\s+)?(phone|s26(?:\s+ultra)?|tablet|tab(?:\s+s12)?))?\s*[!.]*\s*$",
     re.IGNORECASE,
 )
+_BT_SWITCH_RE = re.compile(
+    r"^\s*(?:(?:switch|move|route|transfer)\s+)?(.+?)\s+(?:from|off)\s+(?:my\s+)?(phone|s26(?:\s+ultra)?|tablet|tab(?:\s+s12)?|tv|google\s+tv|android\s+tv|laptop|omen(?:\s+16)?|pc)\s+(?:to|onto)\s+(?:my\s+)?(phone|s26(?:\s+ultra)?|tablet|tab(?:\s+s12)?|tv|google\s+tv|android\s+tv|laptop|omen(?:\s+16)?|pc)\s*[!.]*\s*$",
+    re.IGNORECASE,
+)
+_BT_CONNECT_RE = re.compile(
+    r"^\s*(connect|pair|route|switch)\s+(.+?)\s+(?:to|with|on)\s+(?:my\s+)?(phone|s26(?:\s+ultra)?|tablet|tab(?:\s+s12)?|tv|google\s+tv|android\s+tv|laptop|omen(?:\s+16)?|pc)\s*[!.]*\s*$",
+    re.IGNORECASE,
+)
+_BT_DISCONNECT_RE = re.compile(
+    r"^\s*disconnect\s+(.+?)(?:\s+(?:from|on)\s+(?:my\s+)?(phone|s26(?:\s+ultra)?|tablet|tab(?:\s+s12)?|tv|google\s+tv|android\s+tv|laptop|omen(?:\s+16)?|pc))?\s*[!.]*\s*$",
+    re.IGNORECASE,
+)
 _ALARM_REMINDER_RE = re.compile(
     r"^\s*(?:please\s+)?(?:set\s+(?:an?\s+)?(alarm|timer)\s+(?:for|in)\s+(.+?)(?:\s+(?:to|for|called|named)\s+(.+))?|remind\s+me\s+(?:(in\s+\d+\s*\w+|at\s+.+?))\s+to\s+(.+?))\s*[!.]*\s*$",
     re.IGNORECASE,
@@ -600,6 +612,69 @@ class LocalTier0Handler:
                     return LocalTier0Match(
                         reply_text=f"{state_msg}, {persona.honorific}.",
                         handler_name="local_mobile_wake_word",
+                        tool_results=[res],
+                    )
+
+            if bt_switch := _BT_SWITCH_RE.match(cmd_text):
+                audio_raw = bt_switch.group(1).strip()
+                from_raw = bt_switch.group(2).strip()
+                to_raw = bt_switch.group(3).strip()
+                res = registry.invoke(
+                    "bluetooth_audio_route",
+                    {
+                        "action": "switch",
+                        "audio_device": audio_raw,
+                        "from_device": from_raw,
+                        "host_device": to_raw,
+                    },
+                    context,
+                )
+                if res.status == "executed":
+                    return LocalTier0Match(
+                        reply_text=(
+                            f"Switching {res.output['audio_device']} to {res.output['host_device']}, "
+                            f"{persona.honorific}."
+                        ),
+                        handler_name="local_bluetooth_switch",
+                        tool_results=[res],
+                    )
+
+            if bt_conn := _BT_CONNECT_RE.match(cmd_text):
+                audio_raw = bt_conn.group(2).strip()
+                to_raw = bt_conn.group(3).strip()
+                res = registry.invoke(
+                    "bluetooth_audio_route",
+                    {
+                        "action": "connect",
+                        "audio_device": audio_raw,
+                        "host_device": to_raw,
+                    },
+                    context,
+                )
+                if res.status == "executed":
+                    return LocalTier0Match(
+                        reply_text=(
+                            f"Connecting {res.output['audio_device']} on {res.output['host_device']}, "
+                            f"{persona.honorific}."
+                        ),
+                        handler_name="local_bluetooth_connect",
+                        tool_results=[res],
+                    )
+
+            if bt_disc := _BT_DISCONNECT_RE.match(cmd_text):
+                target_raw = bt_disc.group(1).strip()
+                host_raw = (bt_disc.group(2) or "").strip()
+                disc_args: dict[str, str] = {"action": "disconnect"}
+                if target_raw.lower() not in {"bluetooth", "bt", "audio", "all", "headset", "headphones", "earbuds"}:
+                    disc_args["audio_device"] = target_raw
+                if host_raw:
+                    disc_args["host_device"] = host_raw
+                res = registry.invoke("bluetooth_audio_route", disc_args, context)
+                if res.status == "executed":
+                    label = res.output["audio_device"] or "Bluetooth audio"
+                    return LocalTier0Match(
+                        reply_text=f"Disconnecting {label} on {res.output['host_device']}, {persona.honorific}.",
+                        handler_name="local_bluetooth_disconnect",
                         tool_results=[res],
                     )
 

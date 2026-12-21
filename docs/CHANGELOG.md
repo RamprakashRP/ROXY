@@ -4,6 +4,14 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Bluetooth Audio Router (Voice + Manual UI) & Samsung Watch9 Roadmap Module 17] — 2026-12-21
+### Added / Changed
+- **Zero-Token Bluetooth Audio Router (`builtin_tools.py`, `local_tier0.py`, `router.py`, `ui_routes.py`, `app.py`):** Added `bluetooth_audio_route` (`connect`, `disconnect`, `switch`, `refresh` across `samsung-s26-ultra`, `samsung-tab-s12`, `windows-laptop`, `google-android-tv`), instant Tier 0 voice phrases (*"connect XM5 to my phone"*, *"switch pixel buds from laptop to tablet"*), `GET /v1/ui/bluetooth`, `POST /v1/ui/bluetooth/route`, `POST /v1/devices/bluetooth/inventory`, and WebSocket push for `windows-laptop`.
+- **Manual UI & Android Profile Control (`index.html`, `app.js`, `BluetoothAudioManager.java`, `MainActivity.java`):** Added the **Bluetooth Audio Router** panel in `/ui/` Devices & TV plus native A2DP/HFP profile routing and manual device buttons (`XM5`, `Pixel Buds`, `Galaxy Buds4`, `Connect Here`, `Disconnect`) in the S26 Ultra Bridge panel.
+- **Planned Module 17 (`IDEA-013`, `DEC-027`):** Logged **Samsung Galaxy Watch9 Wear OS Companion & Wrist Assistant** as **Module 17** in [MODULES_ROADMAP.md](MODULES_ROADMAP.md) (after Module 16 OmniRoute 2.0, keeping Obsidian last as **Module 18**).
+
+---
+
 ## [Voice Naturalness Upgrade, Mobile Latency Split & Power-Smart Wake Word] — 2026-12-17
 ### Added / Changed
 - **Human-Grade Neural Voices (`src/roxy/voice/tts.py`, `src/roxy/config.py`):** Upgraded `american_warm` to `en-US-AvaMultilingualNeural` (now default) and `american_expressive` to `en-US-EmmaMultilingualNeural`, removed SSML pitch/rate warping (`+0Hz` / `+0%`) across all presets to eliminate metallic synthesis artifacts, and streamed pure neural waveforms when prosody is unwarped.

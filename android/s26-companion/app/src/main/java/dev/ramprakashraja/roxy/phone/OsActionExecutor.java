@@ -75,6 +75,23 @@ public final class OsActionExecutor {
         if ("os_wake_word".equals(actionType)) {
             return toggleWakeWord(context, payload);
         }
+        if ("bt_audio_connect".equals(actionType)) {
+            String target = payload.optString("audio_device", "").trim();
+            return BluetoothAudioManager.connectAudioDevice(context, target);
+        }
+        if ("bt_audio_disconnect".equals(actionType)) {
+            String target = payload.isNull("audio_device") ? "" : payload.optString("audio_device", "").trim();
+            return BluetoothAudioManager.disconnectAudioDevice(context, target);
+        }
+        if ("bt_audio_refresh".equals(actionType)) {
+            Intent refreshIntent = new Intent(context, RoxyPhoneService.class);
+            refreshIntent.setAction(RoxyPhoneService.ACTION_REPORT_BT);
+            try {
+                ContextCompat.startForegroundService(context, refreshIntent);
+            } catch (Exception ignored) {
+            }
+            return "Scanning paired Bluetooth devices";
+        }
         return "Ignored unsupported action: " + actionType;
     }
 

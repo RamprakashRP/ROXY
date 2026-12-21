@@ -248,3 +248,80 @@ def test_tier0_phone_volume_brightness_flashlight_dnd_and_media() -> None:
     ]
 
     brain.memory.store.close()
+
+
+def test_bluetooth_audio_routing_tier0_and_manual_ui_api() -> None:
+    s = _settings()
+    llm = Module15FakeLLM()
+    brain = RoxyBrain(settings=s, llm_client=llm)
+
+    # Zero-token voice commands for connect, switch, and disconnect
+    c1 = brain.process_turn("connect XM5 to my phone")
+    assert c1.route.tier.value == "local"
+    assert llm.calls == 0
+    assert "Sony WH-1000XM5" in c1.reply_text
+
+    s1 = brain.process_turn("switch pixel buds from laptop to tablet")
+    assert s1.route.tier.value == "local"
+    assert llm.calls == 0
+
+    d1 = brain.process_turn("disconnect bluetooth on my phone")
+    assert d1.route.tier.value == "local"
+    assert llm.calls == 0
+
+    phone_q = brain.tasks.pop_queued_device_actions("samsung-s26-ultra")
+    tab_q = brain.tasks.pop_queued_device_actions("samsung-tab-s12")
+    lap_q = brain.tasks.pop_queued_device_actions("windows-laptop")
+    assert [(a.action_type, a.payload["audio_device"]) for a in phone_q] == [
+        ("bt_audio_connect", "Sony WH-1000XM5"),
+        ("bt_audio_disconnect", None),
+    ]
+    assert [(a.action_type, a.payload["audio_device"]) for a in tab_q] == [
+        ("bt_audio_connect", "Pixel Buds Pro 2"),
+    ]
+    assert [(a.action_type, a.payload["audio_device"]) for a in lap_q] == [
+        ("bt_audio_disconnect", "Pixel Buds Pro 2"),
+    ]
+
+    # Gateway manual Bluetooth UI routes + paired inventory storage (0 LLM calls)
+    client = TestClient(create_app(settings=s, brain=brain))
+    reg = client.post(
+        "/v1/devices/register",
+        headers={"X-Admin-Key": "mod15-admin"},
+        json={
+            "device_id": "s26-bt-1",
+            "device_name": "S26 Ultra",
+            "device_type": "samsung-s26-ultra",
+            "room": "bedroom",
+        },
+    )
+    assert reg.status_code == 201
+    hdrs = {"Authorization": f"Bearer {reg.json()['bearer_token']}"}
+
+    inv_res = client.post(
+        "/v1/devices/bluetooth/inventory",
+        headers=hdrs,
+        json={"bonded": [{"name": "Galaxy Buds4 Pro", "address": "AA:BB:CC:DD:EE:01", "connected": True}]},
+    )
+    assert inv_res.status_code == 200
+
+    status_res = client.get("/v1/ui/bluetooth", headers=hdrs)
+    assert status_res.status_code == 200
+    assert status_res.json()["inventory"]["samsung-s26-ultra"]["bonded"][0]["name"] == "Galaxy Buds4 Pro"
+
+    route_res = client.post(
+        "/v1/ui/bluetooth/route",
+        headers=hdrs,
+        json={
+            "action": "switch",
+            "audio_device": "Galaxy Buds4 Pro",
+            "host_device": "samsung-s26-ultra",
+            "from_device": "windows-laptop",
+        },
+    )
+    assert route_res.status_code == 200
+    assert route_res.json()["queued"] is True
+    assert len(route_res.json()["queued_actions"]) == 2
+    assert llm.calls == 0
+
+    brain.memory.store.close()

@@ -48,9 +48,9 @@ Whenever a new idea, capability, or device integration comes up, we first review
 
 ### IDEA-005 — Optional Obsidian Markdown Vault Sync Bridge
 - **Logged:** 2026-12-16 (Pre-Module 3)
-- **Target Module:** **Shifted to Module 17 (Last)** (Optional Knowledge Bridges — Obsidian Markdown Vault Sync; shifted from Module 16 -> Module 17 when `IDEA-012` Mobile Wake Word & System Assistant was inserted as Module 15 per `DEC-025`)
+- **Target Module:** **Shifted to Module 18 (Last)** (Optional Knowledge Bridges — Obsidian Markdown Vault Sync; shifted from Module 17 -> Module 18 when `IDEA-013` Samsung Watch9 Wear OS Companion was inserted as Module 17 per `DEC-027`)
 - **Description:** Provide an optional two-way Markdown Vault bridge so the user can view/edit notes and exported personal knowledge in Obsidian on Windows and Samsung S26 Ultra, while keeping Modules 3 & 4 strictly database-native for zero sync conflicts and fast cross-device access.
-- **Dependencies & Placement Rationale:** Placed last (Module 17) after live deployment, cost watchdog (Module 12), Android native companion triggers (Module 13), Unified Dual Calendar (Module 14), Mobile Wake Word Assistant (Module 15), and OmniRoute 2.0 LLM pooling (Module 16) so core cross-device workflows are completely live first (`DEC-012`, `DEC-023`, `DEC-024`, `DEC-025`).
+- **Dependencies & Placement Rationale:** Placed last (Module 18) after live deployment, cost watchdog (Module 12), Android native companion triggers (Module 13), Unified Dual Calendar (Module 14), Mobile Wake Word Assistant (Module 15), OmniRoute 2.0 LLM pooling (Module 16), and Galaxy Watch9 Wear OS Companion (Module 17) so all physical personal devices and cloud routing are live first (`DEC-012`, `DEC-023`–`DEC-027`).
 - **Status:** Scheduled as Module 17.
 
 ### IDEA-006 — Cross-Device App / Web Interface (Replacing CLI for Phone, Tablet & Laptop)
@@ -100,10 +100,17 @@ Whenever a new idea, capability, or device integration comes up, we first review
 
 ### IDEA-012 — Always-On Mobile Wake Word & System Voice Assistant ("Hey ROXY" on Phone & Tab)
 - **Logged:** 2026-12-17 (Post-Module 14 Dual Calendar)
-- **Target Module:** **Inserted as Module 15** (ahead of OmniRoute 2.0 Module 16 and Obsidian Module 17 per `DEC-025`)
+- **Target Module:** **Inserted as Module 15** (ahead of OmniRoute 2.0 Module 16 and Watch9 Module 17)
 - **Description:** Build a native Android Assistant companion APK for Samsung S26 Ultra and Galaxy Tab S12 Ultra combining Android's Default Digital Assistant role (`VoiceInteractionService` — triggered from side-button/corner swipe even over locked screens) with a background wake-word `ForegroundService` (*"Hey ROXY"*), executing ROXY tasks, calls, alarms, and TV/calendar commands hands-free even when the app UI is closed.
 - **Dependencies & Placement Rationale:** Directly builds on Module 13 (`/v1/bridges/s26-ultra` & `/poll`) and Module 6 (`VoicePipeline`), completing the full phone/tablet hands-free experience right after Tasker call triggers before moving to backend OmniRoute 2.0 pooling (`DEC-025`).
 - **Status:** Implemented in Module 15 (unified inside `android/s26-companion/` + `src/roxy/gateway/app.py` + `tests/test_module15_mobile_assistant.py`).
+
+### IDEA-013 — Samsung Galaxy Watch9 Wear OS Companion & Wrist Assistant
+- **Logged:** 2026-12-21 (Post-Module 15)
+- **Target Module:** **Inserted as Module 17** (right after OmniRoute 2.0 Module 16, pushing Obsidian to Module 18 Last per `DEC-027`)
+- **Description:** Dedicated native Wear OS APK (`android/watch9-companion/`) for Samsung Galaxy Watch9 with a Tile, watch-face Complication, tactile/voice Jarvis Orb trigger, quick Bluetooth audio routing controls, TV/call triggers, and wrist haptic alerts.
+- **Dependencies & Placement Rationale:** Placing Watch9 after OmniRoute 2.0 (Module 16) ensures the watch receives ultra-fast free-tier LLM responses before finishing Obsidian Vault Sync last (`Module 18`).
+- **Status:** Scheduled as Module 17.
 
 ---
 

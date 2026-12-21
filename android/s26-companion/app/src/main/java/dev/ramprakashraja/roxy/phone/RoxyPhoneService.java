@@ -47,6 +47,7 @@ public class RoxyPhoneService extends Service {
     public static final String ACTION_RECONNECT = "dev.ramprakashraja.roxy.phone.RECONNECT";
     public static final String ACTION_ENABLE_WAKE = "dev.ramprakashraja.roxy.phone.ENABLE_WAKE";
     public static final String ACTION_DISABLE_WAKE = "dev.ramprakashraja.roxy.phone.DISABLE_WAKE";
+    public static final String ACTION_REPORT_BT = "dev.ramprakashraja.roxy.phone.REPORT_BT";
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private OkHttpClient client;
@@ -181,6 +182,9 @@ public class RoxyPhoneService extends Service {
                 wakeMonitor.setPaused(false);
             }
             return START_STICKY;
+        } else if (ACTION_REPORT_BT.equals(action)) {
+            reportBluetoothInventory();
+            return START_STICKY;
         }
 
         if (activeSocket == null) {
@@ -247,6 +251,7 @@ public class RoxyPhoneService extends Service {
                 String suffix = RoxyConfig.isWakeWordEnabled(RoxyPhoneService.this) ? " + Hey ROXY" : "";
                 updateStatus("Connected (WSS Live • " + deviceId + suffix + ")");
                 catchUpPendingActions();
+                reportBluetoothInventory();
             }
 
             @Override
@@ -290,6 +295,36 @@ public class RoxyPhoneService extends Service {
         if (!destroyed) {
             mainHandler.postDelayed(reconnectRunnable, reconnectDelayMs);
             reconnectDelayMs = Math.min(reconnectDelayMs * 2, 30000);
+        }
+    }
+
+    private void reportBluetoothInventory() {
+        String gatewayUrl = RoxyConfig.getGatewayUrl(this);
+        String token = RoxyConfig.getDeviceToken(this);
+        if (token.isEmpty()) {
+            return;
+        }
+        try {
+            JSONArray bonded = BluetoothAudioManager.getBondedInventoryJson(this);
+            JSONObject body = new JSONObject();
+            body.put("bonded", bonded);
+            okhttp3.MediaType jsonMedia = okhttp3.MediaType.get("application/json; charset=utf-8");
+            Request req = new Request.Builder()
+                    .url(gatewayUrl + "/v1/devices/bluetooth/inventory")
+                    .addHeader("Authorization", "Bearer " + token)
+                    .post(okhttp3.RequestBody.create(body.toString(), jsonMedia))
+                    .build();
+            client.newCall(req).enqueue(new okhttp3.Callback() {
+                @Override
+                public void onFailure(okhttp3.Call call, java.io.IOException e) {
+                }
+
+                @Override
+                public void onResponse(okhttp3.Call call, Response response) {
+                    response.close();
+                }
+            });
+        } catch (Exception ignored) {
         }
     }
 

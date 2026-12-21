@@ -11,6 +11,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from roxy.brain.builtin_tools import normalize_bluetooth_audio_name, resolve_bluetooth_host
 from roxy.brain.engine import RoxyBrain
 from roxy.brain.persona import FlirtLevel, ResponseMode
 from roxy.clients.android_tv import ALLOWED_TV_COMMANDS
@@ -62,6 +63,25 @@ class TVCommandRequest(BaseModel):
     room: str | None = Field(default=None, max_length=64)
     app: str | None = Field(default=None, max_length=120)
     query: str | None = Field(default=None, max_length=200)
+
+
+class BluetoothRouteRequest(BaseModel):
+    """Connect, disconnect, switch, or refresh Bluetooth audio devices manually from the UI."""
+
+    action: Literal["connect", "disconnect", "switch", "refresh"] = "connect"
+    audio_device: str | None = Field(default=None, max_length=120)
+    host_device: str = Field(default="samsung-s26-ultra", min_length=1, max_length=64)
+    from_device: str | None = Field(default=None, max_length=64)
+
+
+class BluetoothInventoryEntry(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    address: str = Field(default="", max_length=40)
+    connected: bool = False
+
+
+class BluetoothInventoryRequest(BaseModel):
+    bonded: list[BluetoothInventoryEntry] = Field(default_factory=list, max_length=40)
 
 
 def _safe_profile_view(brain: RoxyBrain) -> dict[str, Any]:
@@ -299,6 +319,93 @@ def register_ui_routes(
             "app": app_name,
             "query": media_query,
         }
+
+    @app.get("/v1/ui/bluetooth")
+    async def ui_bluetooth_status(
+        device: Annotated[AuthenticatedDevice, Depends(require_device)],
+    ) -> dict[str, Any]:
+        _ = device
+        bt_map: dict[str, Any] = getattr(app.state, "bt_inventory", {})
+        return {
+            "hosts": [
+                {"device_type": "samsung-s26-ultra", "label": "Samsung S26 Ultra"},
+                {"device_type": "samsung-tab-s12", "label": "Galaxy Tab S12 Ultra"},
+                {"device_type": "windows-laptop", "label": "HP OMEN 16 Laptop"},
+                {"device_type": "google-android-tv", "label": "Google TV Streamer 4K"},
+            ],
+            "presets": [
+                "Sony WH-1000XM5",
+                "Pixel Buds Pro 2",
+                "Galaxy Buds4 Pro",
+            ],
+            "inventory": bt_map,
+        }
+
+    @app.post("/v1/ui/bluetooth/route")
+    async def ui_bluetooth_route(
+        req: BluetoothRouteRequest,
+        device: Annotated[AuthenticatedDevice, Depends(require_device)],
+    ) -> dict[str, Any]:
+        host = resolve_bluetooth_host(req.host_device, device.device_type)
+        from_host = resolve_bluetooth_host(req.from_device, None) if req.from_device else None
+        audio_name = normalize_bluetooth_audio_name(req.audio_device)
+        if req.action in {"connect", "switch"} and not audio_name:
+            raise HTTPException(status_code=400, detail="audio_device is required for connect/switch.")
+
+        ws_by_type = getattr(app.state, "dispatch_device_actions_ws", None)
+        queued: list[dict[str, Any]] = []
+
+        if req.action == "refresh":
+            rec = roxy_brain.tasks.queue_device_action(
+                action_type="bt_audio_refresh",
+                target_device_type=host,
+                payload={},
+            )
+            queued.append({"action_id": rec.action_id, "action_type": rec.action_type, "target": host})
+            if ws_by_type is not None:
+                await ws_by_type(host)
+        else:
+            if (req.action == "switch" or from_host) and from_host and from_host != host:
+                rec_disc = roxy_brain.tasks.queue_device_action(
+                    action_type="bt_audio_disconnect",
+                    target_device_type=from_host,
+                    payload={"audio_device": audio_name or None},
+                )
+                queued.append({"action_id": rec_disc.action_id, "action_type": rec_disc.action_type, "target": from_host})
+                if ws_by_type is not None:
+                    await ws_by_type(from_host)
+
+            act_type = "bt_audio_disconnect" if req.action == "disconnect" else "bt_audio_connect"
+            rec = roxy_brain.tasks.queue_device_action(
+                action_type=act_type,
+                target_device_type=host,
+                payload={"audio_device": audio_name or None},
+            )
+            queued.append({"action_id": rec.action_id, "action_type": rec.action_type, "target": host})
+            if ws_by_type is not None:
+                await ws_by_type(host)
+
+        return {
+            "queued": True,
+            "action": req.action,
+            "audio_device": audio_name or None,
+            "host_device": host,
+            "from_device": from_host,
+            "queued_actions": queued,
+        }
+
+    @app.post("/v1/devices/bluetooth/inventory")
+    async def report_bluetooth_inventory(
+        req: BluetoothInventoryRequest,
+        device: Annotated[AuthenticatedDevice, Depends(require_device)],
+    ) -> dict[str, Any]:
+        bt_map: dict[str, Any] = getattr(app.state, "bt_inventory", {})
+        bt_map[device.device_type] = {
+            "device_id": device.device_id,
+            "bonded": [item.model_dump() for item in req.bonded],
+        }
+        app.state.bt_inventory = bt_map
+        return {"stored": True, "device_type": device.device_type, "count": len(req.bonded)}
 
     @app.get("/v1/ui/memories")
     async def ui_list_memories(

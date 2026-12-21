@@ -217,6 +217,13 @@ This document records:
 - **Context:** Installing a separate companion APK alongside the Samsung Browser PWA caused multiple ROXY launcher icons (plus Samsung's `user 95` Dual App clone). User requested keeping everything inside one unified ROXY app.
 - **Chosen Path & Why:** Embedded the `/ui/` WebView (`MainActivity`), `RoxyPhoneService`, `RoxyVoiceInteractionService` / `RoxyAssistActivity`, `RoxyAssistTileService`, `RoxyWakeWordMonitor`, and `OsActionExecutor` inside the single `dev.ramprakashraja.roxy.phone` APK with `--user 0` installation and Phone (`s26-ultra-bridge`) vs. Tablet (`tab-s12-ultra-bridge`) role switching.
 
+### DEC-027 — Adding Samsung Galaxy Watch9 Wear OS Companion as Module 17 (Keeping Obsidian Last as Module 18) & Cross-Device Bluetooth Audio Router
+- **Date:** 2026-12-21 (Post-Module 15)
+- **Context:** User requested (1) full voice + manual control over which host device connects to which Bluetooth audio headset/earbuds (to fix auto-connect hijacking across S26 Ultra, Tab S12 Ultra, HP OMEN 16, and Google TV), and (2) a new dedicated module for Samsung Galaxy Watch9 Wear OS features.
+- **Chosen Path & Why:**
+  1. Checked `docs/MODULES_ROADMAP.md` and kept **Module 16 (OmniRoute 2.0)** first to lower LLM latency before adding **Module 17: Samsung Galaxy Watch9 Wear OS Companion & Wrist Assistant** (`IDEA-013`), pushing **Obsidian Vault Sync** (`IDEA-005`) to **Module 18 (Last)**.
+  2. Added zero-token Tier 0 + Web/Android manual Bluetooth Audio Routing (`bt_audio_connect` / `bt_audio_disconnect` + device-reported paired inventory) right on top of Module 15 so existing devices gain immediate multi-headset switching without LLM token waste.
+
 ---
 
 ## Part 2: Tracked Issues (Common Anticipated Issues & Live Bugs)

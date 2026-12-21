@@ -64,6 +64,7 @@ public class MainActivity extends Activity {
     private EditText etGatewayUrl;
     private EditText etAdminKey;
     private EditText etDeviceToken;
+    private EditText etBtDevice;
     private Button btnTabUi;
     private Button btnTabBridge;
     private Button btnToggleWakeWord;
@@ -111,6 +112,7 @@ public class MainActivity extends Activity {
         etGatewayUrl = findViewById(R.id.etGatewayUrl);
         etAdminKey = findViewById(R.id.etAdminKey);
         etDeviceToken = findViewById(R.id.etDeviceToken);
+        etBtDevice = findViewById(R.id.etBtDevice);
         btnTabUi = findViewById(R.id.btnTabUi);
         btnTabBridge = findViewById(R.id.btnTabBridge);
         btnToggleWakeWord = findViewById(R.id.btnToggleWakeWord);
@@ -148,6 +150,26 @@ public class MainActivity extends Activity {
         });
         btnRolePhone.setOnClickListener(v -> selectRole(false));
         btnRoleTablet.setOnClickListener(v -> selectRole(true));
+
+        findViewById(R.id.btnBtXm5).setOnClickListener(v -> etBtDevice.setText("Sony WH-1000XM5"));
+        findViewById(R.id.btnBtPixel).setOnClickListener(v -> etBtDevice.setText("Pixel Buds Pro 2"));
+        findViewById(R.id.btnBtGalaxy).setOnClickListener(v -> etBtDevice.setText("Galaxy Buds4 Pro"));
+        findViewById(R.id.btnBtConnect).setOnClickListener(v -> {
+            String target = etBtDevice.getText().toString().trim();
+            if (target.isEmpty()) {
+                Toast.makeText(this, "Enter Bluetooth device name first", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            String result = BluetoothAudioManager.connectAudioDevice(this, target);
+            Toast.makeText(this, result, Toast.LENGTH_SHORT).show();
+            startBridgeService(RoxyPhoneService.ACTION_REPORT_BT);
+        });
+        findViewById(R.id.btnBtDisconnect).setOnClickListener(v -> {
+            String target = etBtDevice.getText().toString().trim();
+            String result = BluetoothAudioManager.disconnectAudioDevice(this, target);
+            Toast.makeText(this, result, Toast.LENGTH_SHORT).show();
+            startBridgeService(RoxyPhoneService.ACTION_REPORT_BT);
+        });
 
         updateRoleButtons();
         requestMissingPermissions();

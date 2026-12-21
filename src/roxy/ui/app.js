@@ -747,12 +747,16 @@ async function refreshDashboardData() {
       });
     }
 
-    const [profData, memData] = await Promise.all([
+    const [profData, memData, btData] = await Promise.all([
       apiFetch("/v1/ui/profile"),
       apiFetch("/v1/ui/memories"),
+      apiFetch("/v1/ui/bluetooth"),
     ]);
     renderSafeProfile(profData);
     renderMemories(memData.memories || []);
+    if (typeof window.__roxyRenderBtInventory === "function") {
+      window.__roxyRenderBtInventory(btData?.inventory || {});
+    }
   } catch (err) {
     if (String(err.message) !== "Unauthorized") {
       showToast(`Sync failed: ${err.message}`);
@@ -1464,6 +1468,85 @@ function wireEvents() {
       }
     });
   }
+
+  // Bluetooth Audio Router (zero-token manual host <-> headset routing)
+  window.__roxyRenderBtInventory = function renderBtInventory(inventory) {
+    const box = $("bt-inventory-list");
+    if (!box) return;
+    clearEl(box);
+    const entries = Object.entries(inventory || {});
+    if (!entries.length) {
+      box.textContent = "No paired Bluetooth inventory reported yet — tap Scan Paired.";
+      return;
+    }
+    entries.forEach(([hostType, info]) => {
+      const card = document.createElement("div");
+      card.className = "item-card";
+      const bonded = Array.isArray(info?.bonded) ? info.bonded : [];
+      const names = bonded.map((b) => `${b.name}${b.connected ? " (Active)" : ""}`).join(", ") || "None";
+      const title = document.createElement("strong");
+      title.textContent = hostType;
+      const meta = document.createElement("div");
+      meta.className = "item-meta";
+      meta.textContent = names;
+      card.append(title, meta);
+      box.appendChild(card);
+    });
+  };
+
+  document.querySelectorAll(".bt-preset-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const input = $("bt-audio-name");
+      if (input) input.value = btn.dataset.bt || "";
+    });
+  });
+
+  const sendBtRoute = async (action) => {
+    const host = $("bt-host-device")?.value || "samsung-s26-ultra";
+    const fromHost = $("bt-from-device")?.value || "";
+    const audioName = ($("bt-audio-name")?.value || "").trim();
+    const res = await apiFetch("/v1/ui/bluetooth/route", {
+      method: "POST",
+      body: JSON.stringify({
+        action: fromHost && action === "connect" ? "switch" : action,
+        host_device: host,
+        from_device: fromHost || null,
+        audio_device: audioName || null,
+      }),
+    });
+    showToast(`Bluetooth ${res.action} queued for ${res.host_device}`);
+  };
+
+  $("bt-route-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await sendBtRoute("connect");
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  $("bt-disconnect-btn")?.addEventListener("click", async () => {
+    try {
+      await sendBtRoute("disconnect");
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  $("bt-refresh-btn")?.addEventListener("click", async () => {
+    try {
+      await sendBtRoute("refresh");
+      setTimeout(async () => {
+        try {
+          const btData = await apiFetch("/v1/ui/bluetooth");
+          window.__roxyRenderBtInventory(btData?.inventory || {});
+        } catch (_) {}
+      }, 1200);
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
 
   document.querySelectorAll(".tv-btn").forEach((btn) => {
     btn.addEventListener("click", async () => {

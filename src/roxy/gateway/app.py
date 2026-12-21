@@ -325,7 +325,13 @@ def create_app(
             response.status_code < 400
             and path.startswith("/v1/")
             and not path.startswith("/v1/watchdog")
-            and path not in {"/v1/scheduler/tick", "/v1/notifications/pending", "/v1/bridges/s26-ultra/poll", "/v1/bridges/mobile/poll"}
+            and path not in {
+                "/v1/scheduler/tick",
+                "/v1/notifications/pending",
+                "/v1/bridges/s26-ultra/poll",
+                "/v1/bridges/mobile/poll",
+                "/v1/devices/bluetooth/inventory",
+            }
             and not path.endswith("/actions")
         ):
             watchdog.record_activity(path)
@@ -519,6 +525,7 @@ def create_app(
             await dispatch_device_actions_ws("google-android-tv")
             await dispatch_device_actions_ws("samsung-s26-ultra")
             await dispatch_device_actions_ws("samsung-tab-s12")
+            await dispatch_device_actions_ws("windows-laptop")
 
         watchdog.record_activity(f"turn:{effective_device_id}")
         return response
@@ -1292,7 +1299,7 @@ def create_app(
                 await websocket.send_json(
                     {"type": "proactive_push", "payload": pending.model_dump(mode="json")}
                 )
-            if device.device_type in {"google-android-tv", "samsung-s26-ultra", "samsung-tab-s12"} and not device.device_id.endswith("-web"):
+            if device.device_type in {"google-android-tv", "samsung-s26-ultra", "samsung-tab-s12", "windows-laptop"} and not device.device_id.endswith("-web"):
                 await dispatch_device_actions_ws(device.device_type)
 
             while True:
