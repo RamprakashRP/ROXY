@@ -75,14 +75,30 @@ class RoxySettings(BaseSettings):
         description="Daily cloud token cap (0 disables cap).",
     )
 
-    # Persistent unified memory (Module 3)
+    # Persistent unified memory & ephemeral chat retention (Module 3 & Module 20)
     roxy_memory_db_path: str = Field(
         default="data/roxy_memory.db",
         description="SQLite database path (use ':memory:' for ephemeral tests).",
     )
     roxy_memory_session_id: str = Field(
         default="global",
-        description="Shared cross-device conversation session ID.",
+        description="Default shared cross-device session ID.",
+    )
+    roxy_chat_scope: Literal["shared", "per_device"] = Field(
+        default="shared",
+        description="Use 'per_device' to keep active chats separate per device while sharing long-term memory.",
+    )
+    roxy_chat_retention_hours: float = Field(
+        default=24.0,
+        ge=0.0,
+        le=720.0,
+        description="Auto-delete unpinned temporary chat turns older than N hours (0 disables).",
+    )
+    roxy_chat_sweep_interval_minutes: int = Field(
+        default=60,
+        ge=0,
+        le=1440,
+        description="Interval for pre-purge distillation and batch cleanup of expired chats (0 disables).",
     )
     roxy_embedding_provider: Literal["local", "gemini"] = "local"
     roxy_gemini_embedding_model: str = "text-embedding-004"

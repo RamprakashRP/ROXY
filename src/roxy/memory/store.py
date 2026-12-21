@@ -25,6 +25,21 @@ class ConversationTurnRecord:
     device_type: str | None
     room: str | None
     created_at: str
+    pinned: bool = False
+
+
+@dataclass(frozen=True)
+class SavedChatRecord:
+    """Permanently bookmarked conversation snapshot exempt from TTL auto-purge."""
+
+    id: str
+    session_id: str
+    title: str
+    transcript: str
+    device_id: str | None
+    device_type: str | None
+    turn_count: int
+    created_at: str
 
 
 @dataclass(frozen=True)
@@ -89,10 +104,24 @@ class SQLiteMemoryStore:
                     device_id TEXT,
                     device_type TEXT,
                     room TEXT,
-                    created_at TEXT NOT NULL
+                    created_at TEXT NOT NULL,
+                    pinned INTEGER NOT NULL DEFAULT 0
                 );
                 CREATE INDEX IF NOT EXISTS idx_turns_session_id
                     ON conversation_turns (session_id, id);
+
+                CREATE TABLE IF NOT EXISTS saved_chats (
+                    id TEXT PRIMARY KEY,
+                    session_id TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    transcript TEXT NOT NULL,
+                    device_id TEXT,
+                    device_type TEXT,
+                    turn_count INTEGER NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_saved_chats_created
+                    ON saved_chats (created_at DESC);
 
                 CREATE TABLE IF NOT EXISTS user_preferences (
                     key TEXT PRIMARY KEY,
@@ -128,6 +157,14 @@ class SQLiteMemoryStore:
                     ON memories (normalized_content);
                 """
             )
+            cols = {
+                str(r["name"])
+                for r in self._conn.execute("PRAGMA table_info(conversation_turns)").fetchall()
+            }
+            if "pinned" not in cols:
+                self._conn.execute(
+                    "ALTER TABLE conversation_turns ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0"
+                )
             self._conn.commit()
 
     def close(self) -> None:
@@ -163,7 +200,7 @@ class SQLiteMemoryStore:
         with self._lock:
             rows = self._conn.execute(
                 """
-                SELECT id, session_id, role, text, device_id, device_type, room, created_at
+                SELECT id, session_id, role, text, device_id, device_type, room, created_at, pinned
                 FROM conversation_turns
                 WHERE session_id = ?
                 ORDER BY id DESC
@@ -181,11 +218,126 @@ class SQLiteMemoryStore:
                 device_type=r["device_type"],
                 room=r["room"],
                 created_at=str(r["created_at"]),
+                pinned=bool(r["pinned"]),
             )
             for r in rows
         ]
         records.reverse()
         return records
+
+    def pin_session_turns(self, session_id: str) -> int:
+        with self._lock:
+            cur = self._conn.execute(
+                "UPDATE conversation_turns SET pinned = 1 WHERE session_id = ? AND pinned = 0",
+                (session_id,),
+            )
+            self._conn.commit()
+            return int(cur.rowcount)
+
+    def get_expired_unpinned_turns(
+        self, cutoff_iso: str, *, limit: int = 500
+    ) -> list[ConversationTurnRecord]:
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT id, session_id, role, text, device_id, device_type, room, created_at, pinned
+                FROM conversation_turns
+                WHERE pinned = 0 AND created_at < ?
+                ORDER BY id ASC
+                LIMIT ?
+                """,
+                (cutoff_iso, max(1, limit)),
+            ).fetchall()
+        return [
+            ConversationTurnRecord(
+                id=int(r["id"]),
+                session_id=str(r["session_id"]),
+                role=str(r["role"]),
+                text=str(r["text"]),
+                device_id=r["device_id"],
+                device_type=r["device_type"],
+                room=r["room"],
+                created_at=str(r["created_at"]),
+                pinned=bool(r["pinned"]),
+            )
+            for r in rows
+        ]
+
+    def delete_turns_by_ids(self, turn_ids: list[int]) -> int:
+        if not turn_ids:
+            return 0
+        placeholders = ",".join("?" for _ in turn_ids)
+        with self._lock:
+            cur = self._conn.execute(
+                f"DELETE FROM conversation_turns WHERE pinned = 0 AND id IN ({placeholders})",
+                turn_ids,
+            )
+            self._conn.commit()
+            return int(cur.rowcount)
+
+    def insert_saved_chat(
+        self,
+        *,
+        chat_id: str,
+        session_id: str,
+        title: str,
+        transcript: str,
+        device_id: str | None,
+        device_type: str | None,
+        turn_count: int,
+    ) -> SavedChatRecord:
+        now = _utc_now_iso()
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT INTO saved_chats
+                    (id, session_id, title, transcript, device_id, device_type, turn_count, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (chat_id, session_id, title, transcript, device_id, device_type, turn_count, now),
+            )
+            self._conn.commit()
+        return SavedChatRecord(
+            id=chat_id,
+            session_id=session_id,
+            title=title,
+            transcript=transcript,
+            device_id=device_id,
+            device_type=device_type,
+            turn_count=turn_count,
+            created_at=now,
+        )
+
+    def list_saved_chats(self, *, limit: int = 50) -> list[SavedChatRecord]:
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT id, session_id, title, transcript, device_id, device_type, turn_count, created_at
+                FROM saved_chats
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                (max(1, limit),),
+            ).fetchall()
+        return [
+            SavedChatRecord(
+                id=str(r["id"]),
+                session_id=str(r["session_id"]),
+                title=str(r["title"]),
+                transcript=str(r["transcript"]),
+                device_id=r["device_id"],
+                device_type=r["device_type"],
+                turn_count=int(r["turn_count"]),
+                created_at=str(r["created_at"]),
+            )
+            for r in rows
+        ]
+
+    def delete_saved_chat(self, chat_id: str) -> bool:
+        with self._lock:
+            cur = self._conn.execute("DELETE FROM saved_chats WHERE id = ?", (chat_id,))
+            self._conn.commit()
+            return cur.rowcount > 0
 
     def clear_turns(self, session_id: str) -> int:
         with self._lock:

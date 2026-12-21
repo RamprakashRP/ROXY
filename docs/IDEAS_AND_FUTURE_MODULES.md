@@ -126,6 +126,13 @@ Whenever a new idea, capability, or device integration comes up, we first review
 - **Dependencies & Placement Rationale:** Builds directly on existing Module 8 `/v1/bridges/rayban-meta` and Module 18's optimized vision/token engine while preserving separate repositories and Meta DAT SDK boundaries.
 - **Status:** Implemented in Module 19 (`src/roxy/` multimodal vision + `RaybanMeta/android` ROXY Cloud Mode + `tests/test_module19_iris_vision.py`).
 
+### IDEA-016 — Ephemeral Chat Lifecycle, Per-Device Sessions & Saved Chats Vault
+- **Logged:** 2026-12-21 (Post-Module 19)
+- **Target Module:** **Inserted as Module 20** (pushing Obsidian to Module 21 Last)
+- **Description:** Separate active chat sessions cleanly per device (`roxy_chat_scope="per_device"`) while keeping long-term memory unified, auto-extract durable memories before scheduled time-based batch deletion of old chats (`roxy_chat_retention_hours`), and preserve full conversations permanently whenever the user says `"Save this chat"`.
+- **Dependencies & Placement Rationale:** Upgrades Module 3 (`SQLiteMemoryStore` & `MemoryManager`), Module 10 (`/v1/ui/bootstrap`), and Module 11 (`_scheduler_loop`) cleanly right before Obsidian Vault Sync (`Module 21`).
+- **Status:** Implemented in Module 20 (`src/roxy/memory/retention.py`, `store.py`, `brain/engine.py`, `local_tier0.py`, `ui_routes.py`, `tests/test_module20_chat_retention.py`).
+
 ---
 
 ## How New Ideas Are Added

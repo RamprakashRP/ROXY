@@ -4,6 +4,15 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Module 20 Complete: Ephemeral Chat Retention, Per-Device Sessions & Saved Chats Vault] — 2026-12-21
+### Added
+- **Per-Device Chat Isolation with Unified Long-Term Memory (`src/roxy/config.py`, `brain/engine.py`, `gateway/app.py`, `gateway/ui_routes.py`)**: Added `roxy_chat_scope` (`shared` | `per_device`), lazy per-session history buffers (`_histories_by_session`, `_digests_by_session`), and `resolve_session_id` so each device (`device:<device_id>`) maintains its own clean active chat when configured while keeping `memories`, `PersonalProfile`, calendars, and `saved_chats` shared across every device.
+- **Explicit `"Save this chat"` Vault (`src/roxy/memory/store.py`, `retention.py`, `local_tier0.py`, `builtin_tools.py`, `ui_routes.py`)**: Added `saved_chats` table, safe `pinned` column migration on `conversation_turns`, zero-token `"Save this chat [as <title>]"` local handler + `save_current_chat` tool, and `/v1/ui/saved-chats` (`GET`/`POST`/`DELETE`) endpoints.
+- **Pre-Purge Memory Distillation & Timed Batch Purge (`src/roxy/memory/retention.py`, `gateway/app.py`)**: Added `ChatRetentionManager.prune_expired_chats` (`roxy_chat_retention_hours = 24`, hourly sweep inside `_scheduler_loop`) that promotes durable user facts from unpinned expiring chats to `memories` at `0` LLM tokens before batch-deleting expired raw chat logs, plus updated autonomous memory guidance in `persona.py`.
+- **Audit Tests (`tests/test_module20_chat_retention.py`)**: Verified per-device chat isolation with cross-device memory recall, explicit `"Save this chat"` pinning survival, pre-purge distillation, and TTL batch deletion (`102 passed`, `ruff` clean).
+
+---
+
 ## [Modules 18 & 19 Complete: Token/Latency Turbo Optimization & Ray-Ban Meta IRis Cloud Bridge] — 2026-12-21
 ### Added (Module 18 — Token & Latency Turbo Optimization)
 - **Thinking Caps & Voice Output Limits (`src/roxy/brain/llm_client.py`, `src/roxy/brain/engine.py`, `src/roxy/config.py`)**: Added `_build_thinking_config` (`MINIMAL` thinking level on Gemini 3.x / `thinking_budget=0` on Gemini 2.5 `fast` tier) and tightened `FAST` tier `max_output_tokens` to `160` for voice-first endpoints (`rayban-meta`, `samsung-watch9`, `echo-dot`).

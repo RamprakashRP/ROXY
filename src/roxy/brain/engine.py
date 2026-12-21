@@ -38,6 +38,7 @@ from roxy.brain.weather import try_fetch_local_weather
 from roxy.config import RoxySettings
 from roxy.memory.embeddings import EmbeddingProvider, GeminiEmbedder, LocalHashedEmbedder
 from roxy.memory.manager import MemoryManager, MemoryMatch
+from roxy.memory.retention import ChatRetentionManager
 from roxy.memory.store import SQLiteMemoryStore
 from roxy.personal.service import PersonalProfileService
 from roxy.tasks.store import DailyTaskStore
@@ -137,7 +138,8 @@ class RoxyBrain:
             else None
         )
         self.local_handler = LocalTier0Handler(weather_fetcher=weather_fetcher)
-        self.history_digest: list[str] = []
+        self._histories_by_session: dict[str, list[ConversationMessage]] = {}
+        self._digests_by_session: dict[str, list[str]] = {}
         self.cache = (
             cache
             if cache is not None
@@ -173,6 +175,7 @@ class RoxyBrain:
                 default_session_id=self.session_id,
             )
 
+        self.retention = ChatRetentionManager(self.memory)
         self.personal = (
             personal_service
             if personal_service is not None
@@ -217,26 +220,62 @@ class RoxyBrain:
             device_type=device_type,
             device_id=device_id,
             room=room,
+            session_id=self.session_id,
             fast_model=settings.roxy_fast_model,
             reasoning_model=settings.roxy_reasoning_model,
             flirt_level=flirt_level,
             response_mode=response_mode,
             memory=self.memory,
+            retention=self.retention,
             personal=self.personal,
             tasks=self.tasks,
             web_search=self.web_search,
             deal_hunter=self.deal_hunter,
         )
 
-        # Hydrate short-term cross-device conversation buffer
-        recent = self.memory.load_recent_turns(
-            session_id=self.session_id,
-            limit=settings.roxy_max_history_turns * 2,
-        )
-        self.history: list[ConversationMessage] = [
-            ConversationMessage(role=turn.role, text=turn.text) for turn in recent
-        ]
+        # Hydrate short-term conversation buffer for active session
+        self._ensure_session_loaded(self.session_id)
         self.pending_confirmation: PendingConfirmation | None = None
+
+    @property
+    def history(self) -> list[ConversationMessage]:
+        return self._histories_by_session.setdefault(self.session_id, [])
+
+    @history.setter
+    def history(self, value: list[ConversationMessage]) -> None:
+        self._histories_by_session[self.session_id] = value
+
+    @property
+    def history_digest(self) -> list[str]:
+        return self._digests_by_session.setdefault(self.session_id, [])
+
+    @history_digest.setter
+    def history_digest(self, value: list[str]) -> None:
+        self._digests_by_session[self.session_id] = value
+
+    def _ensure_session_loaded(self, session_id: str) -> None:
+        if session_id not in self._histories_by_session:
+            recent = self.memory.load_recent_turns(
+                session_id=session_id,
+                limit=self.settings.roxy_max_history_turns * 2,
+            )
+            self._histories_by_session[session_id] = [
+                ConversationMessage(role=turn.role, text=turn.text) for turn in recent
+            ]
+            self._digests_by_session.setdefault(session_id, [])
+
+    def resolve_session_id(
+        self,
+        *,
+        device_id: str | None = None,
+        explicit_session_id: str | None = None,
+    ) -> str:
+        """Resolve chat session ID based on `roxy_chat_scope` while keeping long-term memory unified."""
+        if explicit_session_id and explicit_session_id.strip():
+            return explicit_session_id.strip()
+        if self.settings.roxy_chat_scope == "per_device" and device_id and device_id.strip():
+            return f"device:{device_id.strip()}"
+        return self.settings.roxy_memory_session_id
 
     def switch_device(
         self,
@@ -244,11 +283,19 @@ class RoxyBrain:
         *,
         room: str | None = None,
         device_id: str | None = None,
+        session_id: str | None = None,
     ) -> None:
-        """Switch active device/room context while preserving shared cross-device memory."""
+        """Switch active device/room/chat session while preserving unified cross-device memory."""
         self.context.device_type = device_type.strip() or self.context.device_type
         self.context.room = room.strip() if room else None
         self.context.device_id = device_id
+        resolved_sid = self.resolve_session_id(
+            device_id=device_id,
+            explicit_session_id=session_id,
+        )
+        self.session_id = resolved_sid
+        self.context.session_id = resolved_sid
+        self._ensure_session_loaded(resolved_sid)
 
     def set_honorific(self, honorific: str) -> None:
         cleaned = honorific.strip()
@@ -270,6 +317,7 @@ class RoxyBrain:
 
     def clear_history(self) -> None:
         self.history.clear()
+        self.history_digest.clear()
         self.pending_confirmation = None
         self.memory.clear_short_term_history(session_id=self.session_id)
 
@@ -374,6 +422,8 @@ class RoxyBrain:
                     )
                 latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
                 self._append_history(cleaned, local_match.reply_text)
+                if local_match.handler_name == "local_save_chat":
+                    self.memory.store.pin_session_turns(self.session_id)
                 self.usage_tracker.record_local_hit()
                 return BrainTurnResult(
                     reply_text=local_match.reply_text,
@@ -779,6 +829,13 @@ class RoxyBrain:
 
         history_user_text = f"[Photo attached] {user_text}" if attachment is not None else user_text
         self._append_history(history_user_text, final_text)
+        if any(
+            r.tool_name == "save_current_chat"
+            and isinstance(r.output, dict)
+            and r.output.get("saved")
+            for r in all_tool_results
+        ):
+            self.memory.store.pin_session_turns(self.session_id)
         return BrainTurnResult(
             reply_text=final_text,
             route=active_route,

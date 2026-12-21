@@ -65,6 +65,13 @@ class TVCommandRequest(BaseModel):
     query: str | None = Field(default=None, max_length=200)
 
 
+class SavedChatCreateRequest(BaseModel):
+    """Bookmark the active conversation session permanently."""
+
+    title: str | None = Field(default=None, max_length=160)
+    session_id: str | None = Field(default=None, max_length=120)
+
+
 class BluetoothRouteRequest(BaseModel):
     """Connect, disconnect, switch, or refresh Bluetooth audio devices manually from the UI."""
 
@@ -142,8 +149,12 @@ def register_ui_routes(
         device: Annotated[AuthenticatedDevice, Depends(require_device)],
         session_id: str | None = Query(default=None),
     ) -> dict[str, Any]:
-        sid = session_id or roxy_brain.session_id
+        sid = roxy_brain.resolve_session_id(
+            device_id=device.device_id,
+            explicit_session_id=session_id,
+        )
         turns = roxy_brain.memory.load_recent_turns(session_id=sid, limit=30)
+        saved_chats = roxy_brain.memory.store.list_saved_chats(limit=30)
         reminders = roxy_brain.tasks.list_reminders(status="pending", limit=30)
         events = roxy_brain.tasks.list_upcoming_events(limit=20)
         deals = roxy_brain.tasks.list_deal_watches(limit=30)
@@ -193,7 +204,11 @@ def register_ui_routes(
                 ],
             },
             "usage": roxy_brain.get_usage_summary(),
+            "session_id": sid,
+            "chat_scope": roxy_brain.settings.roxy_chat_scope,
+            "chat_retention_hours": roxy_brain.settings.roxy_chat_retention_hours,
             "history": [asdict(t) for t in turns],
+            "saved_chats": [asdict(c) for c in saved_chats],
             "briefing": briefing,
             "reminders": [asdict(r) for r in reminders],
             "events": merged_events,
@@ -440,6 +455,48 @@ def register_ui_routes(
         if not ok:
             raise HTTPException(status_code=404, detail=f"Memory '{memory_id}' not found")
         return {"deleted": True, "id": memory_id}
+
+    @app.get("/v1/ui/saved-chats")
+    async def ui_list_saved_chats(
+        device: Annotated[AuthenticatedDevice, Depends(require_device)],
+        limit: int = Query(default=40, ge=1, le=200),
+    ) -> dict[str, Any]:
+        _ = device
+        return {
+            "saved_chats": [
+                asdict(c) for c in roxy_brain.memory.store.list_saved_chats(limit=limit)
+            ]
+        }
+
+    @app.post("/v1/ui/saved-chats")
+    async def ui_save_active_chat(
+        req: SavedChatCreateRequest,
+        device: Annotated[AuthenticatedDevice, Depends(require_device)],
+    ) -> dict[str, Any]:
+        sid = roxy_brain.resolve_session_id(
+            device_id=device.device_id,
+            explicit_session_id=req.session_id,
+        )
+        rec = roxy_brain.retention.save_conversation(
+            sid,
+            title=req.title,
+            device_id=device.device_id,
+            device_type=device.device_type,
+        )
+        if rec is None:
+            raise HTTPException(status_code=400, detail="No turns in active chat to save yet")
+        return {"saved": True, "saved_chat": asdict(rec)}
+
+    @app.delete("/v1/ui/saved-chats/{chat_id}")
+    async def ui_delete_saved_chat(
+        chat_id: str,
+        device: Annotated[AuthenticatedDevice, Depends(require_device)],
+    ) -> dict[str, Any]:
+        _ = device
+        ok = roxy_brain.memory.store.delete_saved_chat(chat_id)
+        if not ok:
+            raise HTTPException(status_code=404, detail=f"Saved chat '{chat_id}' not found")
+        return {"deleted": True, "id": chat_id}
 
     @app.get("/v1/ui/profile")
     async def ui_safe_profile(

@@ -189,8 +189,16 @@ ROXY is built **one cohesive module at a time**. Each module groups related subp
 
 ---
 
-## Module 20: Optional Knowledge Bridges — Obsidian Markdown Vault Sync `[ ]`
+## Module 20: Ephemeral Chat Lifecycle, Per-Device Sessions & Saved Chats Vault `[x]`
+> Keep active chats separated per device (`per_device` vs `shared`), acquire durable memories automatically, bookmark explicit `"Save this chat"` transcripts permanently, and batch-purge unpinned raw chats after TTL (`IDEA-016`).
+- [x] **20.1** **Per-Device Chat Isolation + Unified Global Memory:** Support `roxy_chat_scope` (`shared` | `per_device`) across `RoxyBrain`, `/v1/chat`, bridges, and `/v1/ui/bootstrap` so each device can have its own isolated active chat while sharing one cross-device long-term `memories` & `PersonalProfile` brain
+- [x] **20.2** **Explicit `"Save this chat"` & Permanent `saved_chats` Vault:** Add `saved_chats` table, `pinned` column on `conversation_turns`, zero-token Tier 0 intent + `save_current_chat` tool + `/v1/ui/saved-chats` API so saying `"Save this chat [as <title>]"` preserves the full prior conversation permanently and indexes it in long-term memory
+- [x] **20.3** **Pre-Purge Memory Distillation & Scheduled Batch Cleanup:** Auto-distill durable user facts from expiring unpinned turns at `0` LLM tokens right before batch deletion (`roxy_chat_retention_hours = 24`), wired into Gateway background scheduler + `tests/test_module20_chat_retention.py`
+
+---
+
+## Module 21: Optional Knowledge Bridges — Obsidian Markdown Vault Sync `[ ]`
 > Optional human-facing Markdown dashboard & note sync while keeping Modules 3–4 strictly database-native (`IDEA-005`).
-- [ ] **20.1** Obsidian-compatible Markdown Vault exporter/reader (YAML frontmatter + `[[wikilinks]]`)
-- [ ] **20.2** Cloud-safe Vault sync adapter (Git-backed or cloud-storage sync with conflict detection)
-- [ ] **20.3** Two-way note capture & search tools + post-module audit tests
+- [ ] **21.1** Obsidian-compatible Markdown Vault exporter/reader (YAML frontmatter + `[[wikilinks]]`)
+- [ ] **21.2** Cloud-safe Vault sync adapter (Git-backed or cloud-storage sync with conflict detection)
+- [ ] **21.3** Two-way note capture & search tools + post-module audit tests

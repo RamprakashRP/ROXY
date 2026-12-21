@@ -64,6 +64,10 @@ _REMEMBER_RE = re.compile(
     r"^\s*(?:please\s+)?(?:remember\s+that|save\s+(?:a\s+)?memory(?:\s+that)?|note\s+that)\s+([^?]+?)\s*[!.]*\s*$",
     re.IGNORECASE,
 )
+_SAVE_CHAT_RE = re.compile(
+    r"^\s*(?:please\s+)?(?:save|bookmark|archive|keep)\s+(?:this|the|our|current)\s+(?:whole\s+)?(?:chat|conversation|thread)(?:\s+(?:as|called|named|titled)\s+(.+?))?\s*[!.]*\s*$",
+    re.IGNORECASE,
+)
 _RECALL_RE = re.compile(
     r"^\s*(?:what\s+do\s+you\s+remember(?:\s+about\s+(.+?))?|(?:list|show)\s+(?:my\s+)?memories)\s*[?!.]*\s*$",
     re.IGNORECASE,
@@ -754,6 +758,27 @@ class LocalTier0Handler:
                         )
                 except ValueError:
                     pass
+
+            if save_chat_match := _SAVE_CHAT_RE.match(cleaned):
+                custom_title = (save_chat_match.group(1) or "").strip()
+                res = registry.invoke(
+                    "save_current_chat",
+                    {"title": custom_title} if custom_title else {},
+                    context,
+                )
+                if res.status == "executed":
+                    if res.output.get("saved"):
+                        reply = (
+                            f"Saved this whole conversation permanently as '{res.output['title']}' "
+                            f"({res.output['turn_count']} turns), {persona.honorific}."
+                        )
+                    else:
+                        reply = f"We don't have any turns in this chat to save yet, {persona.honorific}."
+                    return LocalTier0Match(
+                        reply_text=reply,
+                        handler_name="local_save_chat",
+                        tool_results=[res],
+                    )
 
             if _LIST_DEALS_RE.match(cleaned):
                 res = registry.invoke("list_deal_watches", {}, context)

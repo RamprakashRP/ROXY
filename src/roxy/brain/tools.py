@@ -21,11 +21,13 @@ class ToolContext:
     device_type: str = "laptop"
     device_id: str | None = None
     room: str | None = None
+    session_id: str = "global"
     fast_model: str = ""
     reasoning_model: str = ""
     flirt_level: str = "playful"
     response_mode: str = "conversational"
     memory: Any = None
+    retention: Any = None
     personal: Any = None
     tasks: Any = None
     calendar_hub: Any = None

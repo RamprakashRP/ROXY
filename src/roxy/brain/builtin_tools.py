@@ -115,6 +115,31 @@ def _recall_memories(args: dict[str, Any], context: ToolContext) -> dict[str, An
     }
 
 
+def _save_current_chat(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
+    if context.retention is None:
+        raise RuntimeError("Chat retention manager is not attached")
+    title = str(args.get("title", "")).strip() or None
+    record = context.retention.save_conversation(
+        context.session_id,
+        title=title,
+        device_id=context.device_id,
+        device_type=context.device_type,
+    )
+    if record is None:
+        return {
+            "saved": False,
+            "reason": "no_turns",
+            "message": "There is no active conversation to save yet.",
+        }
+    return {
+        "saved": True,
+        "chat_id": record.id,
+        "title": record.title,
+        "turn_count": record.turn_count,
+        "session_id": record.session_id,
+    }
+
+
 def _forget_memory(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
     if context.memory is None:
         raise RuntimeError("Persistent memory manager is not attached")
@@ -844,6 +869,24 @@ def create_default_tool_registry() -> ToolRegistry:
             },
             tier=ActionTier.TIER_1_AUTO,
             handler=_recall_memories,
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="save_current_chat",
+            description="Permanently archive the current conversation transcript so it is never deleted by time-based cleanup.",
+            parameters_schema={
+                "type": "object",
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "description": "Optional short title for the saved chat snapshot.",
+                    },
+                },
+            },
+            tier=ActionTier.TIER_1_AUTO,
+            handler=_save_current_chat,
         )
     )
 

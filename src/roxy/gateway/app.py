@@ -256,7 +256,9 @@ def create_app(
 
         async def _scheduler_loop() -> None:
             last_cal_sync_mono = 0.0
+            last_chat_sweep_mono = 0.0
             sync_interval_s = max(0, cfg.roxy_calendar_sync_interval_minutes) * 60.0
+            sweep_interval_s = max(0, cfg.roxy_chat_sweep_interval_minutes) * 60.0
             while True:
                 await asyncio.sleep(cfg.roxy_scheduler_interval_seconds)
                 try:
@@ -267,15 +269,28 @@ def create_app(
                     await anyio.to_thread.run_sync(watchdog.evaluate_and_notify)
                 except Exception:
                     logger.exception("Inactivity watchdog check error")
-                if sync_interval_s > 0:
-                    now_mono = asyncio.get_running_loop().time()
-                    if now_mono - last_cal_sync_mono >= sync_interval_s:
-                        last_cal_sync_mono = now_mono
-                        try:
-                            if calendar_hub.status_dict()["connected"]:
-                                await anyio.to_thread.run_sync(calendar_hub.sync_all)
-                        except Exception:
-                            logger.exception("Background dual-calendar sync error")
+                now_mono = asyncio.get_running_loop().time()
+                if sync_interval_s > 0 and now_mono - last_cal_sync_mono >= sync_interval_s:
+                    last_cal_sync_mono = now_mono
+                    try:
+                        if calendar_hub.status_dict()["connected"]:
+                            await anyio.to_thread.run_sync(calendar_hub.sync_all)
+                    except Exception:
+                        logger.exception("Background dual-calendar sync error")
+                if (
+                    sweep_interval_s > 0
+                    and cfg.roxy_chat_retention_hours > 0
+                    and now_mono - last_chat_sweep_mono >= sweep_interval_s
+                ):
+                    last_chat_sweep_mono = now_mono
+                    try:
+                        await anyio.to_thread.run_sync(
+                            lambda: roxy_brain.retention.prune_expired_chats(
+                                retention_hours=cfg.roxy_chat_retention_hours
+                            )
+                        )
+                    except Exception:
+                        logger.exception("Background chat retention sweep error")
 
         if cfg.roxy_scheduler_enabled:
             scheduler_task = asyncio.create_task(_scheduler_loop())
@@ -472,6 +487,7 @@ def create_app(
                 effective_type,
                 room=effective_room,
                 device_id=effective_device_id,
+                session_id=payload.session_id,
             )
             try:
                 turn_result = await anyio.to_thread.run_sync(
