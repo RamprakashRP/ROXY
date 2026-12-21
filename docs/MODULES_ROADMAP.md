@@ -173,8 +173,24 @@ ROXY is built **one cohesive module at a time**. Each module groups related subp
 
 ---
 
-## Module 18: Optional Knowledge Bridges — Obsidian Markdown Vault Sync `[ ]`
+## Module 18: ROXY Token & Latency Turbo Optimization `[x]`
+> Apply IRis's best cloud-token & latency optimizations directly to ROXY so every device (Laptop, S26 Ultra, Tab S12 Ultra, Watch9, Ray-Ban Meta) responds faster and spends fewer tokens (`IDEA-014`).
+- [x] **18.1** **Minimal Thinking & Voice Output Caps:** Pass `thinking_config` (`MINIMAL` on Gemini 3.x / `0` budget on Gemini 2.5 `fast` tier) in `GeminiLLMClient` + tight voice-device output caps (`160` tokens default for compact/voice devices)
+- [x] **18.2** **Rolling History Compression:** Keep only the last `4` verbatim turns in `RoxyBrain` and fold older evicted exchanges into a compact `<= 700`-char earlier-conversation digest instead of sending `20` full turns
+- [x] **18.3** **Zero-Token Live Weather (`Open-Meteo`) & Tier 0 Watch Bluetooth Audit:** Handle standard weather/temperature queries locally at `0` LLM tokens via `Open-Meteo` (defaulting to Waterloo, ON), add `watch`/`watch9` to Tier 0 Bluetooth patterns, and verify via `tests/test_module18_optimization.py`
+
+---
+
+## Module 19: Ray-Ban Meta Gen 2 Vision & IRis Cloud Bridge `[x]`
+> Connect your existing **IRis** Ray-Ban Meta Gen 2 Android app directly to ROXY's 24/7 Azure Gateway with full multimodal "Talk + See" vision support (`IDEA-015`).
+- [x] **19.1** **ROXY Multimodal Image Pipeline:** Add optional `image_base64`, `mime_type`, and `vision_profile` support across `RayBanMetaBridgeRequest`, `RoxyBrain`, and `GeminiLLMClient` (with adaptive OCR/dense-reading routing and zero impact on text-only calls)
+- [x] **19.2** **IRis Android "ROXY Cloud Mode" (`RaybanMeta/android/`):** Configure IRis's Android app to send **"Talk"**, **"Talk + See" (glasses camera snapshot)**, and hardware button triggers directly over HTTPS to `https://roxy.ramprakashraja.dev/v1/bridges/rayban-meta` with Bearer auth (no laptop bridge required, while keeping `bridge-server/` optional for Gemini Live 1fps video)
+- [x] **19.3** **Integration Verification, Device Registration & Post-Module 19 Audit:** Register `rayban-meta-iris` on Azure, verify `RaybanMeta/android` Gradle build, add multimodal & IRis bridge contract tests (`tests/test_module19_iris_vision.py`), push, and deploy
+
+---
+
+## Module 20: Optional Knowledge Bridges — Obsidian Markdown Vault Sync `[ ]`
 > Optional human-facing Markdown dashboard & note sync while keeping Modules 3–4 strictly database-native (`IDEA-005`).
-- [ ] **18.1** Obsidian-compatible Markdown Vault exporter/reader (YAML frontmatter + `[[wikilinks]]`)
-- [ ] **18.2** Cloud-safe Vault sync adapter (Git-backed or cloud-storage sync with conflict detection)
-- [ ] **18.3** Two-way note capture & search tools + post-module audit tests
+- [ ] **20.1** Obsidian-compatible Markdown Vault exporter/reader (YAML frontmatter + `[[wikilinks]]`)
+- [ ] **20.2** Cloud-safe Vault sync adapter (Git-backed or cloud-storage sync with conflict detection)
+- [ ] **20.3** Two-way note capture & search tools + post-module audit tests

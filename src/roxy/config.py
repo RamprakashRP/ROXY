@@ -47,10 +47,25 @@ class RoxySettings(BaseSettings):
     roxy_fast_temperature: float = Field(default=0.7, ge=0.0, le=2.0)
     roxy_reasoning_temperature: float = Field(default=0.4, ge=0.0, le=2.0)
     roxy_fast_max_output_tokens: int = Field(default=384, ge=32, le=4096)
+    roxy_voice_max_output_tokens: int = Field(
+        default=160,
+        ge=64,
+        le=1024,
+        description="Tighter fast-tier output cap for concise voice-first endpoints (Glasses, Watch9, Echo).",
+    )
     roxy_reasoning_max_output_tokens: int = Field(default=2048, ge=128, le=8192)
+    roxy_fast_thinking_level: Literal["MINIMAL", "LOW", "MEDIUM", "HIGH", "AUTO"] = "MINIMAL"
+    roxy_reasoning_thinking_level: Literal["MINIMAL", "LOW", "MEDIUM", "HIGH", "AUTO"] = "AUTO"
+    roxy_rolling_recent_turns: int = Field(default=4, ge=1, le=20)
+    roxy_rolling_digest_max_chars: int = Field(default=700, ge=100, le=2500)
 
-    # Cost optimization & budget controls (Module 2)
+    # Cost optimization & budget controls (Module 2 & Module 18)
     roxy_enable_local_tier0: bool = True
+    roxy_enable_local_weather: bool = True
+    roxy_weather_default_city: str = "Waterloo, Ontario"
+    roxy_weather_default_lat: float = 43.4643
+    roxy_weather_default_lon: float = -80.5204
+    roxy_weather_country_code: str = "CA"
     roxy_enable_response_cache: bool = True
     roxy_response_cache_ttl_seconds: int = Field(default=900, ge=10, le=86400)
     roxy_response_cache_max_entries: int = Field(default=256, ge=16, le=4096)

@@ -15,6 +15,7 @@ from roxy.brain.llm_client import (
     GeminiLLMClient,
     LLMClientProtocol,
     LLMResponse,
+    MediaAttachment,
     OpenAICompatibleLLMClient,
     TokenUsage,
 )
@@ -33,6 +34,7 @@ from roxy.brain.tools import (
     ToolRegistry,
 )
 from roxy.brain.usage import UsageTracker
+from roxy.brain.weather import try_fetch_local_weather
 from roxy.config import RoxySettings
 from roxy.memory.embeddings import EmbeddingProvider, GeminiEmbedder, LocalHashedEmbedder
 from roxy.memory.manager import MemoryManager, MemoryMatch
@@ -121,7 +123,21 @@ class RoxyBrain:
             fast_model=settings.roxy_fast_model,
             reasoning_model=settings.roxy_reasoning_model,
         )
-        self.local_handler = LocalTier0Handler()
+        weather_fetcher = (
+            (
+                lambda q: try_fetch_local_weather(
+                    q,
+                    default_city=settings.roxy_weather_default_city,
+                    default_lat=settings.roxy_weather_default_lat,
+                    default_lon=settings.roxy_weather_default_lon,
+                    default_country=settings.roxy_weather_country_code,
+                )
+            )
+            if settings.roxy_enable_local_weather
+            else None
+        )
+        self.local_handler = LocalTier0Handler(weather_fetcher=weather_fetcher)
+        self.history_digest: list[str] = []
         self.cache = (
             cache
             if cache is not None
@@ -265,11 +281,24 @@ class RoxyBrain:
         user_text: str,
         *,
         force_tier: RouteTier | None = None,
+        image_base64: str | None = None,
+        image_mime_type: str = "image/jpeg",
+        vision_profile: str | None = None,
     ) -> BrainTurnResult:
         """Process one user turn through Confirmation -> Tier 0 -> Cache -> Memory -> Gemini."""
         cleaned = user_text.strip()
         if not cleaned or not _HAS_CONTENT_RE.search(cleaned):
             raise ValueError("User message must contain meaningful text")
+
+        attachment: MediaAttachment | None = None
+        if image_base64 is not None and image_base64.strip():
+            cleaned_b64 = "".join(image_base64.split())
+            if len(cleaned_b64) > 11_000_000:
+                raise ValueError("Attached image exceeds maximum allowed size")
+            attachment = MediaAttachment(
+                data_b64=cleaned_b64,
+                mime_type=(image_mime_type or "image/jpeg").strip(),
+            )
 
         discarded_note: str | None = None
 
@@ -328,6 +357,7 @@ class RoxyBrain:
         if (
             force_tier is None
             and discarded_note is None
+            and attachment is None
             and self.settings.roxy_enable_local_tier0
         ):
             t0 = time.perf_counter()
@@ -361,6 +391,7 @@ class RoxyBrain:
         if (
             force_tier is None
             and discarded_note is None
+            and attachment is None
             and self.settings.roxy_enable_response_cache
         ):
             t0 = time.perf_counter()
@@ -380,7 +411,12 @@ class RoxyBrain:
                     usage=TokenUsage(),
                 )
 
-        route = self.router.route(cleaned, force_tier=force_tier)
+        route = self.router.route(
+            cleaned,
+            force_tier=force_tier,
+            has_image=attachment is not None,
+            vision_profile=vision_profile,
+        )
 
         if self.usage_tracker.is_budget_exhausted():
             return BrainTurnResult(
@@ -395,7 +431,19 @@ class RoxyBrain:
                 error="daily_token_budget_exhausted",
             )
 
-        return self._run_llm_turn(cleaned, route, discarded_note=discarded_note)
+        return self._run_llm_turn(
+            cleaned,
+            route,
+            discarded_note=discarded_note,
+            attachment=attachment,
+        )
+
+    def _thinking_level_for(self, tier: RouteTier) -> str | None:
+        if tier == RouteTier.REASONING:
+            level = self.settings.roxy_reasoning_thinking_level
+        else:
+            level = self.settings.roxy_fast_thinking_level
+        return None if level == "AUTO" else level
 
     def _generate_with_fallback(
         self,
@@ -415,6 +463,7 @@ class RoxyBrain:
                 temperature=self._temperature_for(route.tier),
                 tool_declarations=tool_declarations,
                 max_output_tokens=max_tokens,
+                thinking_level=self._thinking_level_for(route.tier),
             )
             return response, route, None
         except Exception as primary_exc:  # noqa: BLE001
@@ -432,6 +481,7 @@ class RoxyBrain:
                         temperature=self._temperature_for(RouteTier.FAST),
                         tool_declarations=tool_declarations,
                         max_output_tokens=self._max_output_tokens_for(RouteTier.FAST),
+                        thinking_level=self._thinking_level_for(RouteTier.FAST),
                     )
                     return response, fallback_route, None
                 except Exception as fallback_exc:  # noqa: BLE001
@@ -447,24 +497,27 @@ class RoxyBrain:
         temperature: float,
         tool_declarations: list[dict[str, Any]] | None,
         max_output_tokens: int | None,
+        thinking_level: str | None = None,
     ) -> LLMResponse:
+        kwargs: dict[str, Any] = {
+            "model_name": model_name,
+            "system_instruction": system_instruction,
+            "messages": messages,
+            "temperature": temperature,
+            "tool_declarations": tool_declarations,
+            "max_output_tokens": max_output_tokens,
+        }
+        if thinking_level is not None:
+            kwargs["thinking_level"] = thinking_level
         try:
-            return self.llm_client.generate(
-                model_name=model_name,
-                system_instruction=system_instruction,
-                messages=messages,
-                temperature=temperature,
-                tool_declarations=tool_declarations,
-                max_output_tokens=max_output_tokens,
-            )
+            return self.llm_client.generate(**kwargs)
         except TypeError:
-            return self.llm_client.generate(
-                model_name=model_name,
-                system_instruction=system_instruction,
-                messages=messages,
-                temperature=temperature,
-                tool_declarations=tool_declarations,
-            )
+            kwargs.pop("thinking_level", None)
+            try:
+                return self.llm_client.generate(**kwargs)
+            except TypeError:
+                kwargs.pop("max_output_tokens", None)
+                return self.llm_client.generate(**kwargs)
 
     def _finalize_confirmed_tool(
         self,
@@ -527,6 +580,7 @@ class RoxyBrain:
         route: RouteDecision,
         *,
         discarded_note: str | None = None,
+        attachment: MediaAttachment | None = None,
     ) -> BrainTurnResult:
         recalled = self.memory.recall(
             user_text,
@@ -548,6 +602,9 @@ class RoxyBrain:
         prefix_notes: list[str] = []
         if discarded_note:
             prefix_notes.append(discarded_note)
+        if self.history_digest:
+            digest_text = "\n".join(self.history_digest)
+            prefix_notes.append(f"[Earlier conversation digest:\n{digest_text}]")
         personal_ctx = self.personal.select_cloud_context(user_text)
         if personal_ctx:
             prefix_notes.append(personal_ctx)
@@ -558,8 +615,13 @@ class RoxyBrain:
         prompt_text = (
             "\n".join(prefix_notes) + f"\n{user_text}" if prefix_notes else user_text
         )
+        attachments_tuple = (attachment,) if attachment is not None else ()
         working_messages = list(self.history) + [
-            ConversationMessage(role="user", text=prompt_text)
+            ConversationMessage(
+                role="user",
+                text=prompt_text,
+                attachments=attachments_tuple,
+            )
         ]
 
         active_route = route
@@ -700,6 +762,7 @@ class RoxyBrain:
 
         if (
             self.settings.roxy_enable_response_cache
+            and attachment is None
             and not all_tool_results
             and not recalled
             and not personal_ctx
@@ -714,7 +777,8 @@ class RoxyBrain:
                 used_tools=False,
             )
 
-        self._append_history(user_text, final_text)
+        history_user_text = f"[Photo attached] {user_text}" if attachment is not None else user_text
+        self._append_history(history_user_text, final_text)
         return BrainTurnResult(
             reply_text=final_text,
             route=active_route,
@@ -733,14 +797,32 @@ class RoxyBrain:
     def _max_output_tokens_for(self, tier: RouteTier) -> int:
         if tier == RouteTier.REASONING:
             return self.settings.roxy_reasoning_max_output_tokens
+        if self.context.device_type in {"rayban-meta", "samsung-watch9", "echo-dot"}:
+            return min(
+                self.settings.roxy_fast_max_output_tokens,
+                self.settings.roxy_voice_max_output_tokens,
+            )
         return self.settings.roxy_fast_max_output_tokens
 
     def _append_history(self, user_text: str, model_text: str) -> None:
         self.history.append(ConversationMessage(role="user", text=user_text))
         self.history.append(ConversationMessage(role="model", text=model_text))
-        max_items = self.settings.roxy_max_history_turns * 2
-        if len(self.history) > max_items:
-            self.history = self.history[-max_items:]
+        max_recent = min(
+            self.settings.roxy_max_history_turns,
+            self.settings.roxy_rolling_recent_turns,
+        )
+        max_items = max_recent * 2
+        while len(self.history) > max_items:
+            evicted_user = self.history.pop(0)
+            evicted_model = self.history.pop(0) if self.history else None
+            u_snip = " ".join(evicted_user.text.split())[:70]
+            m_snip = " ".join((evicted_model.text if evicted_model else "").split())[:90]
+            self.history_digest.append(f"U: {u_snip} -> ROXY: {m_snip}")
+            while (
+                len("\n".join(self.history_digest)) > self.settings.roxy_rolling_digest_max_chars
+                and len(self.history_digest) > 1
+            ):
+                self.history_digest.pop(0)
 
         self.memory.save_turn(
             "user",

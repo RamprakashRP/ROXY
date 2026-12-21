@@ -1,5 +1,6 @@
 """Google AI Studio (Gemini) client wrapper and LLM protocol."""
 
+import base64
 import json
 import time
 from dataclasses import dataclass, field
@@ -39,11 +40,20 @@ class LLMResponse:
 
 
 @dataclass(frozen=True)
+class MediaAttachment:
+    """Inline multimodal media attachment (e.g., Ray-Ban Meta camera frame)."""
+
+    data_b64: str
+    mime_type: str = "image/jpeg"
+
+
+@dataclass(frozen=True)
 class ConversationMessage:
     """Normalized turn in ROXY's conversation history."""
 
     role: str  # "user" | "model"
     text: str
+    attachments: tuple[MediaAttachment, ...] = ()
 
 
 class LLMClientProtocol(Protocol):
@@ -60,6 +70,24 @@ class LLMClientProtocol(Protocol):
         max_output_tokens: int | None = None,
     ) -> LLMResponse:
         ...
+
+
+def _build_thinking_config(
+    model_name: str, thinking_level: str | None
+) -> types.ThinkingConfig | None:
+    """Build Gemini `ThinkingConfig` for fast/minimal vs automatic thinking tiers."""
+    if not thinking_level:
+        return None
+    normalized = thinking_level.strip().upper()
+    if not normalized or normalized == "AUTO":
+        return None
+    if "2.5" in (model_name or "").lower():
+        budget_map = {"MINIMAL": 0, "LOW": 512, "MEDIUM": 2048, "HIGH": 8192}
+        return types.ThinkingConfig(thinking_budget=budget_map.get(normalized, 0))
+    try:
+        return types.ThinkingConfig(thinking_level=types.ThinkingLevel(normalized))
+    except ValueError:
+        return None
 
 
 class GeminiLLMClient:
@@ -87,14 +115,15 @@ class GeminiLLMClient:
         temperature: float,
         tool_declarations: list[dict[str, Any]] | None = None,
         max_output_tokens: int | None = None,
+        thinking_level: str | None = None,
     ) -> LLMResponse:
-        contents = [
-            types.Content(
-                role=msg.role,
-                parts=[types.Part.from_text(text=msg.text)],
-            )
-            for msg in messages
-        ]
+        contents: list[types.Content] = []
+        for msg in messages:
+            parts: list[types.Part] = [types.Part.from_text(text=msg.text)]
+            for att in msg.attachments:
+                raw_bytes = base64.b64decode(att.data_b64, validate=True)
+                parts.append(types.Part.from_bytes(data=raw_bytes, mime_type=att.mime_type))
+            contents.append(types.Content(role=msg.role, parts=parts))
 
         tools = None
         if tool_declarations:
@@ -113,6 +142,7 @@ class GeminiLLMClient:
             temperature=temperature,
             tools=tools,
             max_output_tokens=max_output_tokens,
+            thinking_config=_build_thinking_config(model_name, thinking_level),
         )
 
         started = time.perf_counter()
@@ -276,27 +306,32 @@ class FallbackLLMClient:
         temperature: float,
         tool_declarations: list[dict[str, Any]] | None = None,
         max_output_tokens: int | None = None,
+        thinking_level: str | None = None,
     ) -> LLMResponse:
         first, second = (
             (self.secondary, self.primary)
             if model_name in self.prefer_secondary_models
             else (self.primary, self.secondary)
         )
+
+        def _invoke(client: LLMClientProtocol) -> LLMResponse:
+            kwargs: dict[str, Any] = {
+                "model_name": model_name,
+                "system_instruction": system_instruction,
+                "messages": messages,
+                "temperature": temperature,
+                "tool_declarations": tool_declarations,
+                "max_output_tokens": max_output_tokens,
+            }
+            if thinking_level is not None:
+                kwargs["thinking_level"] = thinking_level
+            try:
+                return client.generate(**kwargs)
+            except TypeError:
+                kwargs.pop("thinking_level", None)
+                return client.generate(**kwargs)
+
         try:
-            return first.generate(
-                model_name=model_name,
-                system_instruction=system_instruction,
-                messages=messages,
-                temperature=temperature,
-                tool_declarations=tool_declarations,
-                max_output_tokens=max_output_tokens,
-            )
+            return _invoke(first)
         except Exception:  # noqa: BLE001
-            return second.generate(
-                model_name=model_name,
-                system_instruction=system_instruction,
-                messages=messages,
-                temperature=temperature,
-                tool_declarations=tool_declarations,
-                max_output_tokens=max_output_tokens,
-            )
+            return _invoke(second)

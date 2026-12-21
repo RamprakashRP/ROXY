@@ -4,6 +4,20 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Modules 18 & 19 Complete: Token/Latency Turbo Optimization & Ray-Ban Meta IRis Cloud Bridge] — 2026-12-21
+### Added (Module 18 — Token & Latency Turbo Optimization)
+- **Thinking Caps & Voice Output Limits (`src/roxy/brain/llm_client.py`, `src/roxy/brain/engine.py`, `src/roxy/config.py`)**: Added `_build_thinking_config` (`MINIMAL` thinking level on Gemini 3.x / `thinking_budget=0` on Gemini 2.5 `fast` tier) and tightened `FAST` tier `max_output_tokens` to `160` for voice-first endpoints (`rayban-meta`, `samsung-watch9`, `echo-dot`).
+- **Rolling Conversation Compression (`src/roxy/brain/engine.py`)**: Bounded verbatim recent history to `4` turns (`roxy_rolling_recent_turns`) and folded older evicted exchanges into a `<= 700`-char earlier-conversation digest (`history_digest`).
+- **Zero-Token Live Weather (`src/roxy/brain/weather.py`) & Watch Bluetooth Tier 0 (`src/roxy/brain/local_tier0.py`)**: Resolved standard weather/temperature queries locally via Open-Meteo (defaulting to Waterloo, ON) at `0` LLM tokens and added `watch`/`watch9`/`galaxy watch` patterns to Tier 0 Bluetooth routing.
+- **Audit Tests (`tests/test_module18_optimization.py`)**: Verified thinking config helper, fast vs reasoning caps, 4-turn rolling digest, Open-Meteo weather formatting, and Watch9 zero-token Bluetooth routing.
+
+### Added (Module 19 — Ray-Ban Meta Gen 2 Vision & IRis Cloud Bridge)
+- **Multimodal Vision Support (`src/roxy/brain/llm_client.py`, `router.py`, `engine.py`, `gateway/bridges.py`, `gateway/schemas.py`, `gateway/app.py`)**: Added `MediaAttachment` + base64 JPEG/PNG support across `POST /v1/bridges/rayban-meta`, `GatewayMessageRequest`, `RoxyBrain.process_turn`, and `GeminiLLMClient`, with adaptive dense-OCR (`1280px@85%`) reasoning escalation and cache/dedup bypass for camera frames.
+- **IRis Android "ROXY Cloud Mode" (`RaybanMeta/android/`)**: Updated `IrisBridgeClient.kt`, `IrisRuntime.kt`, `IrisViewModel.kt`, and `IrisScreen.kt` with a **ROXY Azure Cloud Mode** switch routing **Talk**, **Talk + See**, quick captures, and glasses button triggers directly over HTTPS to `https://roxy.ramprakashraja.dev/v1/bridges/rayban-meta` (zero laptop required).
+- **Audit & Verification (`tests/test_module19_iris_vision.py`)**: Verified multimodal image + audio response flow, OCR escalation, and IRis Android Gradle `assembleDebug` build (`BUILD SUCCESSFUL`).
+
+---
+
 ## [Module 17 Complete: Samsung Galaxy Watch9 Wear OS Companion, Tile & Complication] — 2026-12-21
 ### Added
 - **Wear OS Companion APK (`android/watch9-companion/`)**: Built standalone Wear OS app (`dev.ramprakashraja.roxy.watch`) with circular pure-black (`#000000`) & pure-red (`#FF0000`) Crimson HUD UI, multi-wave `RoxyJarvisCoreView`, push-to-talk speech recognition over `/v1/bridges/mobile` (`device_type="samsung-watch9"`), optional Watch Speaker TTS (`include_audio`), inline Tier-2 Confirm/Cancel pill controls, 0-token wrist action shortcuts (`TV Mute`, `TV Home`, `Buds4 Pro`, `Pixel Buds`, `Sony XM5`, `Omen 16`), and Quick Pair setup.

@@ -23,6 +23,12 @@ class GatewayMessageRequest(BaseModel):
     modality: Modality = "text"
     session_id: str | None = None
     force_tier: Literal["fast", "reasoning"] | None = None
+    image_base64: str | None = Field(
+        default=None,
+        description="Optional base64-encoded image attachment (e.g. Ray-Ban Meta snapshot).",
+    )
+    image_mime_type: str = Field(default="image/jpeg")
+    vision_profile: str | None = Field(default=None)
     reply_target_device_id: str | None = Field(
         default=None,
         description="Optional target device ID to route the response to.",

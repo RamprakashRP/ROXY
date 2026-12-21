@@ -75,6 +75,9 @@ class RayBanMetaBridgeRequest(BaseModel):
     audio_base64: str | None = None
     mime_type: str = "audio/wav"
     sample_rate: int = Field(default=16_000, ge=8_000, le=48_000)
+    image_base64: str | None = None
+    image_mime_type: str = "image/jpeg"
+    vision_profile: str | None = None
     room: str | None = "bedroom"
     include_audio: bool = True
     preset_id: str | None = None

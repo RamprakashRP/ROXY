@@ -37,6 +37,11 @@ _REASONING_KEYWORDS = re.compile(
 
 _CODE_SIGNAL = re.compile(r"```|\b(def |class |import |SELECT |async def )\b")
 
+_DENSE_VISION_SIGNAL = re.compile(
+    r"\b(?:read|transcribe|menu|ingredients|receipt|nutrition|nutritional|label|serial|error code|fine print|document|price|calories)\b",
+    re.IGNORECASE,
+)
+
 _QUICK_COMMAND_SIGNAL = re.compile(
     r"^\s*("
     r"hi|hey|hello|good morning|good evening|good night|thanks|thank you|"
@@ -84,6 +89,8 @@ class HybridRouter:
         *,
         force_tier: RouteTier | None = None,
         has_pending_confirmation: bool = False,
+        has_image: bool = False,
+        vision_profile: str | None = None,
     ) -> RouteDecision:
         """Choose the optimal cloud model tier and model identifier for `user_text`."""
         if force_tier in (RouteTier.FAST, RouteTier.REASONING):
@@ -108,6 +115,13 @@ class HybridRouter:
                 tier=RouteTier.REASONING,
                 model_name=self.reasoning_model,
                 reason="Code snippet or technical syntax detected",
+            )
+
+        if has_image and (vision_profile == "1280px@85%" or _DENSE_VISION_SIGNAL.search(cleaned)):
+            return RouteDecision(
+                tier=RouteTier.REASONING,
+                model_name=self.reasoning_model,
+                reason="Dense OCR or high-detail vision query routed to reasoning tier",
             )
 
         if _REASONING_KEYWORDS.search(cleaned):

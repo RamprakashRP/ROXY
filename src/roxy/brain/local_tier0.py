@@ -114,15 +114,15 @@ _MOBILE_WAKE_WORD_RE = re.compile(
     re.IGNORECASE,
 )
 _BT_SWITCH_RE = re.compile(
-    r"^\s*(?:(?:switch|move|route|transfer)\s+)?(.+?)\s+(?:from|off)\s+(?:my\s+)?(phone|s26(?:\s+ultra)?|tablet|tab(?:\s+s12)?|tv|google\s+tv|android\s+tv|laptop|omen(?:\s+16)?|pc)\s+(?:to|onto)\s+(?:my\s+)?(phone|s26(?:\s+ultra)?|tablet|tab(?:\s+s12)?|tv|google\s+tv|android\s+tv|laptop|omen(?:\s+16)?|pc)\s*[!.]*\s*$",
+    r"^\s*(?:(?:switch|move|route|transfer)\s+)?(.+?)\s+(?:from|off)\s+(?:my\s+)?(phone|s26(?:\s+ultra)?|tablet|tab(?:\s+s12)?|(?:galaxy\s+)?watch(?:\s*9)?|tv|google\s+tv|android\s+tv|laptop|omen(?:\s+16)?|pc)\s+(?:to|onto)\s+(?:my\s+)?(phone|s26(?:\s+ultra)?|tablet|tab(?:\s+s12)?|(?:galaxy\s+)?watch(?:\s*9)?|tv|google\s+tv|android\s+tv|laptop|omen(?:\s+16)?|pc)\s*[!.]*\s*$",
     re.IGNORECASE,
 )
 _BT_CONNECT_RE = re.compile(
-    r"^\s*(connect|pair|route|switch)\s+(.+?)\s+(?:to|with|on)\s+(?:my\s+)?(phone|s26(?:\s+ultra)?|tablet|tab(?:\s+s12)?|tv|google\s+tv|android\s+tv|laptop|omen(?:\s+16)?|pc)\s*[!.]*\s*$",
+    r"^\s*(connect|pair|route|switch)\s+(.+?)\s+(?:to|with|on)\s+(?:my\s+)?(phone|s26(?:\s+ultra)?|tablet|tab(?:\s+s12)?|(?:galaxy\s+)?watch(?:\s*9)?|tv|google\s+tv|android\s+tv|laptop|omen(?:\s+16)?|pc)\s*[!.]*\s*$",
     re.IGNORECASE,
 )
 _BT_DISCONNECT_RE = re.compile(
-    r"^\s*disconnect\s+(.+?)(?:\s+(?:from|on)\s+(?:my\s+)?(phone|s26(?:\s+ultra)?|tablet|tab(?:\s+s12)?|tv|google\s+tv|android\s+tv|laptop|omen(?:\s+16)?|pc))?\s*[!.]*\s*$",
+    r"^\s*disconnect\s+(.+?)(?:\s+(?:from|on)\s+(?:my\s+)?(phone|s26(?:\s+ultra)?|tablet|tab(?:\s+s12)?|(?:galaxy\s+)?watch(?:\s*9)?|tv|google\s+tv|android\s+tv|laptop|omen(?:\s+16)?|pc))?\s*[!.]*\s*$",
     re.IGNORECASE,
 )
 _ALARM_REMINDER_RE = re.compile(
@@ -219,8 +219,13 @@ def safe_evaluate_math(expression: str) -> str | None:
 class LocalTier0Handler:
     """Deterministic zero-API handler preserving ROXY's persona without LLM calls."""
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        *,
+        weather_fetcher: Callable[[str], str | None] | None = None,
+    ) -> None:
         self._turn_counter = 0
+        self._weather_fetcher = weather_fetcher
 
     def try_handle(
         self,
@@ -768,6 +773,15 @@ class LocalTier0Handler:
                         handler_name="local_list_deals",
                         tool_results=[res],
                     )
+
+        if self._weather_fetcher is not None:
+            weather_reply = self._weather_fetcher(cleaned)
+            if weather_reply:
+                return LocalTier0Match(
+                    reply_text=weather_reply,
+                    handler_name="local_weather",
+                    tool_results=[],
+                )
 
         return None
 

@@ -112,6 +112,20 @@ Whenever a new idea, capability, or device integration comes up, we first review
 - **Dependencies & Placement Rationale:** Placed as Module 17 alongside Android/mobile device expansion (following Module 15 and Bluetooth audio routing).
 - **Status:** Implemented in Module 17 (`android/watch9-companion/` + Gateway `samsung-watch9` arbitration, Bluetooth host routing, and `tests/test_module17_watch9.py`).
 
+### IDEA-014 — ROXY Token & Latency Turbo Optimization (`MINIMAL` Thinking, Rolling Digest & 0-Token Weather)
+- **Logged:** 2026-12-21 (Post-Module 17)
+- **Target Module:** **Inserted as Module 18** (before Ray-Ban Meta Vision Module 19 and pushing Obsidian to Module 20 Last)
+- **Description:** Adopt the strongest token-saving & latency-cutting optimizations discovered in the IRis (`RaybanMeta`) bridge server into ROXY's core brain: `thinking_config` (`MINIMAL` / `0` budget) on fast-tier calls, a rolling `4`-turn verbatim + `700`-char earlier-turn digest instead of `20` raw turns, tighter output caps on voice endpoints, and deterministic 0-token Open-Meteo weather queries.
+- **Dependencies & Placement Rationale:** Optimizing ROXY's core LLM pipeline first reduces token burn and response latency across every connected client (OMEN 16, S26 Ultra, Tab S12 Ultra, Watch9) and immediately benefits Ray-Ban Meta glasses when wired in Module 19.
+- **Status:** Implemented in Module 18 (`src/roxy/brain/weather.py`, `llm_client.py`, `engine.py`, `local_tier0.py`, `config.py`, `tests/test_module18_optimization.py`).
+
+### IDEA-015 — Ray-Ban Meta Gen 2 Vision & IRis Cloud Bridge Integration
+- **Logged:** 2026-12-21 (Post-Module 17)
+- **Target Module:** **Inserted as Module 19** (pushing Obsidian to Module 20 Last)
+- **Description:** Connect the user's separate **IRis** (`RaybanMeta`) Android app (Meta Wearables DAT SDK `1.1.1`) directly to ROXY's Azure Gateway (`POST /v1/bridges/rayban-meta`) by adding multimodal camera image (`image_base64`, `vision_profile`) support in ROXY and adding a zero-laptop "ROXY Cloud Mode" in IRis Android.
+- **Dependencies & Placement Rationale:** Builds directly on existing Module 8 `/v1/bridges/rayban-meta` and Module 18's optimized vision/token engine while preserving separate repositories and Meta DAT SDK boundaries.
+- **Status:** Implemented in Module 19 (`src/roxy/` multimodal vision + `RaybanMeta/android` ROXY Cloud Mode + `tests/test_module19_iris_vision.py`).
+
 ---
 
 ## How New Ideas Are Added

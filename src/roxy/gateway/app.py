@@ -446,7 +446,7 @@ def create_app(
         effective_room = payload.room if payload.room is not None else device.room
 
         # Guard against duplicate utterances picked up by multiple same-room devices
-        if ctx_arbitrator.should_deduplicate(
+        if not payload.image_base64 and ctx_arbitrator.should_deduplicate(
             text=payload.text,
             device_id=effective_device_id,
             room=effective_room,
@@ -475,7 +475,13 @@ def create_app(
             )
             try:
                 turn_result = await anyio.to_thread.run_sync(
-                    lambda: roxy_brain.process_turn(payload.text, force_tier=forced_tier)
+                    lambda: roxy_brain.process_turn(
+                        payload.text,
+                        force_tier=forced_tier,
+                        image_base64=payload.image_base64,
+                        image_mime_type=payload.image_mime_type,
+                        vision_profile=payload.vision_profile,
+                    )
                 )
             except ValueError as exc:
                 raise HTTPException(
@@ -915,6 +921,9 @@ def create_app(
             mime_type=req.mime_type,
             sample_rate=req.sample_rate,
         )
+        if not utterance and req.image_base64:
+            utterance = "Describe what I am looking at concisely."
+            silenced = False
         if silenced or utterance is None:
             return RayBanMetaBridgeResponse(
                 reply_text="",
@@ -930,6 +939,9 @@ def create_app(
             device_type="rayban-meta",
             room=req.room if req.room is not None else device.room,
             modality="voice_transcript",
+            image_base64=req.image_base64,
+            image_mime_type=req.image_mime_type,
+            vision_profile=req.vision_profile,
         )
         resp = await _execute_turn(device, gw_req)
         spoken = clean_for_speech(resp.reply_text)
