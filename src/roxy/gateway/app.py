@@ -525,6 +525,7 @@ def create_app(
             await dispatch_device_actions_ws("google-android-tv")
             await dispatch_device_actions_ws("samsung-s26-ultra")
             await dispatch_device_actions_ws("samsung-tab-s12")
+            await dispatch_device_actions_ws("samsung-watch9")
             await dispatch_device_actions_ws("windows-laptop")
 
         watchdog.record_activity(f"turn:{effective_device_id}")
@@ -1128,10 +1129,10 @@ def create_app(
     async def mobile_bridge_poll(
         device: Annotated[AuthenticatedDevice, Depends(require_device)],
     ) -> dict[str, Any]:
-        """Zero-LLM background poll for S26 Ultra & Tab S12 Ultra notifications and OS actions."""
+        """Zero-LLM background poll for S26 Ultra, Tab S12 Ultra, and Galaxy Watch9 actions."""
         target_type = (
             device.device_type
-            if device.device_type in {"samsung-s26-ultra", "samsung-tab-s12"}
+            if device.device_type in {"samsung-s26-ultra", "samsung-tab-s12", "samsung-watch9"}
             else "samsung-s26-ultra"
         )
         pending_notifs, actions = _pop_mobile_pending_payload(device.device_id, target_type)
@@ -1148,10 +1149,10 @@ def create_app(
         req: S26UltraBridgeRequest,
         device: Annotated[AuthenticatedDevice, Depends(require_device)],
     ) -> S26UltraBridgeResponse:
-        """Unified single-round-trip voice/text turn for S26 Ultra & Tab S12 Ultra System Assistant."""
+        """Unified single-round-trip voice/text turn for S26 Ultra, Tab S12 Ultra & Galaxy Watch9."""
         target_type = (
             device.device_type
-            if device.device_type in {"samsung-s26-ultra", "samsung-tab-s12"}
+            if device.device_type in {"samsung-s26-ultra", "samsung-tab-s12", "samsung-watch9"}
             else "samsung-s26-ultra"
         )
         return await _run_mobile_bridge_turn(req, device, target_type)
@@ -1299,7 +1300,7 @@ def create_app(
                 await websocket.send_json(
                     {"type": "proactive_push", "payload": pending.model_dump(mode="json")}
                 )
-            if device.device_type in {"google-android-tv", "samsung-s26-ultra", "samsung-tab-s12", "windows-laptop"} and not device.device_id.endswith("-web"):
+            if device.device_type in {"google-android-tv", "samsung-s26-ultra", "samsung-tab-s12", "samsung-watch9", "windows-laptop"} and not device.device_id.endswith("-web"):
                 await dispatch_device_actions_ws(device.device_type)
 
             while True:

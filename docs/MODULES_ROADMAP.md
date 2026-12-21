@@ -165,11 +165,11 @@ ROXY is built **one cohesive module at a time**. Each module groups related subp
 
 ---
 
-## Module 17: Samsung Galaxy Watch9 Wear OS Companion & Wrist Assistant `[ ]`
+## Module 17: Samsung Galaxy Watch9 Wear OS Companion & Wrist Assistant `[x]`
 > Bring ROXY directly to your Samsung Galaxy Watch9 with a native Wear OS app, Tile, Complication, and Bluetooth/voice quick actions (`IDEA-013`).
-- [ ] **17.1** **Wear OS Companion App (`android/watch9-companion/`):** Standalone Compose / Wear Material dark-crimson APK (`watch9-bridge`, `device_type="samsung-watch9"`) pairing with `https://roxy.ramprakashraja.dev`, hosting the wavy Crimson Jarvis Orb push-to-talk trigger over `/v1/bridges/mobile` + instant voice replies
-- [ ] **17.2** **Watch Tile, Complication & Hardware Triggers:** Samsung Watch9 Wear OS **Tile** + watch-face **Complication** shortcut (1-tap voice command, quick TV power/mute, phone call trigger, Bluetooth audio switch to **Galaxy Buds4 Pro** / **Pixel Buds Pro 2** / **Sony XM5**, and due alarm/calendar alerts with wrist haptics)
-- [ ] **17.3** **Power-Aware Wear OS Network & Post-Module 17 Audit:** Wi-Fi/BLE-proxied Gateway calls (`include_audio=false` first, optional watch speaker TTS), zero-idle-drain design (no always-on CPU hotword on watch), and automated Gateway/device contract tests
+- [x] **17.1** **Wear OS Companion App (`android/watch9-companion/`):** Standalone Wear OS dark-crimson APK (`dev.ramprakashraja.roxy.watch`, `device_type="samsung-watch9"`) pairing with `https://roxy.ramprakashraja.dev`, hosting the wavy Crimson Jarvis Core orb trigger over `/v1/bridges/mobile` + instant wrist replies
+- [x] **17.2** **Watch Tile, Complication & Hardware Triggers:** Samsung Watch9 Wear OS **Tile** + watch-face **Complication** shortcut (1-tap voice command, quick TV mute/home, phone call confirmation cards, Bluetooth audio switch to **Galaxy Buds4 Pro** / **Pixel Buds Pro 2** / **Sony XM5**, and due alarm/calendar haptics)
+- [x] **17.3** **Power-Aware Wear OS Network & Post-Module 17 Audit:** Wi-Fi/BLE-proxied Gateway calls (`include_audio=false` by default with optional Watch Speaker TTS toggle), zero-idle-drain design (foreground service only during Watch9 Bluetooth A2DP switch or active turn, no continuous hotword), and automated Gateway/device contract tests (`tests/test_module17_watch9.py`)
 
 ---
 

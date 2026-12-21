@@ -109,8 +109,8 @@ Whenever a new idea, capability, or device integration comes up, we first review
 - **Logged:** 2026-12-21 (Post-Module 15)
 - **Target Module:** **Inserted as Module 17** (right after OmniRoute 2.0 Module 16, pushing Obsidian to Module 18 Last per `DEC-027`)
 - **Description:** Dedicated native Wear OS APK (`android/watch9-companion/`) for Samsung Galaxy Watch9 with a Tile, watch-face Complication, tactile/voice Jarvis Orb trigger, quick Bluetooth audio routing controls, TV/call triggers, and wrist haptic alerts.
-- **Dependencies & Placement Rationale:** Placing Watch9 after OmniRoute 2.0 (Module 16) ensures the watch receives ultra-fast free-tier LLM responses before finishing Obsidian Vault Sync last (`Module 18`).
-- **Status:** Scheduled as Module 17.
+- **Dependencies & Placement Rationale:** Placed as Module 17 alongside Android/mobile device expansion (following Module 15 and Bluetooth audio routing).
+- **Status:** Implemented in Module 17 (`android/watch9-companion/` + Gateway `samsung-watch9` arbitration, Bluetooth host routing, and `tests/test_module17_watch9.py`).
 
 ---
 

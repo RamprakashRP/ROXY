@@ -7,8 +7,10 @@ from dataclasses import dataclass
 
 DEFAULT_DEVICE_PRIORITIES: dict[str, int] = {
     "rayban-meta": 100,
+    "samsung-watch9": 95,
     "samsung-s26-ultra": 90,
     "windows-laptop": 80,
+    "samsung-tab-s12": 75,
     "android-tablet": 75,
     "echo-dot": 70,
     "google-android-tv": 60,

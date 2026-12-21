@@ -360,10 +360,12 @@ def _resolve_mobile_target(target_arg: str | None, context: ToolContext) -> str:
     raw = (target_arg or "").strip().lower()
     if raw in {"tablet", "tab", "samsung-tab-s12", "tab-s12", "s12"}:
         return "samsung-tab-s12"
+    if raw in {"watch", "watch9", "watch 9", "galaxy watch", "samsung-watch9"}:
+        return "samsung-watch9"
     if raw in {"phone", "mobile", "s26", "samsung-s26-ultra"}:
         return "samsung-s26-ultra"
-    if context.device_type == "samsung-tab-s12":
-        return "samsung-tab-s12"
+    if context.device_type in {"samsung-tab-s12", "samsung-watch9"}:
+        return context.device_type
     return "samsung-s26-ultra"
 
 
@@ -523,6 +525,12 @@ _BT_HOST_ALIASES: dict[str, str] = {
     "omen 16": "windows-laptop",
     "windows": "windows-laptop",
     "windows-laptop": "windows-laptop",
+    "watch": "samsung-watch9",
+    "watch9": "samsung-watch9",
+    "watch 9": "samsung-watch9",
+    "galaxy watch": "samsung-watch9",
+    "galaxy watch9": "samsung-watch9",
+    "samsung-watch9": "samsung-watch9",
 }
 
 _BT_AUDIO_ALIASES: dict[str, str] = {
@@ -549,7 +557,7 @@ def resolve_bluetooth_host(target_arg: str | None, default_device_type: str | No
     raw = re.sub(r"^(?:my|the|this)\s+", "", (target_arg or "").strip().lower()).strip()
     if raw in _BT_HOST_ALIASES:
         return _BT_HOST_ALIASES[raw]
-    if default_device_type in {"samsung-s26-ultra", "samsung-tab-s12", "google-android-tv", "windows-laptop"}:
+    if default_device_type in {"samsung-s26-ultra", "samsung-tab-s12", "samsung-watch9", "google-android-tv", "windows-laptop"}:
         return default_device_type
     return "samsung-s26-ultra"
 

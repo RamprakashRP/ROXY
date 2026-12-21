@@ -330,6 +330,7 @@ def register_ui_routes(
             "hosts": [
                 {"device_type": "samsung-s26-ultra", "label": "Samsung S26 Ultra"},
                 {"device_type": "samsung-tab-s12", "label": "Galaxy Tab S12 Ultra"},
+                {"device_type": "samsung-watch9", "label": "Samsung Galaxy Watch9"},
                 {"device_type": "windows-laptop", "label": "HP OMEN 16 Laptop"},
                 {"device_type": "google-android-tv", "label": "Google TV Streamer 4K"},
             ],

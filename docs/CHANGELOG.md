@@ -4,6 +4,19 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Module 17 Complete: Samsung Galaxy Watch9 Wear OS Companion, Tile & Complication] — 2026-12-21
+### Added
+- **Wear OS Companion APK (`android/watch9-companion/`)**: Built standalone Wear OS app (`dev.ramprakashraja.roxy.watch`) with circular pure-black (`#000000`) & pure-red (`#FF0000`) Crimson HUD UI, multi-wave `RoxyJarvisCoreView`, push-to-talk speech recognition over `/v1/bridges/mobile` (`device_type="samsung-watch9"`), optional Watch Speaker TTS (`include_audio`), inline Tier-2 Confirm/Cancel pill controls, 0-token wrist action shortcuts (`TV Mute`, `TV Home`, `Buds4 Pro`, `Pixel Buds`, `Sony XM5`, `Omen 16`), and Quick Pair setup.
+- **Wear OS Tile & Complication**: Added `RoxyWatchTileService` (quick-launch **Ask ROXY**, **TV Mute**, and **Buds4 Pro** wrist tile) and `RoxyComplicationService` (watch-face complication shortcut).
+- **Power-Aware Background Service & Watch Actions (`RoxyWatchService`, `WatchActionExecutor`)**: Polls pending `samsung-watch9` actions only when awake/active (zero always-on hotword CPU drain), triggers wrist haptics on incoming alarms/reminders, and executes Bluetooth A2DP switches (`BluetoothAdapter`/`BluetoothA2dp`), media key events, and native Wear alarms.
+- **Gateway & UI Watch9 Support**:
+  - Updated `DEFAULT_DEVICE_PRIORITIES` in `src/roxy/gateway/arbitrator.py` (`samsung-watch9`: `95`, `samsung-tab-s12`: `75`).
+  - Added `samsung-watch9` dispatch across WebSocket `/ws/device`, `/v1/bridges/mobile/poll`, and `/v1/bridges/mobile` in `src/roxy/gateway/app.py`.
+  - Added `watch`/`watch9`/`galaxy watch`/`samsung-watch9` target resolution in `src/roxy/brain/builtin_tools.py`, `src/roxy/gateway/ui_routes.py`, and `#bt-host-device` / `#bt-from-device` in `src/roxy/ui/index.html`.
+- **Module 17 Audit Tests**: Added `tests/test_module17_watch9.py`; verified full backend suite (`94 passed`) and `ruff check src tests` (`All checks passed`).
+
+---
+
 ## [Bluetooth Audio Router (Voice + Manual UI) & Samsung Watch9 Roadmap Module 17] — 2026-12-21
 ### Added / Changed
 - **Zero-Token Bluetooth Audio Router (`builtin_tools.py`, `local_tier0.py`, `router.py`, `ui_routes.py`, `app.py`):** Added `bluetooth_audio_route` (`connect`, `disconnect`, `switch`, `refresh` across `samsung-s26-ultra`, `samsung-tab-s12`, `windows-laptop`, `google-android-tv`), instant Tier 0 voice phrases (*"connect XM5 to my phone"*, *"switch pixel buds from laptop to tablet"*), `GET /v1/ui/bluetooth`, `POST /v1/ui/bluetooth/route`, `POST /v1/devices/bluetooth/inventory`, and WebSocket push for `windows-laptop`.
