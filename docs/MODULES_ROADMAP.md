@@ -157,11 +157,11 @@ ROXY is built **one cohesive module at a time**. Each module groups related subp
 
 ---
 
-## Module 16: OmniRoute 2.0 Free-Tier LLM Aggregation & Cost Mesh `[ ]`
+## Module 16: OmniRoute 2.0 Free-Tier LLM Aggregation & Cost Mesh `[x]`
 > Pool multiple free LLM API keys & provider pathways behind ROXY's OpenAI-compatible routing tier via OmniRoute 2.0 (`IDEA-011`).
-- [ ] **16.1** Optional `omniroute` sidecar service in `docker-compose.yml` (`--profile omniroute`, internal Docker network `http://omniroute:20128/v1` only — never exposed publicly) + `ROXY_OMNIROUTE_URL` config connecting `OpenAICompatibleLLMClient` / `FallbackLLMClient` to OmniRoute `auto` key-pooling & fallback combos
-- [ ] **16.2** Memory-footprint audit for the Azure `Standard_B2pts_v2` (`1 GiB` RAM + `2 GB` swap, ARM64) VM (verify `arm64` image compatibility, disable heavy local ML token compressors by default, and support external host fallback)
-- [ ] **16.3** Post-Module 16 audit & automated integration/mock tests (multi-key failover, circuit-breaker behavior, latency budget)
+- [x] **16.1** Optional `omniroute` sidecar service in `docker-compose.yml` (`--profile omniroute`, internal Docker network `http://omniroute:20128/v1` only — never exposed publicly, `mem_limit: 256m`, `NODE_OPTIONS=--max-old-space-size=192`) + `ROXY_OMNIROUTE_URL` & zero-sidecar `ROXY_FREE_LLM_ENDPOINTS` mesh config connecting `PooledOpenAICompatibleLLMClient` / `FallbackLLMClient`
+- [x] **16.2** Memory-footprint audit on the live Azure `Standard_B2pts_v2` ARM64 (`944 MiB` RAM + `2 GB` swap) VM (`roxy-gateway` 82 MiB + `roxy-caddy` 38 MiB, 511 MiB RAM available -> optional memory-capped sidecar OR 0-RAM pure-Python `PooledOpenAICompatibleLLMClient` with `CircuitBreaker`)
+- [x] **16.3** Post-Module 16 audit & automated integration tests (`tests/test_module16_omniroute.py` covering multi-key failover, circuit-breaker cooldown/recovery, multimodal `image_url`, and internal-only sidecar security)
 
 ---
 
@@ -197,8 +197,31 @@ ROXY is built **one cohesive module at a time**. Each module groups related subp
 
 ---
 
-## Module 21: Optional Knowledge Bridges — Obsidian Markdown Vault Sync `[ ]`
+## Module 21: Outbound Secret Scrubber & Bedroom Voice ID Guard `[ ]`
+> Prevent false bedroom wake triggers from TV/friends and scrub OTPs, passwords, and card numbers before any prompt leaves the device or gateway (inspired by OpenUltron Voice ID & secret redaction, `IDEA-017`).
+- [ ] **21.1** **Outbound Secret Scrubber (`SecretScrubber`):** Automatically mask OTPs, API keys, passwords, and credit-card sequences before prompts or screen text reach cloud LLMs (complementing Module 4 `local_only` redaction)
+- [ ] **21.2** **Speaker Voice ID Guard (`WeSpeaker` / ONNX):** Lightweight speaker-verification filter so `"Hey ROXY"` ignores bedroom TV speakers, YouTube audio, and unrecognized voices
+- [ ] **21.3** Post-module 21 audit & automated tests (scrubbing precision, speaker threshold bypass resistance, latency overhead)
+
+---
+
+## Module 22: Android In-App Pilot Mode (`AccessibilityService` UI Operator) `[ ]`
+> Upgrade `android/s26-companion/` from app-launching to hands-free in-app tapping, scrolling, and typing across Samsung S26 Ultra & Galaxy Tab S12 Ultra apps (inspired by OpenUltron Pilot, `IDEA-018`).
+- [ ] **22.1** **Opt-In `RoxyPilotAccessibilityService`:** Read structured UI node hierarchies (button/field text only — zero continuous screenshots) with floating **STOP** pill, automatic lock-screen / 5-minute idle shutoff, and strict blocking of banking/payment apps & password boxes
+- [ ] **22.2** **Multi-Step UI Planner & Tier-2 Confirmation Gate:** Bounded step execution loop asking explicit **Yes / No** before any click that posts, sends, buys, or deletes
+- [ ] **22.3** Post-module 22 audit & safety tests
+
+---
+
+## Module 23: On-Demand Windows UI Pilot (HP OMEN 16) `[ ]`
+> Extend `WindowsLaptopClient` on-demand (zero background load) to drive desktop apps and browser tabs when explicitly requested (inspired by OpenUltron Windows Pilot, `IDEA-019`).
+- [ ] **23.1** **On-Demand Windows UI Automation Worker:** Starts only when invoked via `WindowsLaptopClient` / Gateway (`roxy-pilot`), driving Windows UI Automation elements (`Esc×2` / mouse movement instant kill-switch)
+- [ ] **23.2** **Explicit Side-Effect Confirmation & Window Reuse:** Confirmation gate before submits/purchases/deletes and post-module audit tests
+
+---
+
+## Module 24: Optional Knowledge Bridges — Obsidian Markdown Vault Sync `[ ]`
 > Optional human-facing Markdown dashboard & note sync while keeping Modules 3–4 strictly database-native (`IDEA-005`).
-- [ ] **21.1** Obsidian-compatible Markdown Vault exporter/reader (YAML frontmatter + `[[wikilinks]]`)
-- [ ] **21.2** Cloud-safe Vault sync adapter (Git-backed or cloud-storage sync with conflict detection)
-- [ ] **21.3** Two-way note capture & search tools + post-module audit tests
+- [ ] **24.1** Obsidian-compatible Markdown Vault exporter/reader (YAML frontmatter + `[[wikilinks]]`)
+- [ ] **24.2** Cloud-safe Vault sync adapter (Git-backed or cloud-storage sync with conflict detection)
+- [ ] **24.3** Two-way note capture & search tools + post-module audit tests

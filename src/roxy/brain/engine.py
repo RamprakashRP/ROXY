@@ -16,7 +16,7 @@ from roxy.brain.llm_client import (
     LLMClientProtocol,
     LLMResponse,
     MediaAttachment,
-    OpenAICompatibleLLMClient,
+    PooledOpenAICompatibleLLMClient,
     TokenUsage,
 )
 from roxy.brain.local_tier0 import LocalTier0Handler
@@ -99,22 +99,61 @@ class RoxyBrain:
             gemini_client = GeminiLLMClient(
                 api_key=settings.google_ai_studio_api_key.get_secret_value()
             )
+            mesh_endpoints: list[dict[str, Any]] = []
+            if settings.roxy_omniroute_url and settings.roxy_omniroute_url.strip():
+                mesh_endpoints.append(
+                    {
+                        "name": "omniroute",
+                        "base_url": settings.roxy_omniroute_url.strip(),
+                        "api_key": (
+                            settings.roxy_omniroute_api_key.get_secret_value().strip()
+                            if settings.roxy_omniroute_api_key is not None
+                            else ""
+                        ),
+                        "model": settings.roxy_omniroute_model,
+                    }
+                )
+            for idx, item in enumerate(settings.roxy_free_llm_endpoints):
+                if item.get("base_url") and item.get("model"):
+                    mesh_endpoints.append(
+                        {
+                            "name": str(item.get("name") or f"free-{idx + 1}"),
+                            "base_url": str(item["base_url"]).strip(),
+                            "api_key": str(item.get("api_key") or "").strip(),
+                            "model": str(item["model"]).strip(),
+                        }
+                    )
             if (
                 settings.roxy_fallback_llm_base_url
                 and settings.roxy_fallback_llm_api_key is not None
                 and settings.roxy_fallback_llm_model
             ):
-                fallback_client = OpenAICompatibleLLMClient(
-                    base_url=settings.roxy_fallback_llm_base_url,
-                    api_key=settings.roxy_fallback_llm_api_key.get_secret_value(),
-                    default_model=settings.roxy_fallback_llm_model,
+                mesh_endpoints.append(
+                    {
+                        "name": "fallback",
+                        "base_url": settings.roxy_fallback_llm_base_url,
+                        "api_key": settings.roxy_fallback_llm_api_key.get_secret_value(),
+                        "model": settings.roxy_fallback_llm_model,
+                    }
                 )
-                prefer_models = (
-                    {settings.roxy_fast_model} if settings.roxy_prefer_fallback_for_fast else set()
+
+            if mesh_endpoints:
+                pooled_client = PooledOpenAICompatibleLLMClient(
+                    mesh_endpoints,
+                    failure_threshold=settings.roxy_circuit_breaker_threshold,
+                    cooldown_seconds=settings.roxy_circuit_breaker_cooldown_seconds,
+                    round_robin=len(settings.roxy_free_llm_endpoints) > 1
+                    and not settings.roxy_omniroute_url,
                 )
+                prefer_fast = bool(
+                    settings.roxy_prefer_fallback_for_fast
+                    or (settings.roxy_omniroute_url and settings.roxy_prefer_omniroute_for_fast)
+                    or (settings.roxy_free_llm_endpoints and settings.roxy_prefer_omniroute_for_fast)
+                )
+                prefer_models = {settings.roxy_fast_model} if prefer_fast else set()
                 self.llm_client = FallbackLLMClient(
                     gemini_client,
-                    fallback_client,
+                    pooled_client,
                     prefer_secondary_models=prefer_models,
                 )
             else:
@@ -321,8 +360,11 @@ class RoxyBrain:
         self.pending_confirmation = None
         self.memory.clear_short_term_history(session_id=self.session_id)
 
-    def get_usage_summary(self) -> dict[str, int | str]:
-        return self.usage_tracker.summary_dict()
+    def get_usage_summary(self) -> dict[str, Any]:
+        summary: dict[str, Any] = dict(self.usage_tracker.summary_dict())
+        if hasattr(self.llm_client, "status_dict"):
+            summary["llm_mesh"] = self.llm_client.status_dict()
+        return summary
 
     def process_turn(
         self,

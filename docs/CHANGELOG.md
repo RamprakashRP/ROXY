@@ -4,6 +4,15 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [Module 16 Complete: OmniRoute 2.0 Cost Mesh, Circuit Breaker & OpenUltron Roadmap] — 2026-12-23
+### Added
+- **OmniRoute 2.0 & Free-Tier Mesh (`src/roxy/brain/llm_client.py`, `src/roxy/brain/engine.py`, `src/roxy/config.py`)**: Added thread-safe `CircuitBreaker` (`closed`/`open`/`half_open`) and `PooledOpenAICompatibleLLMClient` supporting internal `ROXY_OMNIROUTE_URL` (`http://omniroute:20128/v1`), optional zero-sidecar `ROXY_FREE_LLM_ENDPOINTS` (`NVIDIA`/`OpenRouter`/`Groq` round-robin), optional blank Bearer keys, OpenAI `image_url` multimodal serialization, and live `llm_mesh` health inside `GET /v1/usage`.
+- **Memory-Bounded Compose Sidecar & Azure Audit (`docker-compose.yml`, `.env.example`)**: Verified live Azure `Standard_B2pts_v2` ARM64 footprint (`roxy-gateway` 82.04 MiB, `roxy-caddy` 37.9 MiB, 511 MiB RAM available + 2047 MiB swap); added internal-only `omniroute` sidecar under `--profile omniroute` capped at `mem_limit: 256m` & `NODE_OPTIONS=--max-old-space-size=192` with zero exposed host ports.
+- **OpenUltron Review Logged (`docs/MODULES_ROADMAP.md`, `docs/IDEAS_AND_FUTURE_MODULES.md`)**: Logged selective high-ROI modules in dependency order—**Module 21** (Outbound Secret Scrubber & Bedroom Voice ID), **Module 22** (Android In-App Accessibility Pilot), and **Module 23** (On-Demand Windows UI Pilot)—keeping Obsidian Vault Sync last as **Module 24**.
+- **Audit Tests (`tests/test_module16_omniroute.py`)**: Verified pooled failover, circuit-breaker open/half-open recovery, multimodal image forwarding, and internal-only memory-capped Compose sidecar config.
+
+---
+
 ## [Module 20 Complete: Ephemeral Chat Retention, Auto-Titled Saved Chats & Device Provenance] — 2026-12-21
 ### Added
 - **Unified Cross-Device Flow + Separate Saved Conversations (`src/roxy/memory/retention.py`, `store.py`, `brain/engine.py`)**: Replaced per-device silos with one unified cross-device conversation stream where each `"Save this chat"` action archives ONLY the current conversation into its own standalone `SavedChatRecord` (`saved_chat_id` isolation + `pinned = 1`), keeping Conversation #1 and Conversation #2 completely separate and untouchable until manually deleted.

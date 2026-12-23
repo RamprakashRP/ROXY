@@ -132,7 +132,7 @@ class RoxySettings(BaseSettings):
     roxy_vad_rms_threshold: float = Field(default=300.0, ge=0.0, le=32768.0)
     roxy_vad_min_speech_ms: int = Field(default=150, ge=20, le=5000)
 
-    # Cloud Hardening & Optional Open-Weight Fallback (Module 9)
+    # Cloud Hardening, OmniRoute 2.0 & Free-Tier Mesh (Module 9 & Module 16)
     roxy_rate_limit_per_minute: int = Field(
         default=60,
         ge=0,
@@ -144,6 +144,19 @@ class RoxySettings(BaseSettings):
     roxy_fallback_llm_api_key: SecretStr | None = None
     roxy_fallback_llm_model: str | None = None
     roxy_prefer_fallback_for_fast: bool = False
+    roxy_omniroute_url: str | None = Field(
+        default=None,
+        description="Internal OmniRoute 2.0 OpenAI-compatible URL (e.g., http://omniroute:20128/v1).",
+    )
+    roxy_omniroute_api_key: SecretStr | None = None
+    roxy_omniroute_model: str = "roxy-free"
+    roxy_prefer_omniroute_for_fast: bool = True
+    roxy_free_llm_endpoints: list[dict[str, str]] = Field(
+        default_factory=list,
+        description="Optional zero-sidecar free OpenAI-compatible pool entries: [{name, base_url, api_key, model}].",
+    )
+    roxy_circuit_breaker_threshold: int = Field(default=3, ge=1, le=20)
+    roxy_circuit_breaker_cooldown_seconds: float = Field(default=60.0, ge=5.0, le=3600.0)
 
     # Live Cloud Domain, Background Scheduler & Google Calendar OAuth (Module 11)
     roxy_public_url: str | None = Field(

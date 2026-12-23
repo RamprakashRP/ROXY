@@ -49,7 +49,33 @@ services:
     depends_on:
       - roxy-gateway
 
+  # Optional OmniRoute 2.0 Free-Tier LLM Aggregation sidecar (Module 16).
+  # Strictly internal Docker network (http://omniroute:20128/v1); never exposed publicly.
+  # Memory-capped to fit safely alongside roxy-gateway on Azure B2pts_v2 ARM64 (1 GiB RAM + 2 GB swap).
+  # Start with: docker compose --profile omniroute up -d
+  omniroute:
+    image: node:22-alpine
+    container_name: roxy-omniroute
+    profiles: ["omniroute"]
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: "0.75"
+    command: >
+      sh -c "mkdir -p /root/.omniroute &&
+      if [ ! -x /root/.omniroute/bin/omniroute ]; then
+        npm install --prefix /root/.omniroute omniroute;
+        ln -sf /root/.omniroute/node_modules/.bin/omniroute /root/.omniroute/bin/omniroute 2>/dev/null || true;
+      fi &&
+      exec /root/.omniroute/node_modules/.bin/omniroute --no-open"
+    environment:
+      NODE_OPTIONS: "--max-old-space-size=192"
+      OMNIROUTE_SERVER_HOST: "0.0.0.0"
+      STORAGE_ENCRYPTION_KEY: ${OMNIROUTE_STORAGE_ENCRYPTION_KEY:-change_this_to_a_long_random_omniroute_key}
+    volumes:
+      - omniroute_data:/root/.omniroute
+
 volumes:
   roxy_data:
   caddy_data:
   caddy_config:
+  omniroute_data:

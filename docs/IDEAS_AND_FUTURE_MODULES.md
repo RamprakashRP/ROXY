@@ -96,7 +96,7 @@ Whenever a new idea, capability, or device integration comes up, we first review
 - **Target Module:** **Shifted to Module 16** (before Obsidian Module 17; shifted from Module 15 -> Module 16 when `IDEA-012` Mobile Wake Word Assistant was inserted per `DEC-025`)
 - **Description:** Integrate **OmniRoute 2.0** (`diegosouzapw/OmniRoute` OpenAI/Anthropic-compatible gateway on internal port `20128`) behind ROXY's LLM routing tier to pool multiple free-tier LLM API keys and fallback combos (`model: "auto"` across Gemini, Groq, OpenRouter, NVIDIA NIM, Mistral, etc.) for maximum intelligence at near-zero cost, with a strict memory audit for the Azure `B2pts_v2` `1 GiB` RAM (+ `2 GB` swap) ARM64 VM.
 - **Dependencies & Placement Rationale:** Extends Module 2's `OpenAICompatibleLLMClient` & `FallbackLLMClient` without touching core SQLite/device contracts (`DEC-024`, `DEC-025`).
-- **Status:** Scheduled as Module 16.
+- **Status:** Implemented in Module 16 (`src/roxy/brain/llm_client.py` `CircuitBreaker` + `PooledOpenAICompatibleLLMClient`, `docker-compose.yml` `--profile omniroute`, `tests/test_module16_omniroute.py`).
 
 ### IDEA-012 — Always-On Mobile Wake Word & System Voice Assistant ("Hey ROXY" on Phone & Tab)
 - **Logged:** 2026-12-17 (Post-Module 14 Dual Calendar)
@@ -132,6 +132,27 @@ Whenever a new idea, capability, or device integration comes up, we first review
 - **Description:** Separate active chat sessions cleanly per device (`roxy_chat_scope="per_device"`) while keeping long-term memory unified, auto-extract durable memories before scheduled time-based batch deletion of old chats (`roxy_chat_retention_hours`), and preserve full conversations permanently whenever the user says `"Save this chat"`.
 - **Dependencies & Placement Rationale:** Upgrades Module 3 (`SQLiteMemoryStore` & `MemoryManager`), Module 10 (`/v1/ui/bootstrap`), and Module 11 (`_scheduler_loop`) cleanly right before Obsidian Vault Sync (`Module 21`).
 - **Status:** Implemented in Module 20 (`src/roxy/memory/retention.py`, `store.py`, `brain/engine.py`, `local_tier0.py`, `ui_routes.py`, `tests/test_module20_chat_retention.py`).
+
+### IDEA-017 — Outbound Secret Scrubber & Bedroom Voice ID Guard
+- **Logged:** 2026-12-23 (Post-Module 20 / OpenUltron review)
+- **Target Module:** **Inserted as Module 21** (before Android/Windows Pilot Modules 22–23, pushing Obsidian to Module 24 Last)
+- **Description:** Scrub OTPs, API tokens, passwords, and payment numbers before text reaches cloud LLMs, and add lightweight speaker verification (`WeSpeaker` voiceprint) so TV/roommates don't falsely trigger `"Hey ROXY"` in the bedroom.
+- **Dependencies & Placement Rationale:** Essential security & anti-false-wake foundation before letting Pilot perform autonomous multi-step UI interactions on Android or Windows.
+- **Status:** Scheduled as Module 21.
+
+### IDEA-018 — Android In-App Pilot Mode (`AccessibilityService` UI Operator)
+- **Logged:** 2026-12-23 (Post-Module 20 / OpenUltron review)
+- **Target Module:** **Inserted as Module 22** (pushing Obsidian to Module 24 Last)
+- **Description:** Add an opt-in Android `AccessibilityService` inside `android/s26-companion/` that reads screen UI element names and taps, scrolls, and types inside apps with floating STOP kill-switch, banking/password app blocking, and Tier-2 Yes/No gates before irreversible actions.
+- **Dependencies & Placement Rationale:** Builds directly on Module 15 (`android/s26-companion/`) and Module 21's privacy guardrails.
+- **Status:** Scheduled as Module 22.
+
+### IDEA-019 — On-Demand Windows UI Pilot (HP OMEN 16)
+- **Logged:** 2026-12-23 (Post-Module 20 / OpenUltron review)
+- **Target Module:** **Inserted as Module 23** (pushing Obsidian to Module 24 Last)
+- **Description:** Optional on-demand Windows UI Automation driver invoked only when requested via `WindowsLaptopClient` (zero idle laptop RAM/CPU impact) with mouse-move / `Esc×2` instant abort and Tier-2 confirmation gates.
+- **Dependencies & Placement Rationale:** Extends Module 8's `WindowsLaptopClient` after Android Pilot while keeping Obsidian Vault Sync last as Module 24.
+- **Status:** Scheduled as Module 23.
 
 ---
 

@@ -2,7 +2,9 @@
 
 import base64
 import json
+import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -216,12 +218,23 @@ class OpenAICompatibleLLMClient:
         tool_declarations: list[dict[str, Any]] | None = None,
         max_output_tokens: int | None = None,
     ) -> LLMResponse:
-        chat_messages: list[dict[str, str]] = [
+        chat_messages: list[dict[str, Any]] = [
             {"role": "system", "content": system_instruction}
         ]
         for msg in messages:
             role = "assistant" if msg.role == "model" else "user"
-            chat_messages.append({"role": role, "content": msg.text})
+            if msg.attachments:
+                content_parts: list[dict[str, Any]] = [{"type": "text", "text": msg.text}]
+                for att in msg.attachments:
+                    content_parts.append(
+                        {
+                            "type": "image_url",
+                            "image_url": {"url": f"data:{att.mime_type};base64,{att.data_b64}"},
+                        }
+                    )
+                chat_messages.append({"role": role, "content": content_parts})
+            else:
+                chat_messages.append({"role": role, "content": msg.text})
 
         payload: dict[str, Any] = {
             "model": self.default_model or model_name,
@@ -243,11 +256,15 @@ class OpenAICompatibleLLMClient:
                 for decl in tool_declarations
             ]
 
+        headers: dict[str, str] = {}
+        if self.api_key and self.api_key.strip():
+            headers["Authorization"] = f"Bearer {self.api_key.strip()}"
+
         started = time.perf_counter()
         with httpx.Client(timeout=self.timeout_seconds, transport=self._transport) as client:
             resp = client.post(
                 f"{self.base_url}/chat/completions",
-                headers={"Authorization": f"Bearer {self.api_key}"},
+                headers=headers,
                 json=payload,
             )
             resp.raise_for_status()
@@ -281,6 +298,160 @@ class OpenAICompatibleLLMClient:
             latency_ms=round(latency_ms, 1),
             usage=usage,
         )
+
+
+class CircuitBreaker:
+    """Thread-safe failure circuit breaker preventing repeated timeouts against dead LLM nodes."""
+
+    def __init__(
+        self,
+        name: str,
+        *,
+        failure_threshold: int = 3,
+        cooldown_seconds: float = 60.0,
+        clock: Callable[[], float] | None = None,
+    ) -> None:
+        self.name = name
+        self.failure_threshold = max(1, failure_threshold)
+        self.cooldown_seconds = max(1.0, cooldown_seconds)
+        self._clock = clock or time.monotonic
+        self._lock = threading.Lock()
+        self._failures = 0
+        self._opened_at: float | None = None
+        self._last_error: str | None = None
+        self._total_calls = 0
+        self._total_failures = 0
+
+    def state(self) -> str:
+        with self._lock:
+            if self._opened_at is None:
+                return "closed"
+            elapsed = self._clock() - self._opened_at
+            if elapsed >= self.cooldown_seconds:
+                return "half_open"
+            return "open"
+
+    def allow_request(self) -> bool:
+        return self.state() != "open"
+
+    def record_success(self) -> None:
+        with self._lock:
+            self._total_calls += 1
+            self._failures = 0
+            self._opened_at = None
+            self._last_error = None
+
+    def record_failure(self, error: Exception | str) -> None:
+        with self._lock:
+            self._total_calls += 1
+            self._total_failures += 1
+            self._failures += 1
+            self._last_error = str(error)[:180]
+            if self._failures >= self.failure_threshold:
+                self._opened_at = self._clock()
+
+    def status_dict(self) -> dict[str, Any]:
+        with self._lock:
+            retry_after = 0.0
+            st = "closed"
+            if self._opened_at is not None:
+                elapsed = self._clock() - self._opened_at
+                if elapsed >= self.cooldown_seconds:
+                    st = "half_open"
+                else:
+                    st = "open"
+                    retry_after = round(self.cooldown_seconds - elapsed, 1)
+            return {
+                "name": self.name,
+                "state": st,
+                "consecutive_failures": self._failures,
+                "retry_after_seconds": retry_after,
+                "total_calls": self._total_calls,
+                "total_failures": self._total_failures,
+                "last_error": self._last_error,
+            }
+
+
+class PooledOpenAICompatibleLLMClient:
+    """OmniRoute 2.0 / multi-provider free LLM pool with circuit breakers and round-robin failover."""
+
+    def __init__(
+        self,
+        endpoints: list[dict[str, Any]],
+        *,
+        failure_threshold: int = 3,
+        cooldown_seconds: float = 60.0,
+        timeout_seconds: float = 15.0,
+        clock: Callable[[], float] | None = None,
+        round_robin: bool = False,
+    ) -> None:
+        if not endpoints:
+            raise ValueError("PooledOpenAICompatibleLLMClient requires at least one endpoint")
+        self._nodes: list[tuple[OpenAICompatibleLLMClient, CircuitBreaker]] = []
+        self._lock = threading.Lock()
+        self._cursor = 0
+        self._round_robin = round_robin
+        for idx, ep in enumerate(endpoints):
+            name = str(ep.get("name") or f"node-{idx + 1}")
+            client = OpenAICompatibleLLMClient(
+                base_url=str(ep["base_url"]),
+                api_key=str(ep.get("api_key") or ""),
+                default_model=str(ep.get("model") or "roxy-free"),
+                timeout_seconds=float(ep.get("timeout_seconds") or timeout_seconds),
+                transport=ep.get("transport"),
+            )
+            breaker = CircuitBreaker(
+                name,
+                failure_threshold=failure_threshold,
+                cooldown_seconds=cooldown_seconds,
+                clock=clock,
+            )
+            self._nodes.append((client, breaker))
+
+    def generate(
+        self,
+        *,
+        model_name: str,
+        system_instruction: str,
+        messages: list[ConversationMessage],
+        temperature: float,
+        tool_declarations: list[dict[str, Any]] | None = None,
+        max_output_tokens: int | None = None,
+    ) -> LLMResponse:
+        n = len(self._nodes)
+        with self._lock:
+            start = self._cursor % n
+            if self._round_robin:
+                self._cursor = (self._cursor + 1) % n
+
+        ordered = [self._nodes[(start + offset) % n] for offset in range(n)]
+        errors: list[str] = []
+        for client, breaker in ordered:
+            if not breaker.allow_request():
+                errors.append(f"{breaker.name}:circuit_open")
+                continue
+            try:
+                resp = client.generate(
+                    model_name=model_name,
+                    system_instruction=system_instruction,
+                    messages=messages,
+                    temperature=temperature,
+                    tool_declarations=tool_declarations,
+                    max_output_tokens=max_output_tokens,
+                )
+                breaker.record_success()
+                return resp
+            except Exception as exc:  # noqa: BLE001
+                breaker.record_failure(exc)
+                errors.append(f"{breaker.name}:{type(exc).__name__}")
+
+        raise RuntimeError(f"All free/OmniRoute endpoints unavailable ({', '.join(errors)})")
+
+    def status_dict(self) -> dict[str, Any]:
+        return {
+            "pool_size": len(self._nodes),
+            "nodes": [breaker.status_dict() for _, breaker in self._nodes],
+        }
 
 
 class FallbackLLMClient:
@@ -335,3 +506,14 @@ class FallbackLLMClient:
             return _invoke(first)
         except Exception:  # noqa: BLE001
             return _invoke(second)
+
+    def status_dict(self) -> dict[str, Any]:
+        secondary_status = (
+            self.secondary.status_dict()
+            if hasattr(self.secondary, "status_dict")
+            else {"type": type(self.secondary).__name__}
+        )
+        return {
+            "prefer_secondary_models": sorted(self.prefer_secondary_models),
+            "secondary": secondary_status,
+        }
