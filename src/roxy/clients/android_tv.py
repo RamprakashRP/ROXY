@@ -4,6 +4,7 @@ import argparse
 import logging
 import os
 import re
+import shlex
 import socket
 import subprocess
 import sys
@@ -39,11 +40,30 @@ ADB_KEYEVENTS: dict[str, int] = {
     "right": 22,          # KEYCODE_DPAD_RIGHT
     "select": 23,         # KEYCODE_DPAD_CENTER
     "settings": 176,      # KEYCODE_SETTINGS
+    "backspace": 67,      # KEYCODE_DEL
+    "enter": 66,          # KEYCODE_ENTER
+    "space": 62,          # KEYCODE_SPACE
+    "search": 84,         # KEYCODE_SEARCH
 }
 
-ALLOWED_TV_COMMANDS: frozenset[str] = frozenset(ADB_KEYEVENTS.keys()) | {"open_app", "play_media"}
+ALLOWED_TV_COMMANDS: frozenset[str] = frozenset(ADB_KEYEVENTS.keys()) | {
+    "open_app",
+    "play_media",
+    "input_text",
+}
 
 _MAC_HEX_RE = re.compile(r"^[0-9a-fA-F]{12}$")
+_CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def sanitize_adb_text(raw_text: str) -> str:
+    """Validate and strip control chars before passing text to `adb shell input text`."""
+    cleaned = _CONTROL_CHAR_RE.sub("", raw_text or "").strip()
+    if not cleaned:
+        raise ValueError("Remote keyboard text cannot be empty")
+    if len(cleaned) > 500:
+        raise ValueError("Remote keyboard text cannot exceed 500 characters")
+    return cleaned
 
 
 def normalize_adb_target(target: str) -> str:
@@ -203,19 +223,69 @@ class AndroidTVAdapter:
                 res = self.runner.run(args)
         return res
 
+    def build_adb_text_command(self, text: str) -> list[str]:
+        """Build a shell-escaped `adb shell input text` command list."""
+        cleaned = sanitize_adb_text(text)
+        adb_encoded = cleaned.replace(" ", "%s")
+        return [
+            self.adb_binary,
+            "-s",
+            self.adb_target,
+            "shell",
+            "input",
+            "text",
+            shlex.quote(adb_encoded),
+        ]
+
+    def execute_tv_text(
+        self, text: str, *, submit: bool = False
+    ) -> CommandExecutionResult:
+        """Type text onto the focused Android TV field and optionally press Enter."""
+        args = self.build_adb_text_command(text)
+        if self.dry_run:
+            logger.info("AndroidTV dry-run text: %s", " ".join(args))
+            return CommandExecutionResult(
+                command=args,
+                returncode=0,
+                stdout="dry-run-text",
+                stderr="",
+                dry_run=True,
+            )
+
+        res = self.runner.run(args)
+        if res.returncode != 0 and self.auto_connect:
+            conn = self.connect()
+            if conn.returncode == 0:
+                res = self.runner.run(args)
+
+        if submit and res.returncode == 0:
+            enter_res = self.execute_tv_command("enter")
+            if enter_res.returncode != 0:
+                return enter_res
+        return res
+
     def poll_and_execute(self, client: RoxyDeviceClient) -> list[dict[str, Any]]:
         """Fetch queued actions from ROXY Gateway and run each TV action."""
         actions = client.pop_device_actions("google-android-tv")
         results: list[dict[str, Any]] = []
         for action in actions:
             payload = action.get("payload") or {}
+            action_type = str(action.get("action_type", "")).strip().lower()
             tv_cmd = str(payload.get("command", "")).strip()
             try:
-                exec_res = self.execute_tv_command(tv_cmd)
+                if action_type == "tv_input_text" or tv_cmd.lower() == "input_text":
+                    exec_res = self.execute_tv_text(
+                        str(payload.get("text", "")),
+                        submit=bool(payload.get("submit", False)),
+                    )
+                    label = tv_cmd or "input_text"
+                else:
+                    exec_res = self.execute_tv_command(tv_cmd)
+                    label = tv_cmd
                 results.append(
                     {
                         "action_id": action.get("action_id"),
-                        "command": tv_cmd,
+                        "command": label,
                         "ok": exec_res.returncode == 0,
                         "returncode": exec_res.returncode,
                         "dry_run": exec_res.dry_run,

@@ -480,6 +480,49 @@
               <div id="bt-inventory-list" class="item-list muted" style="margin-top:10px;">Tap Scan Paired to fetch paired Bluetooth devices.</div>
             </article>
 
+            <article id="remote-keyboard-card" class="card glass">
+              <div class="card-head">
+                <h3>Remote Laptop Keyboard (0 Tokens)</h3>
+                <span class="badge-pill">Alt+K</span>
+              </div>
+              <p class="small muted" style="margin:0;">Type directly from your HP OMEN 16 keyboard onto Google TV, S26 Ultra, Tab S12 Ultra, or Watch9.</p>
+              <form id="remote-kb-form" class="stack-form">
+                <div class="grid-2">
+                  <label>
+                    <span>Target Smart Device</span>
+                    <select id="remote-kb-target">
+                      <option value="google-android-tv">Google TV Streamer 4K</option>
+                      <option value="samsung-s26-ultra">Samsung S26 Ultra</option>
+                      <option value="samsung-tab-s12">Galaxy Tab S12 Ultra</option>
+                      <option value="samsung-watch9">Samsung Galaxy Watch9</option>
+                    </select>
+                  </label>
+                  <label class="kb-live-toggle-wrap">
+                    <span>Keystroke Mode</span>
+                    <span class="kb-toggle-pill">
+                      <input id="remote-kb-live" type="checkbox" />
+                      <span>Live Keystroke Sync</span>
+                    </span>
+                  </label>
+                </div>
+                <label>
+                  <span>Text / AI Prompt / Search Query</span>
+                  <div style="display:flex;gap:8px;">
+                    <input id="remote-kb-input" type="text" placeholder="Type here — Enter sends directly to the device..." autocomplete="off" style="flex:1;" />
+                    <button type="submit" class="btn primary">Send</button>
+                  </div>
+                </label>
+                <div class="kb-action-row">
+                  <button type="button" class="btn chip remote-kb-key" data-kb-action="space">Space</button>
+                  <button type="button" class="btn chip remote-kb-key" data-kb-action="backspace">⌫ Backspace</button>
+                  <button type="button" class="btn chip remote-kb-key" data-kb-action="enter">↵ Enter / Submit</button>
+                  <button type="button" class="btn chip remote-kb-key" data-kb-action="search">🔍 Search</button>
+                  <button type="button" class="btn chip danger remote-kb-key" data-kb-action="clear">Clear Box</button>
+                </div>
+              </form>
+              <div id="remote-kb-status" class="small muted">Ready — press Alt+K anywhere on laptop to jump here.</div>
+            </article>
+
             <article class="card glass">
               <h3>Connected ROXY Ecosystem</h3>
               <div id="devices-list" class="item-list muted">No devices loaded.</div>

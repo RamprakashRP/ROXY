@@ -823,82 +823,6 @@ function renderReminders(reminders) {
   });
 }
 
-function renderSavedChats(savedChats) {
-  const list = $("saved-chats-list");
-  if (!list) return;
-  list.innerHTML = "";
-  if (!savedChats || savedChats.length === 0) {
-    list.textContent = "No saved chats yet. Say 'Save this chat' or click Save Chat.";
-    return;
-  }
-  savedChats.forEach((c) => {
-    const wrap = document.createElement("div");
-    wrap.className = "item-row";
-    wrap.style.flexDirection = "column";
-    wrap.style.alignItems = "stretch";
-    wrap.style.gap = "6px";
-
-    const top = document.createElement("div");
-    top.style.display = "flex";
-    top.style.justifyContent = "space-between";
-    top.style.alignItems = "center";
-    top.style.gap = "8px";
-
-    const metaWrap = document.createElement("div");
-    const titleEl = document.createElement("div");
-    titleEl.className = "small";
-    titleEl.style.fontWeight = "600";
-    titleEl.textContent = c.title || "Saved Chat";
-
-    const tagsEl = document.createElement("div");
-    tagsEl.className = "small muted";
-    const origin = c.origin_device ? `Origin: ${c.origin_device}` : "";
-    const usedList = Array.isArray(c.used_devices) && c.used_devices.length
-      ? `Used: ${c.used_devices.join(", ")}`
-      : "";
-    tagsEl.textContent = [`${c.turn_count || 0} msgs`, origin, usedList].filter(Boolean).join(" · ");
-    metaWrap.append(titleEl, tagsEl);
-
-    const actions = document.createElement("div");
-    actions.style.display = "flex";
-    actions.style.gap = "6px";
-
-    const viewBtn = document.createElement("button");
-    viewBtn.type = "button";
-    viewBtn.className = "btn chip";
-    viewBtn.textContent = "View";
-
-    const delBtn = document.createElement("button");
-    delBtn.type = "button";
-    delBtn.className = "btn chip danger";
-    delBtn.textContent = "Delete";
-    delBtn.addEventListener("click", async () => {
-      await apiFetch(`/v1/ui/saved-chats/${encodeURIComponent(c.id)}`, { method: "DELETE" });
-      showToast("Saved chat deleted.");
-      refreshDashboardData();
-    });
-
-    actions.append(viewBtn, delBtn);
-    top.append(metaWrap, actions);
-
-    const preview = document.createElement("pre");
-    preview.className = "small muted";
-    preview.style.display = "none";
-    preview.style.whiteSpace = "pre-wrap";
-    preview.style.margin = "4px 0 0 0";
-    preview.textContent = c.transcript || "";
-
-    viewBtn.addEventListener("click", () => {
-      const shown = preview.style.display !== "none";
-      preview.style.display = shown ? "none" : "block";
-      viewBtn.textContent = shown ? "View" : "Hide";
-    });
-
-    wrap.append(top, preview);
-    list.appendChild(wrap);
-  });
-}
-
 function renderEvents(events) {
   const list = $("events-list");
   list.innerHTML = "";
@@ -1654,6 +1578,116 @@ function wireEvents() {
     });
   });
 
+  // Remote Laptop Keyboard -> Smart Device (Google TV, S26 Ultra, Tab S12 Ultra, Watch9)
+  const kbForm = $("remote-kb-form");
+  const kbTargetEl = $("remote-kb-target");
+  const kbInputEl = $("remote-kb-input");
+  const kbLiveEl = $("remote-kb-live");
+  const kbStatusEl = $("remote-kb-status");
+  let kbLastSynced = "";
+  let kbDebounceTimer = null;
+
+  const sendRemoteKeyboard = async ({ action = "text", text = null, submit = false } = {}) => {
+    const target_device = kbTargetEl?.value || "google-android-tv";
+    if (kbStatusEl) kbStatusEl.textContent = `Sending ${action} to ${target_device}...`;
+    const res = await apiFetch("/v1/ui/remote-keyboard", {
+      method: "POST",
+      body: JSON.stringify({ target_device, action, text, submit }),
+    });
+    if (kbStatusEl) {
+      kbStatusEl.textContent = `Sent '${action}' → ${res.target_device}${res.submit ? " (submitted)" : ""}`;
+    }
+    return res;
+  };
+
+  const flushLiveDelta = async (submitAfter = false) => {
+    if (!kbInputEl) return;
+    const current = kbInputEl.value;
+    if (current.startsWith(kbLastSynced)) {
+      const delta = current.slice(kbLastSynced.length);
+      if (delta) {
+        kbLastSynced = current;
+        await sendRemoteKeyboard({ action: "text", text: delta, submit: submitAfter });
+      } else if (submitAfter) {
+        await sendRemoteKeyboard({ action: "enter" });
+      }
+    } else if (kbLastSynced.startsWith(current) && kbLastSynced.length - current.length === 1) {
+      kbLastSynced = current;
+      await sendRemoteKeyboard({ action: "backspace" });
+      if (submitAfter) {
+        await sendRemoteKeyboard({ action: "enter" });
+      }
+    } else {
+      kbLastSynced = current;
+      await sendRemoteKeyboard({ action: "clear" });
+      if (current) {
+        await sendRemoteKeyboard({ action: "text", text: current, submit: submitAfter });
+      } else if (submitAfter) {
+        await sendRemoteKeyboard({ action: "enter" });
+      }
+    }
+  };
+
+  if (kbLiveEl && kbInputEl) {
+    kbLiveEl.addEventListener("change", () => {
+      kbLastSynced = kbInputEl.value;
+      if (kbStatusEl) {
+        kbStatusEl.textContent = kbLiveEl.checked
+          ? `Live keystroke sync active → ${kbTargetEl?.value || "google-android-tv"}`
+          : "Batch mode — press Enter or Send to type onto target device.";
+      }
+    });
+    kbInputEl.addEventListener("input", () => {
+      if (!kbLiveEl.checked) return;
+      clearTimeout(kbDebounceTimer);
+      kbDebounceTimer = setTimeout(() => {
+        flushLiveDelta(false).catch((err) => showToast(err.message));
+      }, 170);
+    });
+  }
+
+  if (kbForm && kbInputEl) {
+    kbForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        clearTimeout(kbDebounceTimer);
+        if (kbLiveEl?.checked) {
+          await flushLiveDelta(true);
+          kbInputEl.value = "";
+          kbLastSynced = "";
+          return;
+        }
+        const raw = kbInputEl.value;
+        if (!raw || !raw.trim()) {
+          await sendRemoteKeyboard({ action: "enter" });
+          return;
+        }
+        await sendRemoteKeyboard({ action: "text", text: raw.trim(), submit: true });
+        kbInputEl.value = "";
+        kbLastSynced = "";
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  }
+
+  document.querySelectorAll(".remote-kb-key").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const action = btn.dataset.kbAction || "enter";
+      try {
+        clearTimeout(kbDebounceTimer);
+        const query = action === "search" ? (kbInputEl?.value || "").trim() || null : null;
+        await sendRemoteKeyboard({ action, text: query, submit: action === "search" });
+        if (action === "clear" || action === "search") {
+          if (kbInputEl) kbInputEl.value = "";
+          kbLastSynced = "";
+        }
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  });
+
   const sendBtRoute = async (action) => {
     const host = $("bt-host-device")?.value || "samsung-s26-ultra";
     const fromHost = $("bt-from-device")?.value || "";
@@ -1759,11 +1793,18 @@ function wireEvents() {
     }
   });
 
-  // Keyboard shortcut Alt+R for laptop mic toggle
+  // Keyboard shortcuts: Alt+R toggles laptop mic; Alt+K jumps to Remote Laptop Keyboard
   window.addEventListener("keydown", (e) => {
     if (e.altKey && e.key.toLowerCase() === "r") {
       e.preventDefault();
       toggleMicRecording();
+    } else if (e.altKey && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      document.querySelector('.nav-item[data-view="devices"]')?.click();
+      setTimeout(() => {
+        const kbInput = $("remote-kb-input");
+        if (kbInput) kbInput.focus();
+      }, 60);
     }
   });
 

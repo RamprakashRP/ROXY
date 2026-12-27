@@ -4,6 +4,17 @@ All notable changes to the ROXY project are documented in this file.
 
 ---
 
+## [UI Unfreeze Fix & Remote Laptop Keyboard for Smart Devices] — 2026-12-27
+### Fixed
+- **UI Complete Unfreeze (`src/roxy/ui/app.js`, `src/roxy/ui/sw.js`)**: Removed the duplicate top-level `function renderSavedChats(savedChats)` declaration (`app.js` line 1042) introduced during Module 20 editing, which triggered `Uncaught SyntaxError: Identifier 'renderSavedChats' has already been declared` under `<script type="module">` mode across Chrome, Edge, Samsung Internet, and Android PWAs (blocking typing, tab switching, bootstrap hydration, and WebSockets). Bumped `CACHE_NAME` to `"roxy-ui-shell-v10"`.
+
+### Added
+- **Remote Laptop Keyboard -> Smart Devices (`src/roxy/gateway/ui_routes.py`, `src/roxy/clients/android_tv.py`, `src/roxy/brain/builtin_tools.py`, `src/roxy/ui/`)**: Added `POST /v1/ui/remote-keyboard`, `remote_keyboard_type` brain tool, `ADB_KEYEVENTS` (`enter`/`backspace`/`space`/`search`) + safe shell-quoted `AndroidTVAdapter.execute_tv_text` (`%s` space encoding), and a **Remote Laptop Keyboard (0 Tokens)** card inside **Devices & TV** (`Alt+K` global focus shortcut, target device selector for **Google TV Streamer 4K**, **Samsung S26 Ultra**, **Galaxy Tab S12 Ultra**, and **Watch9**, **Live Keystroke Sync** debounced streaming toggle, and `Space`/`Backspace`/`Enter`/`Search`/`Clear` quick keys).
+- **Android Companion Remote Keyboard Execution (`android/tv-companion`, `android/s26-companion`)**: Added focused `AccessibilityNodeInfo` `ACTION_SET_TEXT` / `ACTION_PASTE` / `ACTION_IME_ENTER` text injection, `ClipboardManager` instant fallback, password-field safety refusal (`isPassword()`), and compiled both Android APKs cleanly (`assembleDebug` `BUILD SUCCESSFUL`).
+- **Audit Tests (`tests/test_ui_remote_keyboard.py`)**: Added Node `--experimental-vm-modules` ES-module syntax verification (guarding against duplicate top-level symbols), DOM ID integrity checks, safe ADB text escaping checks, `POST /v1/ui/remote-keyboard` queue/WS routing tests, and `remote_keyboard_type` tool execution tests.
+
+---
+
 ## [Module 16 Complete: OmniRoute 2.0 Cost Mesh, Circuit Breaker & OpenUltron Roadmap] — 2026-12-23
 ### Added
 - **OmniRoute 2.0 & Free-Tier Mesh (`src/roxy/brain/llm_client.py`, `src/roxy/brain/engine.py`, `src/roxy/config.py`)**: Added thread-safe `CircuitBreaker` (`closed`/`open`/`half_open`) and `PooledOpenAICompatibleLLMClient` supporting internal `ROXY_OMNIROUTE_URL` (`http://omniroute:20128/v1`), optional zero-sidecar `ROXY_FREE_LLM_ENDPOINTS` (`NVIDIA`/`OpenRouter`/`Groq` round-robin), optional blank Bearer keys, OpenAI `image_url` multimodal serialization, and live `llm_mesh` health inside `GET /v1/usage`.

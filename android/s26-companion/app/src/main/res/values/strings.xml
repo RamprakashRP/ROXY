@@ -4,4 +4,5 @@
     <string name="shortcut_listen">Voice Command</string>
     <string name="shortcut_hud">Crimson HUD</string>
     <string name="shortcut_bridge">Bridge Status</string>
+    <string name="accessibility_description">Lets ROXY type text from your Remote Laptop Keyboard directly into the active text box.</string>
 </resources>

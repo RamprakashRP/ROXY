@@ -11,7 +11,11 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from roxy.brain.builtin_tools import normalize_bluetooth_audio_name, resolve_bluetooth_host
+from roxy.brain.builtin_tools import (
+    normalize_bluetooth_audio_name,
+    queue_remote_keyboard_action,
+    resolve_bluetooth_host,
+)
 from roxy.brain.engine import RoxyBrain
 from roxy.brain.persona import FlirtLevel, ResponseMode
 from roxy.clients.android_tv import ALLOWED_TV_COMMANDS
@@ -63,6 +67,16 @@ class TVCommandRequest(BaseModel):
     room: str | None = Field(default=None, max_length=64)
     app: str | None = Field(default=None, max_length=120)
     query: str | None = Field(default=None, max_length=200)
+
+
+class RemoteKeyboardRequest(BaseModel):
+    """Type or send remote keys from the laptop keyboard onto a smart device."""
+
+    target_device: str = Field(default="google-android-tv", min_length=1, max_length=64)
+    action: Literal["text", "enter", "backspace", "space", "search", "clear"] = "text"
+    text: str | None = Field(default=None, max_length=500)
+    submit: bool = False
+    room: str | None = Field(default=None, max_length=64)
 
 
 class SavedChatCreateRequest(BaseModel):
@@ -334,6 +348,35 @@ def register_ui_routes(
             "app": app_name,
             "query": media_query,
         }
+
+    @app.post("/v1/ui/remote-keyboard")
+    async def ui_remote_keyboard(
+        req: RemoteKeyboardRequest,
+        device: Annotated[AuthenticatedDevice, Depends(require_device)],
+    ) -> dict[str, Any]:
+        try:
+            result = queue_remote_keyboard_action(
+                roxy_brain.tasks,
+                target_device=req.target_device,
+                action=req.action,
+                text=req.text,
+                submit=req.submit,
+                room=req.room or device.room or "bedroom",
+                source_device=device.device_id,
+                default_target="google-android-tv",
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        target = result["target_device"]
+        ws_by_type = getattr(app.state, "dispatch_device_actions_ws", None)
+        if ws_by_type is not None:
+            await ws_by_type(target)
+        elif target == "google-android-tv":
+            ws_tv = getattr(app.state, "dispatch_tv_actions_ws", None)
+            if ws_tv is not None:
+                await ws_tv()
+        return result
 
     @app.get("/v1/ui/bluetooth")
     async def ui_bluetooth_status(

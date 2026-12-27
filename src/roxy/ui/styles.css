@@ -1097,3 +1097,38 @@ kbd {
   .tier-select { display: none; }
   .quick-bar { overflow-x: auto; flex-wrap: nowrap; padding-bottom: 2px; }
 }
+
+/* Remote Laptop Keyboard Card */
+.badge-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 0, 0, 0.14);
+  border: 1px solid rgba(255, 0, 0, 0.45);
+  color: #fff;
+}
+.kb-toggle-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #07070a;
+  border: 1px solid var(--glass-border);
+  color: var(--text-main);
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+.kb-toggle-pill input[type="checkbox"] {
+  accent-color: var(--red);
+  width: 15px;
+  height: 15px;
+  margin: 0;
+}
+.kb-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

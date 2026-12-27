@@ -1,4 +1,4 @@
-const CACHE_NAME = "roxy-ui-shell-v9";
+const CACHE_NAME = "roxy-ui-shell-v10";
 const SHELL_ASSETS = [
   "/ui/",
   "/ui/index.html",

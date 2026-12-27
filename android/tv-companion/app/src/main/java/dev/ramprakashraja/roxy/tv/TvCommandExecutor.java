@@ -2,6 +2,8 @@ package dev.ramprakashraja.roxy.tv;
 
 import android.accessibilityservice.AccessibilityService;
 import android.app.SearchManager;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
@@ -9,6 +11,7 @@ import android.content.pm.PackageManager;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
@@ -16,6 +19,7 @@ import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.view.KeyEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Toast;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -154,6 +158,27 @@ public final class TvCommandExecutor {
                 String query = payload != null ? payload.optString("query", "").trim() : "";
                 return playMediaOnTv(ctx, appName, query);
             }
+
+            case "input_text": {
+                String text = payload != null ? payload.optString("text", "") : "";
+                boolean submit = payload != null && payload.optBoolean("submit", false);
+                return typeTextOnTv(ctx, text, submit);
+            }
+
+            case "clear_text":
+                return clearFocusedTvInput(ctx);
+
+            case "backspace":
+                return backspaceFocusedTvInput(ctx);
+
+            case "space":
+                return typeTextOnTv(ctx, " ", false);
+
+            case "enter":
+                return pressEnterOnTv(ctx);
+
+            case "search":
+                return triggerTvSearch(ctx, payload != null ? payload.optString("text", "").trim() : "");
 
             case "on":
                 wakeStreamer(ctx);
@@ -430,5 +455,187 @@ public final class TvCommandExecutor {
         Intent wake = new Intent(ctx, WakeScreenActivity.class);
         wake.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         ctx.startActivity(wake);
+    }
+
+    private static AccessibilityNodeInfo findEditableNode(AccessibilityNodeInfo root) {
+        if (root == null) {
+            return null;
+        }
+        if (root.isEditable() && !root.isPassword() && root.isFocused()) {
+            return root;
+        }
+        int childCount = root.getChildCount();
+        AccessibilityNodeInfo fallbackEditable = root.isEditable() && !root.isPassword() ? root : null;
+        for (int i = 0; i < childCount; i++) {
+            AccessibilityNodeInfo child = root.getChild(i);
+            if (child == null) {
+                continue;
+            }
+            AccessibilityNodeInfo found = findEditableNode(child);
+            if (found != null) {
+                if (found.isFocused()) {
+                    return found;
+                }
+                if (fallbackEditable == null) {
+                    fallbackEditable = found;
+                }
+            }
+        }
+        return fallbackEditable;
+    }
+
+    private static AccessibilityNodeInfo resolveInputNode(RoxyAccessibilityService svc) {
+        if (svc == null) {
+            return null;
+        }
+        AccessibilityNodeInfo focused = svc.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+        if (focused != null && !focused.isPassword() && focused.isEditable()) {
+            return focused;
+        }
+        return findEditableNode(svc.getRootInActiveWindow());
+    }
+
+    private static String extractNonHintText(AccessibilityNodeInfo node) {
+        if (node == null) {
+            return "";
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && node.isShowingHintText()) {
+            return "";
+        }
+        CharSequence existing = node.getText();
+        return existing != null ? existing.toString() : "";
+    }
+
+    private static String typeTextOnTv(Context ctx, String text, boolean submit) {
+        if (text == null || text.isEmpty()) {
+            return "Empty text ignored";
+        }
+        final String[] outcome = new String[]{"Copied to TV clipboard"};
+        java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+        MAIN.post(() -> {
+            try {
+                ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null) {
+                    cm.setPrimaryClip(ClipData.newPlainText("ROXY Remote Keyboard", text));
+                }
+                RoxyAccessibilityService svc = RoxyAccessibilityService.getInstance();
+                AccessibilityNodeInfo inputNode = resolveInputNode(svc);
+                if (inputNode != null) {
+                    String nextText = extractNonHintText(inputNode) + text;
+                    Bundle args = new Bundle();
+                    args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, nextText);
+                    boolean setOk = inputNode.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+                    if (!setOk) {
+                        inputNode.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+                        setOk = inputNode.performAction(AccessibilityNodeInfo.ACTION_PASTE);
+                    }
+                    if (setOk) {
+                        if (submit && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            inputNode.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId());
+                        }
+                        outcome[0] = "Typed on TV" + (submit ? " & submitted" : "");
+                    } else {
+                        outcome[0] = "Copied to TV clipboard (field rejected input)";
+                        Toast.makeText(ctx.getApplicationContext(), "ROXY: Copied to TV clipboard", Toast.LENGTH_SHORT).show();
+                    }
+                } else {
+                    outcome[0] = "Copied to TV clipboard (enable ROXY Accessibility or focus search bar)";
+                    Toast.makeText(ctx.getApplicationContext(), "ROXY: Copied to TV clipboard", Toast.LENGTH_SHORT).show();
+                }
+            } finally {
+                latch.countDown();
+            }
+        });
+        try {
+            latch.await(1500, java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+        return outcome[0];
+    }
+
+    private static String clearFocusedTvInput(Context ctx) {
+        final String[] outcome = new String[]{"No editable TV field focused"};
+        java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+        MAIN.post(() -> {
+            try {
+                AccessibilityNodeInfo inputNode = resolveInputNode(RoxyAccessibilityService.getInstance());
+                if (inputNode != null) {
+                    Bundle args = new Bundle();
+                    args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "");
+                    if (inputNode.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+                        outcome[0] = "Cleared TV input field";
+                    }
+                }
+            } finally {
+                latch.countDown();
+            }
+        });
+        try {
+            latch.await(1500, java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+        return outcome[0];
+    }
+
+    private static String backspaceFocusedTvInput(Context ctx) {
+        final String[] outcome = new String[]{"No editable TV field focused"};
+        java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+        MAIN.post(() -> {
+            try {
+                AccessibilityNodeInfo inputNode = resolveInputNode(RoxyAccessibilityService.getInstance());
+                if (inputNode != null) {
+                    String current = extractNonHintText(inputNode);
+                    String trimmed = current.isEmpty() ? "" : current.substring(0, current.length() - 1);
+                    Bundle args = new Bundle();
+                    args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, trimmed);
+                    if (inputNode.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+                        outcome[0] = "Sent Backspace on TV";
+                    }
+                }
+            } finally {
+                latch.countDown();
+            }
+        });
+        try {
+            latch.await(1500, java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+        return outcome[0];
+    }
+
+    private static String pressEnterOnTv(Context ctx) {
+        final boolean[] imeHandled = new boolean[]{false};
+        java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+        MAIN.post(() -> {
+            try {
+                AccessibilityNodeInfo inputNode = resolveInputNode(RoxyAccessibilityService.getInstance());
+                if (inputNode != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    imeHandled[0] = inputNode.performAction(
+                            AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId()
+                    );
+                }
+            } finally {
+                latch.countDown();
+            }
+        });
+        try {
+            latch.await(1200, java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+        if (imeHandled[0]) {
+            return "Submitted TV input (Enter)";
+        }
+        return runDpadGlobalAction(ctx, 20, "Pressed Enter / OK");
+    }
+
+    private static String triggerTvSearch(Context ctx, String optionalQuery) {
+        if (!optionalQuery.isEmpty()) {
+            return typeTextOnTv(ctx, optionalQuery, true);
+        }
+        return pressEnterOnTv(ctx);
     }
 }

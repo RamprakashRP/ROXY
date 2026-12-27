@@ -1,6 +1,9 @@
 package dev.ramprakashraja.roxy.phone;
 
 import android.app.NotificationManager;
+import android.app.SearchManager;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
@@ -9,11 +12,16 @@ import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.media.AudioManager;
 import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.AlarmClock;
 import android.provider.Settings;
 import android.util.Log;
 import android.view.KeyEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.Toast;
 
 import androidx.core.content.ContextCompat;
 
@@ -91,6 +99,9 @@ public final class OsActionExecutor {
             } catch (Exception ignored) {
             }
             return "Scanning paired Bluetooth devices";
+        }
+        if ("remote_keyboard".equals(actionType)) {
+            return handleRemoteKeyboard(context, payload);
         }
         return "Ignored unsupported action: " + actionType;
     }
@@ -354,5 +365,173 @@ public final class OsActionExecutor {
                 "Could not open '" + query + "' automatically from background."
         );
         return "App not found: " + query;
+    }
+
+    private static AccessibilityNodeInfo findEditableNode(AccessibilityNodeInfo root) {
+        if (root == null) {
+            return null;
+        }
+        if (root.isEditable() && !root.isPassword() && root.isFocused()) {
+            return root;
+        }
+        int childCount = root.getChildCount();
+        AccessibilityNodeInfo fallbackEditable = root.isEditable() && !root.isPassword() ? root : null;
+        for (int i = 0; i < childCount; i++) {
+            AccessibilityNodeInfo child = root.getChild(i);
+            if (child == null) {
+                continue;
+            }
+            AccessibilityNodeInfo found = findEditableNode(child);
+            if (found != null) {
+                if (found.isFocused()) {
+                    return found;
+                }
+                if (fallbackEditable == null) {
+                    fallbackEditable = found;
+                }
+            }
+        }
+        return fallbackEditable;
+    }
+
+    private static AccessibilityNodeInfo resolveInputNode(RoxyAccessibilityService svc) {
+        if (svc == null) {
+            return null;
+        }
+        AccessibilityNodeInfo focused = svc.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+        if (focused != null && !focused.isPassword() && focused.isEditable()) {
+            return focused;
+        }
+        return findEditableNode(svc.getRootInActiveWindow());
+    }
+
+    private static String extractNonHintText(AccessibilityNodeInfo node) {
+        if (node == null) {
+            return "";
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && node.isShowingHintText()) {
+            return "";
+        }
+        CharSequence existing = node.getText();
+        return existing != null ? existing.toString() : "";
+    }
+
+    private static String handleRemoteKeyboard(Context context, JSONObject payload) {
+        String action = payload.optString("action", "text").trim().toLowerCase(Locale.ROOT);
+        String rawText = payload.optString("text", "");
+        boolean submit = payload.optBoolean("submit", false);
+        String textToInsert = "space".equals(action) ? " " : rawText;
+
+        if ("search".equals(action) && !rawText.trim().isEmpty()) {
+            RoxyAccessibilityService svc = RoxyAccessibilityService.getInstance();
+            if (svc == null) {
+                try {
+                    Intent searchIntent = new Intent(Intent.ACTION_WEB_SEARCH)
+                            .putExtra(SearchManager.QUERY, rawText.trim())
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    context.startActivity(searchIntent);
+                    return "Opened web search for: " + rawText.trim();
+                } catch (Exception e) {
+                    Log.w(TAG, "Web search intent failed: " + e.getMessage());
+                }
+            }
+        }
+
+        final String[] outcome = new String[]{"Copied to clipboard"};
+        Handler mainHandler = new Handler(Looper.getMainLooper());
+        java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+        mainHandler.post(() -> {
+            try {
+                RoxyAccessibilityService svc = RoxyAccessibilityService.getInstance();
+                AccessibilityNodeInfo node = resolveInputNode(svc);
+
+                if ("clear".equals(action)) {
+                    if (node != null) {
+                        Bundle args = new Bundle();
+                        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "");
+                        if (node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+                            outcome[0] = "Cleared active text box";
+                            return;
+                        }
+                    }
+                    outcome[0] = "Enable ROXY Remote Keyboard Accessibility to clear fields";
+                    return;
+                }
+
+                if ("backspace".equals(action)) {
+                    if (node != null) {
+                        String cur = extractNonHintText(node);
+                        String trimmed = cur.isEmpty() ? "" : cur.substring(0, cur.length() - 1);
+                        Bundle args = new Bundle();
+                        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, trimmed);
+                        if (node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+                            outcome[0] = "Deleted last character";
+                            return;
+                        }
+                    }
+                    outcome[0] = "Enable ROXY Remote Keyboard Accessibility for Backspace";
+                    return;
+                }
+
+                if ("enter".equals(action)) {
+                    if (node != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                            && node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId())) {
+                        outcome[0] = "Submitted active input";
+                        return;
+                    }
+                    outcome[0] = "No focused field for Enter";
+                    return;
+                }
+
+                if (textToInsert.isEmpty()) {
+                    outcome[0] = "Empty remote keyboard text";
+                    return;
+                }
+
+                // Refuse clipboard/injection when a password box is focused
+                AccessibilityNodeInfo checkFocus = svc != null ? svc.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) : null;
+                if (checkFocus != null && checkFocus.isPassword()) {
+                    outcome[0] = "Refused typing into password field";
+                    return;
+                }
+
+                ClipboardManager cm = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null) {
+                    cm.setPrimaryClip(ClipData.newPlainText("ROXY Remote Keyboard", textToInsert));
+                }
+
+                if (node != null) {
+                    String next = extractNonHintText(node) + textToInsert;
+                    Bundle args = new Bundle();
+                    args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, next);
+                    boolean injected = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+                    if (!injected) {
+                        node.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+                        injected = node.performAction(AccessibilityNodeInfo.ACTION_PASTE);
+                    }
+                    if (injected) {
+                        if (submit && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId());
+                        }
+                        outcome[0] = "Typed directly from Laptop Keyboard";
+                        return;
+                    }
+                }
+                Toast.makeText(
+                        context.getApplicationContext(),
+                        "ROXY Keyboard: Copied to clipboard (paste or enable ROXY Accessibility)",
+                        Toast.LENGTH_SHORT
+                ).show();
+                outcome[0] = "Copied to clipboard for instant paste";
+            } finally {
+                latch.countDown();
+            }
+        });
+        try {
+            latch.await(1500, java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+        return outcome[0];
     }
 }

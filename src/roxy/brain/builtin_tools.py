@@ -652,6 +652,90 @@ def _bluetooth_audio_route(args: dict[str, Any], context: ToolContext) -> dict[s
     }
 
 
+def queue_remote_keyboard_action(
+    tasks: Any,
+    *,
+    target_device: str | None,
+    action: str = "text",
+    text: str | None = None,
+    submit: bool = False,
+    room: str | None = None,
+    source_device: str | None = None,
+    default_target: str = "google-android-tv",
+) -> dict[str, Any]:
+    """Normalize and enqueue a remote keyboard action for TV, phone, tablet, or watch."""
+    if tasks is None:
+        raise RuntimeError("DailyTaskStore is not attached")
+    target = resolve_bluetooth_host(target_device, default_target)
+    action_name = (action or "text").strip().lower()
+    if action_name not in {"text", "enter", "backspace", "space", "search", "clear"}:
+        raise ValueError(
+            "Unsupported remote keyboard action. Valid: text, enter, backspace, space, search, clear."
+        )
+    clean_text = re.sub(r"[\x00-\x1f\x7f]", "", text or "").strip() if text else ""
+    if action_name == "text" and not clean_text:
+        raise ValueError("Text is required when action is 'text'.")
+
+    if target == "google-android-tv":
+        resolved_room = (room or "bedroom").strip() or "bedroom"
+        if action_name == "text":
+            rec = tasks.queue_device_action(
+                action_type="tv_input_text",
+                target_device_type="google-android-tv",
+                payload={
+                    "command": "input_text",
+                    "text": clean_text,
+                    "submit": bool(submit),
+                    "room": resolved_room,
+                },
+            )
+        elif action_name == "clear":
+            rec = tasks.queue_device_action(
+                action_type="tv_input_text",
+                target_device_type="google-android-tv",
+                payload={"command": "clear_text", "room": resolved_room},
+            )
+        else:
+            rec = tasks.queue_device_action(
+                action_type="tv_media",
+                target_device_type="google-android-tv",
+                payload={"command": action_name, "room": resolved_room},
+            )
+    else:
+        rec = tasks.queue_device_action(
+            action_type="remote_keyboard",
+            target_device_type=target,
+            payload={
+                "action": action_name,
+                "text": clean_text,
+                "submit": bool(submit),
+                "source_device": source_device or "laptop",
+            },
+        )
+
+    return {
+        "queued": True,
+        "action_id": rec.action_id,
+        "action_type": rec.action_type,
+        "target_device": target,
+        "action": action_name,
+        "submit": bool(submit),
+    }
+
+
+def _remote_keyboard_type(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
+    return queue_remote_keyboard_action(
+        context.tasks,
+        target_device=args.get("target_device"),
+        action=str(args.get("action", "text")),
+        text=args.get("text"),
+        submit=bool(args.get("submit", True)),
+        room=context.room,
+        source_device=context.device_id,
+        default_target="google-android-tv",
+    )
+
+
 def _web_search(args: dict[str, Any], context: ToolContext) -> dict[str, Any]:
     if context.web_search is None:
         raise RuntimeError("WebSearchClient is not attached")
@@ -1187,6 +1271,33 @@ def create_default_tool_registry() -> ToolRegistry:
             },
             tier=ActionTier.TIER_1_AUTO,
             handler=_bluetooth_audio_route,
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="remote_keyboard_type",
+            description=(
+                "Type text or send Enter/Search/Backspace/Clear from ROXY onto a smart device "
+                "(google-android-tv, samsung-s26-ultra, samsung-tab-s12, samsung-watch9)."
+            ),
+            parameters_schema={
+                "type": "object",
+                "properties": {
+                    "target_device": {
+                        "type": "string",
+                        "description": "Target device name: tv, phone, s26 ultra, tab s12, or watch9",
+                    },
+                    "action": {
+                        "type": "string",
+                        "enum": ["text", "enter", "backspace", "space", "search", "clear"],
+                    },
+                    "text": {"type": "string"},
+                    "submit": {"type": "boolean"},
+                },
+            },
+            tier=ActionTier.TIER_1_AUTO,
+            handler=_remote_keyboard_type,
         )
     )
 
